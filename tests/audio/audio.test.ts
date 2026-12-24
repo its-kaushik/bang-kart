@@ -93,6 +93,19 @@ describe('combat cues', () => {
     cues.tick();
     expect(names()).toEqual(['jaldi_hato', 'horn']);
   });
+  it('can stop a remote flame after its owner has left the world', () => {
+    const w = field();
+    const me = join(w, 0, 0);
+    const other = join(w, 0, 10);
+    const { cues, names } = listen(w, me.id);
+    w.events.push({ type: 'flameStart', fighter: other.id });
+    cues.tick();
+    w.fighters = [me];
+    w.events = [{ type: 'flameStop', fighter: other.id }];
+    cues.tick();
+    cues.silence();
+    expect(names()).toEqual(['flame:start', 'flame:stop']);
+  });
   it('gives each new tank its own use number', () => {
     const w = field();
     const me = join(w, 0, 0);

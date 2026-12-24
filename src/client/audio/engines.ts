@@ -1,50 +1,37 @@
 import type { BodyId } from '../bodies';
 import index from './recordings.json';
 
-const recordings: Record<string, { loop?: number; hz?: number }> = index;
-
-/** One kart's engine: real recordings of one vehicle held at several speeds, blended as the revs change. */
+/** Sound only. The driver inputs and simulation never depend on this gearbox. */
 export interface Engine {
   label: string;
-  /** Firing pitch at idle and flat out, on the scale of the recordings' own `hz`. */
-  idle: number;
-  top: number;
   gears: number;
   gain: number;
-  /** How quickly the revs move. */
   eager: number;
 }
 
 export const ENGINES: Record<BodyId, Engine> = {
-  apex: { label: 'Apex: V8 muscle car', idle: 10.8, top: 56, gears: 4, gain: 0.62, eager: 9 },
-  viper: { label: 'Viper: superbike', idle: 43, top: 330, gears: 4, gain: 0.58, eager: 12 },
-  ruckus: { label: 'Ruckus: dirt bike', idle: 27, top: 80, gears: 3, gain: 0.52, eager: 10 },
-  phantom: { label: 'Phantom: electric motors', idle: 105, top: 330, gears: 1, gain: 0.42, eager: 8 },
-  checkout: { label: 'Checkout: 50 cc moped', idle: 46, top: 142, gears: 2, gain: 0.5, eager: 8 },
-  bunker: { label: 'Bunker: armoured car', idle: 13.3, top: 36, gears: 3, gain: 0.66, eager: 6 },
+  apex: { label: 'Apex: Porsche 911 ST', gears: 4, gain: 0.61, eager: 9 },
+  viper: { label: 'Viper: McLaren 570S exhaust', gears: 4, gain: 0.57, eager: 12 },
+  ruckus: { label: 'Ruckus: Arctic Cat SVX 450', gears: 3, gain: 0.55, eager: 10 },
+  phantom: { label: 'Phantom: Niro electric drive', gears: 1, gain: 0.45, eager: 8 },
+  checkout: { label: 'Checkout: Piaggio Ape', gears: 2, gain: 0.5, eager: 8 },
+  bunker: { label: 'Bunker: M5 tracked tractor', gears: 3, gain: 0.6, eager: 6 },
 };
 
-/** File names of an engine's recordings, slowest first. */
-export const layersOf = (body: BodyId) => Object.keys(recordings).filter((k) => k.startsWith(`engine_${body}_`))
-  .sort((a, b) => recordings[a].hz! - recordings[b].hz!);
-const LAYERS = Object.fromEntries(Object.keys(ENGINES).map((id) => [id, layersOf(id as BodyId).map((key) => ({ key, hz: recordings[key].hz! }))]));
+/** Numbered takes run from the quietest running state to a hard pull. */
+export const layersOf = (body: BodyId) => Object.keys(index).filter((k) => k.startsWith(`engine_${body}_`)).sort();
+const LAYERS = Object.fromEntries(Object.keys(ENGINES).map((id) => [id, layersOf(id as BodyId)]));
+export const MOST_LAYERS = Math.max(...Object.values(LAYERS).map((layers) => layers.length));
 
-/** Which recordings to play, how fast and how loud, for revs from 0 to 1. At most two are heard at once. */
+/** Crossfade adjacent driving takes at constant power. Pitch follows the throttle
+ * within a take, returning to the recorded speed at each take's centre. */
 export function blend(body: BodyId, revs: number) {
-  const { idle, top } = ENGINES[body];
-  const hz = idle * (top / idle) ** revs;
   const layers = LAYERS[body];
-  const above = layers.findIndex((l) => l.hz > hz);
-  return layers.map((l, i) => {
-    let share = 0;
-    if (above === -1) share = Number(i === layers.length - 1);
-    else if (above === 0) share = Number(i === 0);
-    else if (i === above || i === above - 1) {
-      const a = Math.log(hz / layers[above - 1].hz) / Math.log(layers[above].hz / layers[above - 1].hz);
-      share = i === above ? a : 1 - a;
-    }
-    // Two recordings are never in step, so it is their power that has to add up.
-    return { key: l.key, rate: hz / l.hz, share: Math.sqrt(share) };
+  const position = Math.min(1, Math.max(0, revs)) * (layers.length - 1);
+  return layers.map((key, i) => {
+    const offset = Math.max(-1, Math.min(1, position - i));
+    const share = Math.abs(offset) === 1 ? 0 : Math.cos(offset * Math.PI / 2);
+    return { key, rate: 1 + 0.12 * offset, share };
   });
 }
 

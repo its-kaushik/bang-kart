@@ -1,5 +1,5 @@
 import { VOICE_GAIN, type VoiceCue } from './catalog';
-import { assetOf, GAME_SOUNDS, loopOf, RECORDINGS, type GameSound } from './gameSounds';
+import { assetOf, GAME_SOUNDS, introOf, loopOf, RECORDINGS, type GameSound } from './gameSounds';
 import { place, RANGE, VoiceGate, type Ears } from './mix';
 import { BUSES, type Bus, type SettingsStore } from './settings';
 
@@ -8,8 +8,8 @@ export type At = { x: number; z: number } | null;
 
 interface Sound { source: AudioBufferSourceNode; envelope: GainNode; level: GainNode; pan: StereoPannerNode | null }
 /** A continuous sound that the game reshapes every frame, such as an engine. */
-interface Stream { key: string; source: AudioBufferSourceNode; filter: BiquadFilterNode; level: GainNode; pan: StereoPannerNode }
-export interface StreamShape { gain: number; rate?: number; /** Hides everything above this pitch, in Hz. */ cutoff?: number; at?: At; bus?: 'engine' | 'effects' }
+interface Stream { key: string; source: AudioBufferSourceNode; level: GainNode; pan: StereoPannerNode }
+export interface StreamShape { gain: number; rate?: number; localPan?: number; at?: At; bus?: 'engine' | 'effects' }
 export interface EffectShape { gain?: number; rate?: number; range?: number }
 
 const gameSounds: Record<string, GameSound> = GAME_SOUNDS;
@@ -43,6 +43,7 @@ export class AudioManager {
   private sounds = new Set<Sound>();
   private loops = new Map<string, Loop>();
   private streams = new Map<string, Stream>();
+  private previousTake = new Map<string, number>();
   private line: Sound | null = null;
   private gate = new VoiceGate();
   private ears: Ears = { x: 0, z: 0, yaw: 0 };
@@ -102,7 +103,14 @@ export class AudioManager {
   private find(key: string) {
     const sound = gameSounds[key];
     const files = sound?.files ?? [key];
-    const file = files[Math.floor(Math.random() * files.length)];
+    let take = 0;
+    if (files.length > 1) {
+      const previous = this.previousTake.get(key);
+      take = Math.floor(Math.random() * (files.length - Number(previous !== undefined)));
+      if (previous !== undefined && take >= previous) take++;
+      this.previousTake.set(key, take);
+    }
+    const file = files[take];
     const buffer = this.buffers.get(assetOf(file));
     return buffer ? { buffer, file, gain: sound?.gain ?? 1 } : null;
   }
@@ -110,8 +118,10 @@ export class AudioManager {
   /** A looping source. The files carry spare audio at both ends, so the loop is taken from inside. */
   private looping(c: AudioContext, buffer: AudioBuffer, file: string) {
     const length = loopOf(file) ?? buffer.duration;
-    const loopStart = Math.max(0, (buffer.duration - length) / 2);
-    return { source: new AudioBufferSourceNode(c, { buffer, loop: true, loopStart, loopEnd: loopStart + length }), loopStart, length };
+    const intro = introOf(file);
+    const start = Math.max(0, (buffer.duration - length - intro) / 2);
+    const loopStart = start + intro;
+    return { source: new AudioBufferSourceNode(c, { buffer, loop: true, loopStart, loopEnd: loopStart + length }), start, loopStart, length };
   }
 
   status(asset: string): 'none' | 'loading' | 'ready' | 'missing' {
@@ -171,15 +181,25 @@ export class AudioManager {
     return this.settings.now.trim[key] ?? 1;
   }
 
-  private start(c: AudioContext, buffer: AudioBuffer, bus: GainNode, gain: number, at: At, range: number, loop?: string): Sound {
+  private start(c: AudioContext, buffer: AudioBuffer, bus: GainNode, gain: number, at: At, range: number, loop?: string, motion?: GameSound['motion']): Sound {
     const round = loop ? this.looping(c, buffer, loop) : null;
     const source = round?.source ?? new AudioBufferSourceNode(c, { buffer });
     const envelope = c.createGain();
     const level = c.createGain();
-    const pan = at ? c.createStereoPanner() : null;
+    const pan = at || motion?.sweep ? c.createStereoPanner() : null;
     const spot = at && place(this.ears, at.x, at.z, range);
     level.gain.value = gain * (spot?.gain ?? 1);
     if (pan && spot) pan.pan.value = spot.pan;
+    else if (pan && motion?.sweep) {
+      // Only the local player's bat crosses the listener. Distant swings stay at their source.
+      pan.pan.setValueAtTime(motion.sweep, c.currentTime);
+      pan.pan.linearRampToValueAtTime(-motion.sweep, c.currentTime + motion.seconds);
+    }
+    if (motion?.fade) {
+      envelope.gain.setValueAtTime(1, c.currentTime);
+      envelope.gain.linearRampToValueAtTime(0.48, c.currentTime + motion.seconds);
+      envelope.gain.linearRampToValueAtTime(0, c.currentTime + buffer.duration);
+    }
     source.connect(envelope).connect(level);
     if (pan) level.connect(pan).connect(bus);
     else level.connect(bus);
@@ -194,7 +214,7 @@ export class AudioManager {
       envelope.gain.setValueAtTime(0, c.currentTime);
       envelope.gain.linearRampToValueAtTime(1, c.currentTime + LOOP_IN);
     }
-    source.start(0, round?.loopStart ?? 0);
+    source.start(0, round?.start ?? 0);
     return sound;
   }
 
@@ -216,7 +236,10 @@ export class AudioManager {
     if (at && place(this.ears, at.x, at.z, range).gain === 0) return;
     // Your own sounds always get through a pile-up.
     if (at && this.sounds.size >= MAX_SOUNDS) return;
-    this.start(c, found.buffer, this.buses!.effects, found.gain * gain * this.trim(key), at, range).source.playbackRate.value = rate;
+    const motion = gameSounds[key]?.motion;
+    const sound = this.start(c, found.buffer, this.buses!.effects, found.gain * gain * this.trim(key), at, range, undefined, motion);
+    sound.source.playbackRate.setValueAtTime(rate, c.currentTime);
+    if (motion?.endRate) sound.source.playbackRate.linearRampToValueAtTime(rate * motion.endRate, c.currentTime + motion.seconds);
   }
 
   /** Starts or moves a loop. `id` names who is making it. Safe to call every frame. */
@@ -244,7 +267,7 @@ export class AudioManager {
    * Keeps a continuous sound going with this loudness, pitch and place. Call every frame; zero gain ends it.
    * It starts by itself once its sound is ready and the browser allows audio.
    */
-  stream(id: string, key: string, { gain, rate = 1, cutoff = 20000, at = null, bus = 'effects' }: StreamShape) {
+  stream(id: string, key: string, { gain, rate = 1, localPan = 0, at = null, bus = 'effects' }: StreamShape) {
     const spot = at && place(this.ears, at.x, at.z, RANGE.effect);
     const loudness = gain * (gameSounds[key]?.gain ?? 1) * this.trim(key) * (spot?.gain ?? 1);
     let s = this.streams.get(id);
@@ -252,29 +275,27 @@ export class AudioManager {
       this.stopStream(id);
       s = undefined;
     }
+    if (loudness < SILENT) return;
     const c = this.ready();
-    const found = this.find(key);
-    if (!c || !found || loudness < SILENT) return;
-    // Bluetooth headsets can run at a low sample rate, which limits how high a filter may go.
-    const frequency = Math.min(cutoff, c.sampleRate * 0.49);
+    if (!c) return;
     if (!s) {
+      const found = this.find(key);
+      if (!found) return;
       const { source, loopStart, length } = this.looping(c, found.buffer, found.file);
       source.playbackRate.value = rate;
-      const filter = new BiquadFilterNode(c, { type: 'lowpass', frequency, Q: 0.5 });
       const level = new GainNode(c, { gain: 0 });
-      const pan = new StereoPannerNode(c, { pan: spot?.pan ?? 0 });
-      source.connect(filter).connect(level).connect(pan).connect(bus === 'engine' ? this.buses!.humming : this.buses!.sustained);
-      source.onended = () => { for (const n of [source, filter, level, pan]) n.disconnect(); };
+      const pan = new StereoPannerNode(c, { pan: spot?.pan ?? localPan });
+      source.connect(level).connect(pan).connect(bus === 'engine' ? this.buses!.humming : this.buses!.sustained);
+      source.onended = () => { for (const n of [source, level, pan]) n.disconnect(); };
       // Karts with the same engine must not run in step, or they sound like one loud kart.
       source.start(0, loopStart + Math.random() * length);
-      s = { key, source, filter, level, pan };
+      s = { key, source, level, pan };
       this.streams.set(id, s);
     }
     const now = c.currentTime;
     s.source.playbackRate.setTargetAtTime(rate, now, 0.03);
-    s.filter.frequency.setTargetAtTime(frequency, now, 0.04);
     s.level.gain.setTargetAtTime(loudness, now, 0.035);
-    s.pan.pan.setTargetAtTime(spot?.pan ?? 0, now, 0.03);
+    s.pan.pan.setTargetAtTime(spot?.pan ?? localPan, now, 0.03);
   }
 
   stopStream(id: string) {

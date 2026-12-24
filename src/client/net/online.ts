@@ -185,8 +185,10 @@ export class Online {
     combat.afterCamera(dt);
     this.hud.tag(room.members, predictor.world, predictor.me, (f) => combat.shownKart(f), p.chase.camera);
     this.hud.update(room, predictor.world, p.connection.you, p.connection.pings, now);
-    this.sound.frame(cameraYaw());
-    this.driving.frame(dt, predictor.stalled);
+    // The room keeps running while this client is in the pause menu.
+    const pauseAudio = predictor.stalled || !p.keyboard.enabled;
+    this.sound.frame(cameraYaw(), pauseAudio);
+    this.driving.frame(dt, pauseAudio);
     // After drawing, so a correction is seen in full first and then fades.
     predictor.smooth(dt);
   }

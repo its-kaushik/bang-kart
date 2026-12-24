@@ -244,11 +244,25 @@ test('F8 panel plays all 14 recordings, effects, mixes and stops', async ({ page
   await page.screenshot({ path: 'test-results/audio-panel.png' });
   await panel.getByRole('button', { name: 'Stop all sounds' }).click();
   await quiet(page);
-  for (const name of ['Bat swing', 'Bat hit', 'Horn blast', 'Catching fire']) {
+  for (const name of ['Bat swing', 'Bat hit', 'Horn blast', 'Catching fire', 'Grenade explosion', 'Landmine drop', 'Low health']) {
     await panel.getByRole('button', { name: `Play ${name}`, exact: true }).click();
-    expect(await peak(page, 150), name).toBeGreaterThan(0.01);
+    expect(await peak(page, 250), name).toBeGreaterThan(0.01);
     await quiet(page);
   }
+  await panel.getByRole('button', { name: /Rocket · launch to impact/ }).click();
+  await expect.poll(async () => (await stats(page)).loops).toBe(1);
+  await expect.poll(async () => (await stats(page)).loops).toBe(0);
+  expect(await peak(page, 300)).toBeGreaterThan(0.02);
+  await panel.getByRole('button', { name: 'Stop all sounds' }).click();
+  await quiet(page);
+  await panel.getByRole('button', { name: /Machine gun · 20 rounds/ }).click();
+  await expect.poll(async () => (await stats(page)).sounds).toBeGreaterThan(1);
+  await panel.getByRole('button', { name: 'Stop all sounds' }).click();
+  await quiet(page);
+  await panel.getByRole('button', { name: 'Play Flamethrower (2 s)' }).click();
+  await expect.poll(async () => (await stats(page)).loops).toBe(1);
+  await panel.getByRole('button', { name: 'Stop all sounds' }).click();
+  await quiet(page);
   await panel.getByRole('button', { name: /Pile-up/ }).click();
   const top = await peak(page, 1200);
   expect(top).toBeGreaterThan(0.1);

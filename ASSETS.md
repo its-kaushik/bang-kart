@@ -1,6 +1,6 @@
 # Assets and licences
 
-All models, textures, signs, weapon icons, garage icons, effects, liveries and the arena layout are original and generated in code. Freight company names are invented.
+All models, textures, signs, weapon icons, garage icons, visual effects, liveries and the arena layout are original and generated in code. Freight company names are invented.
 
 | Asset | Source | Licence |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ All models, textures, signs, weapon icons, garage icons, effects, liveries and t
 
 ## Audio
 
-Supplied by the owner in `Kart_Meme_VO/`. The game serves unmodified copies from `public/audio/`, and a test checks that they match.
+Supplied by the owner in `Kart_Meme_VO/`. The game serves unmodified voice lines from `public/audio/`, and a test checks that they match. The old `sfx/` files are unused.
 
 | Files | Source | Licence |
 | --- | --- | --- |
@@ -18,12 +18,39 @@ Supplied by the owner in `Kart_Meme_VO/`. The game serves unmodified copies from
 
 ### Game sounds
 
-`public/audio/game/` holds every engine, tyre, collision, weapon, feedback and menu sound. All are cut and layered from studio recordings in the **Sonniss #GameAudioGDC bundles**, by `tools/audio/build.py`. `tools/audio/sources.json` names the bundle and file behind each one.
+The 85 game files in `public/audio/game/` use the [Sonniss #GameAudioGDC Bundle licence](https://sonniss.com/gdc-bundle-license/). It permits editing and synchronization in published commercial games without royalties or attribution. Copyright stays with the original owners. Do not redistribute the effects as standalone sounds or a sound library, claim authorship, or use them for AI training. Keep the original recordings outside the repo.
 
-- **Licence:** Sonniss #GameAudioGDC Bundle Licensing Agreement. Royalty-free for unlimited personal and commercial projects, may be modified, no credit needed. The sounds may not be sold as they are, claimed as our own recordings, or used to train AI. A copy is in each bundle as `License.pdf`.
-- **Where from:** copies of the bundles on the Internet Archive, not Sonniss's own site.
-- These replace the generated effects in `sfx/`, which the game no longer loads.
+The source files came from Internet Archive's normalized copies of the GDC bundles for [2015](https://archive.org/details/sonniss-gdc-2015-game-audio-bundle-normalized), [2016](https://archive.org/details/sonniss-gdc-2016-game-audio-bundle-normalized), [2017](https://archive.org/details/sonniss-gdc-2017-game-audio-bundle-normalized), [2018](https://archive.org/details/sonniss-gdc-2018-game-audio-bundle-normalized), [2019](https://archive.org/details/sonniss-gdc-2019-game-audio-bundle-normalized), [2020](https://archive.org/details/sonniss-gdc-2020-game-audio-bundle-normalized), [2023](https://archive.org/details/sonniss-gdc-2023-game-audio-bundle-normalized), [2024](https://archive.org/details/sonniss-gdc-2024-game-audio-bundle-normalized) and [2026](https://archive.org/details/sonniss-gdc-2026-game-audio-bundle-normalized). [The source manifest](tools/audio/sources.json) maps every game file to an archive item, exact recording path and edit. The same licence above applies to every row.
 
-Recorded by: 2496SoundEffects - Super Heroes Sound Design; 3maze - Buttons and Switches; 3maze - FINAL IMPACT; Airborne Sound - Elements Metal; Alexander Kopeikin - Black Metal; BlueZone - Heavy Metal Impact Sound Effects; Bluezone Corporation - War Zone (Designed Explosions); Coll Anderson - Car Destruction; David Dumais Audio -SCI-FI UI; Digital Rain Lab - Driving Forces; Double Trouble Audio - Wood Impacts and Debris; Effectsworks - Tech Future; Eiravaein Sound - BigBlock; Gamemaster Audio - Bullet Impact Sounds; Gamemaster Audio - Explosion Sound Pack; Gamemaster Audio - Gun Sound Pack; Gamemaster Audio - Guns, Bullets and Explosions; Gregor Quendel – Designed Fire; InspectorJ - Essentials 03 Fireworks; Ivo Vicic - Bora wind - European local wind; Kpow Sounds - UI SOUNDPACKS; Mechanical Wave - Hits Whoosh; PMSFX - Forgotten Neons; Pole Position - BMW S1000RR HP4 2012; Pole Position - Drone DJI Spreading Wings S900; Pole Position - Husaberg FE501 500cc 2013 dirtbike; Pole Position - M8 Greyhound Armored Car; Pole Position - Skids & Screeches Tarmac; Pole Position - The Burning House Library; Pole Position - Volvo A30E dump truck; Pole Position Production - M1919A4 Browning Machine Gun .30cal on turret; Pole Position Production - Plymouth Hemi Cuda 1971; SoundBits - Just Impacts - Extension II; SoundMorph - ENERGY; SoundMorph - RUPTURE; SoundMorph - STEAMPUNK WEAPONS; Soundrangers - Whooshes And Transitions; Soundreorganized - Keeway TX50 Moped; The AudioVille - Wooden Staffs and Sword Fight.
+| Game cue | Source and use |
+| --- | --- |
+| Apex | Pole Position, 1972 Porsche 911 ST onboard fast drive. Low running section for idle, loaded flat-six for acceleration. A race-car substitute for a racing kart. |
+| Viper | Pole Position, 2016 McLaren 570S onboard exhaust during a fast drive |
+| Ruckus | Pole Position, 2017 Arctic Cat SVX 450 snow bike, onboard engine |
+| Phantom | Pole Position Production, 2018 Kia Niro hybrid, electric drive and stops. Only the first 65 seconds of the recording are needed. |
+| Checkout | Pole Position, 1993 Piaggio Ape TM P703V intake. Hzandbits' loose rolling metal supplies the cart rattle. |
+| Bunker | Pole Position, M5 High Speed Tractor, tracked vehicle idling and driving |
+| Reverse and speed | SoundHolder, Audi A4 Allroad reversing. Pole Position Production, gusting wind. |
+| Drift and brake | Pole Position Skids & Screeches Tarmac. Two different dry tarmac takes for scrub and squeal, wet tyres for braking. |
+| Wall tap, crash and scrape | SoundMorph Rupture car and concrete impacts, Alexander Kopeikin steel frame drag |
+| Containers and steel posts | SoundBits metal jolt and Pole Position Peugeot impact on steel plates |
+| Wooden obstacles | David Dumais Audio wood impact and wood crash with debris |
+| Kart bump | Pole Position Car Destruction, two chassis impacts |
+| Flamethrower and ignition | SoundMorph Firestorm Flamer attack joined to a Digital Rain Lab gas burner. Gregor Quendel fire burst on the target. The sustained flame is a stand-in for a weapon field recording. |
+| Machine gun and impacts | Four individual rounds from Super Thump’s designed M1919 burst. Gamemaster Audio heavy bullet impact for kart panels, 3maze metal hit for steel, Double Trouble Audio wood crack for crates and Olivier Girardot rock strike for walls. |
+| Rocket launch, flight and blast | Pole Position The Warfare 2 Library RPG launch, trimmed before its recorded impact. 344 Audio jet blast for flight. Stefano Cremona DeepExplosion02 at the in-game impact. |
+| Grenade throw, bounce and blast | Soundrangers fast whoosh, Mechanical Wave bouncing metal, SoundMorph Future Weapons 3 grenade launcher impact (designed effect) |
+| Mine drop, blast and expiry | 344 Audio bolt latch followed by two alternate Christophe Davaille 10 kg plate drops, Coll Anderson mortar blast, SoundMorph mine system tail |
+| Shield on, hum, block and off | SoundMorph Future Weapons 3 shield start, sustain and release. Mechanical Wave hard metal hit for a block. |
+| Bat swing and contact | Justsoundeffects wood stick swish and two Mechanical Wave swishes. Two aluminium bat strikes by Rock The Speakerbox. The local swing pans right to left over the bat’s active window. |
+| Horn | c2caudio Space Horn 4. Pitch and level fall as the visible wave expands. |
+| Crate pickup and return | Noisecreations ARCADIA item pickup, fascinatedsound power-up |
+| Confirmed hit, damage, low health and empty | SoundMorph confirmation beep, Mechanical Wave metal hit, one ShapingWaves stethoscope heartbeat, Pole Position Production Steyr TMP dry fire |
+| Knockout, scoring a knockout and respawn | BlueZone District 10 explosion, Noisecreations ARCADIA notification, Gamemaster Audio device power-up |
+| Hover, click, open, back, select and confirm | L.A. Sounds hover, Glitchedtones click, Kpow UI packs 13 and 8 for open/back/select, InspectorJ mechanical confirm |
+
+#### Rebuilding the game pack
+
+Put the licensed FLACs in a local folder and name each file by source ID (for example `apex.flac` and `browning.flac`). Run `python3 tools/audio/build.py /path/to/recordings` with NumPy and FFmpeg installed. Each cut lists start and duration in seconds, then optional crossfade length. The optional fourth field describes the one-time attack by source ID, start, duration, join length and optional gain. The mine release leads into the landing about 150 ms after firing. For loops the attack plays only once. The builder trims, fades, applies constant gain with peak headroom, and writes high-quality variable bitrate MP3s. Point sources use mono so Web Audio can position them in the arena. A 120 ms margin on both ends keeps the repeat away from codec boundaries. Only the game files and generated `src/client/audio/recordings.json` ship with the game.
 
 `Kart_Meme_Preview.mp3` is a listening reference only and is never loaded or built. Effects for the 11 later items are still missing, shown as `null` in `cues.json`.

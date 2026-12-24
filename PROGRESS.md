@@ -20,7 +20,7 @@ Playtest online: `npm run dev`, create a room, open the invite link in a second 
 
 Playtest the Style tab in `npm run dev`. Press Escape, open Garage and pick Frog, Checkout, Duck Pilot, Donut Drift and Galaxy. Switch only the body to Phantom, then Bunker, then back. Press Original, try the rest in practice, then hit a wall. Stop at 2C.4 Task B.
 
-Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
+Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
 
 ## Phase 3A: online multiplayer (2026-12-24)
 
@@ -31,16 +31,14 @@ Listen to the three special weapons and the F8 panel in `npm run dev`. Do not st
 
 ## Game audio (2026-12-24)
 
-Real recordings, replacing the first version that was made in code and sounded artificial. Sources and licence are in `ASSETS.md`. **Owner listening test pending.**
+The owner playtested the new sounds and approved pushing `feature/kart-audio-v3` for review. The game pack contains 85 licensed recordings and designed effects (3.43 MB). See `ASSETS.md` for sources, substitutes, licence and rebuild instructions. Voice lines and victory clips are unchanged. No music was added.
 
-- **Engines** (`src/client/audio/engines.ts`): Apex is a Plymouth V8, Viper a BMW superbike, Ruckus a dirt bike, Phantom drone motors, Checkout a 50 cc moped, Bunker an armoured car. All but Phantom have three to five recordings at different revs, blended two at a time. Gear changes are for the sound only and never touch the driving.
-- **Everything else** (`gameSounds.ts`): files share one loudness, so `gain` there sets the balance. `gameAudio.ts` decides when they play, `menuSounds.ts` covers menus.
-- **Changing a sound:** edit its line in `tools/audio/build.py` and run it with a folder for the raw recordings and the sound's name. It writes the MP3 and `recordings.json`.
-- All files load at start, about 1.5 MB. Loops carry spare audio at both ends so MP3 padding cannot make them click.
-- `AudioManager.stream()` is for sounds reshaped every frame. Zero gain ends one. Engines, reverse whine and wind use the Engines slider.
-- Not included: music, boost, jump, countdown and win or lose sounds. Dummies all drive Apex, so they share its engine.
+- **Engines.** Apex uses a Porsche 911 ST, Viper a McLaren 570S, Ruckus an Arctic Cat SVX 450, Phantom a Kia Niro electric drive, Checkout a Piaggio Ape with cart rattle and Bunker an M5 tracked tractor. `engines.ts` blends adjacent takes with speed and throttle. Gear changes affect only sound.
+- **Driving and combat.** Drift moves from tyre scrub to directional squeal. Crashes and bullet strikes distinguish masonry, steel and wood. Gunfire cycles through four takes. The bat swing follows the strike, the horn fades with its wave and the flamethrower plays its ignition once per press.
+- **Feedback.** Pickups are quieter. The grenade uses a grenade launcher impact. A latch release and one of two metal landings follow the mine drop. A single heartbeat plays on entering low health at 30 HP or below. Pausing and reconnecting do not repeat it.
+- **Playback.** Practice and multiplayer share `gameAudio.ts`. Set gains in `gameSounds.ts` and edit cuts in `tools/audio/sources.json`. The builder writes the MP3s and `recordings.json`. The F8 panel can preview individual cues and mixes.
 
-Verified after merging multiplayer: 999 unit and network tests, the production build, and the 12 audio and 11 multiplayer browser tests against it. The other browser tests were not rerun. Not verified: how it sounds to a person, Safari, Firefox and phones.
+On Node 22 the type check, production build, 1,013 unit and network tests, 12 audio browser tests and 11 multiplayer browser tests passed. Chrome ran with one worker against the production build with `KART_DEV_TOOLS=1`. Safari, Firefox and phones remain unverified.
 
 ## Phase 2C.4 · Headgear, wheels and paint · Task B (2026-12-24)
 

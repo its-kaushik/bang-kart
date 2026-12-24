@@ -1,135 +1,127 @@
 {
  "engine_apex_0": {
-  "loop": 2.20229,
-  "hz": 10.8
+  "loop": 5.85
  },
  "engine_apex_1": {
-  "loop": 1.640159,
-  "hz": 18.3
+  "loop": 5.25
  },
  "engine_apex_2": {
-  "loop": 1.568889,
-  "hz": 30.65
+  "loop": 4.85
  },
  "engine_apex_3": {
-  "loop": 1.614467,
-  "hz": 39.1
+  "loop": 3.67
  },
  "engine_viper_0": {
-  "loop": 1.61941,
-  "hz": 43.2
+  "loop": 5.45
  },
  "engine_viper_1": {
-  "loop": 1.567166,
-  "hz": 66.6
+  "loop": 3.75
  },
  "engine_viper_2": {
-  "loop": 1.64356,
-  "hz": 115
+  "loop": 3.9
  },
  "engine_viper_3": {
-  "loop": 1.594399,
-  "hz": 163
+  "loop": 3.55
  },
  "engine_viper_4": {
-  "loop": 1.56322,
-  "hz": 242
+  "loop": 3.85
  },
  "engine_ruckus_0": {
-  "loop": 1.158118,
-  "hz": 29.5
+  "loop": 5.05
  },
  "engine_ruckus_1": {
-  "loop": 0.955374,
-  "hz": 40.5
+  "loop": 4.15
  },
  "engine_ruckus_2": {
-  "loop": 0.960703,
-  "hz": 50.0
+  "loop": 4.15
  },
  "engine_ruckus_3": {
-  "loop": 0.937143,
-  "hz": 63.25
+  "loop": 4.35
  },
  "engine_phantom_0": {
-  "loop": 2.446576,
-  "hz": 225
+  "loop": 4.35
+ },
+ "engine_phantom_1": {
+  "loop": 5.15
+ },
+ "engine_phantom_2": {
+  "loop": 5.15
+ },
+ "engine_phantom_3": {
+  "loop": 6.35
  },
  "engine_checkout_0": {
-  "loop": 1.375624,
-  "hz": 49.75
- },
- "engine_checkout_1": {
-  "loop": 1.196032,
-  "hz": 71.3
- },
- "engine_checkout_2": {
-  "loop": 1.005465,
-  "hz": 93.0
- },
- "engine_checkout_3": {
-  "loop": 1.388549,
-  "hz": 126.0
- },
- "engine_bunker_0": {
-  "loop": 1.97059,
-  "hz": 13.3
- },
- "engine_bunker_1": {
-  "loop": 1.636054,
-  "hz": 18.95
- },
- "engine_bunker_2": {
-  "loop": 1.647029,
-  "hz": 21.96
- },
- "engine_bunker_3": {
-  "loop": 1.564853,
-  "hz": 26.8
- },
- "skid": {
-  "loop": 3.0
- },
- "brake": {
-  "loop": 1.6
- },
- "wind": {
   "loop": 5.0
  },
- "scrape": {
-  "loop": 2.6
+ "engine_checkout_1": {
+  "loop": 4.15
  },
- "reverse": {
-  "loop": 1.399977
+ "engine_checkout_2": {
+  "loop": 4.75
  },
- "wall_light": {},
- "wall_heavy": {},
- "bump": {},
- "rocket_launch": {},
+ "engine_checkout_3": {
+  "loop": 6.95
+ },
+ "engine_bunker_0": {
+  "loop": 6.05
+ },
+ "engine_bunker_1": {
+  "loop": 4.35
+ },
+ "engine_bunker_2": {
+  "loop": 4.6
+ },
+ "engine_bunker_3": {
+  "loop": 3.85
+ },
+ "rattle": {
+  "loop": 6.45
+ },
+ "flame": {
+  "loop": 5.85,
+  "intro": 1.17
+ },
+ "ignite": {},
+ "hurt": {},
  "rocket_fly": {
-  "loop": 1.8
+  "loop": 3.26
  },
- "explosion_rocket": {},
  "explosion_grenade": {},
  "explosion_mine": {},
- "gun_shot_0": {},
- "gun_shot_1": {},
- "gun_hit_kart": {},
- "gun_hit_wall": {},
+ "skid": {
+  "loop": 4.03
+ },
+ "scrub": {
+  "loop": 5.48
+ },
+ "brake": {
+  "loop": 2.33
+ },
+ "wind": {
+  "loop": 6.09
+ },
+ "reverse": {
+  "loop": 2.94
+ },
+ "metal_tap": {},
+ "metal_crash": {},
  "grenade_throw": {},
  "grenade_bounce": {},
  "mine_drop": {},
+ "mine_drop_alt": {},
  "mine_fizzle": {},
  "shield_on": {},
  "shield_hum": {
-  "loop": 4.0
+  "loop": 5.73
  },
- "shield_block": {},
  "shield_off": {},
+ "shield_block": {},
+ "swing": {},
+ "hit": {},
+ "hit_alt": {},
  "crate_pickup": {},
  "crate_back": {},
  "hit_confirm": {},
- "hurt": {},
  "low_health": {},
  "empty": {},
  "ko": {},
@@ -141,11 +133,26 @@
  "ui_back": {},
  "ui_select": {},
  "ui_confirm": {},
- "flame": {
-  "loop": 4.0
- },
- "ignite": {},
+ "rocket_launch": {},
+ "explosion_rocket": {},
+ "gun_shot_0": {},
+ "gun_shot_1": {},
+ "gun_shot_2": {},
+ "gun_shot_3": {},
+ "gun_hit_kart": {},
+ "gun_hit_wall": {},
+ "gun_hit_steel": {},
+ "gun_hit_wood": {},
+ "swing_alt": {},
+ "swing_fast": {},
  "horn": {},
- "swing": {},
- "hit": {}
+ "scrape": {
+  "loop": 2.89
+ },
+ "bump": {},
+ "bump_alt": {},
+ "wood_tap": {},
+ "wood_crash": {},
+ "wall_heavy": {},
+ "wall_light": {}
 }

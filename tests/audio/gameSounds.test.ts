@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { BODIES } from '../../src/client/bodies';
 import { blend, layersOf, shift, targetRevs } from '../../src/client/audio/engines';
 import { GameAudio } from '../../src/client/audio/gameAudio';
-import { assetOf, GAME_SOUNDS, loopOf, RECORDINGS } from '../../src/client/audio/gameSounds';
+import { assetOf, GAME_SOUNDS, introOf, loopOf, RECORDINGS } from '../../src/client/audio/gameSounds';
 import type { AudioManager } from '../../src/client/audio/manager';
 import { equip, NO_COMBAT_INPUT, stepWorld } from '../../src/shared/combat/world';
 import type { CombatInput } from '../../src/shared/combat/types';
 import { HANDLING as H } from '../../src/shared/tuning';
-import { field, FIRE, join } from '../combat/helpers';
+import { box, field, FIRE, join } from '../combat/helpers';
 
 describe('recordings', () => {
   it('all exist, are small, and none is left unused', () => {
@@ -17,19 +17,31 @@ describe('recordings', () => {
     const files = readdirSync('public/audio/game').map((f) => f.replace('.mp3', '')).sort();
     expect(files).toEqual([...RECORDINGS].sort());
     const bytes = RECORDINGS.reduce((sum, f) => sum + statSync(`public/${assetOf(f)}`).size, 0);
-    expect(bytes).toBeLessThan(2.5e6);
+    expect(bytes).toBeLessThan(3.6e6);
   });
   it('have a known origin', () => {
     const sources = JSON.parse(readFileSync('tools/audio/sources.json', 'utf8'));
-    const recipe = readFileSync('tools/audio/build.py', 'utf8');
-    const named = [...recipe.matchAll(/(?:cut|engine)\('(\w+)'/g)].map((m) => m[1]);
-    expect(named.length).toBeGreaterThan(60);
-    for (const n of named) expect(sources[n]?.file, n).toBeTruthy();
+    const files: string[] = [];
+    for (const { item, file, cuts } of Object.values(sources) as { item: string; file: string; cuts: Record<string, unknown[]> }[]) {
+      expect(item).toMatch(/^sonniss-gdc-\d{4}-game-audio-bundle-normalized$/);
+      expect(file).toMatch(/\.flac$/);
+      for (const [name, cut] of Object.entries(cuts)) {
+        files.push(name);
+        if (Array.isArray(cut[3])) expect(sources[cut[3][0]]?.file).toBeTruthy();
+      }
+    }
+    expect(files.sort()).toEqual([...RECORDINGS].sort());
+  });
+  it('uses separate shots and keeps the flame attack outside its sustained loop', () => {
+    const shots = GAME_SOUNDS.gun_shot.files.map((f) => readFileSync(`public/${assetOf(f)}`).toString('base64'));
+    expect(new Set(shots).size).toBe(4);
+    expect(introOf('flame')).toBeGreaterThan(0);
+    expect(loopOf('flame')).toBeGreaterThan(5);
   });
   it('loop exactly the sounds the game sustains', () => {
     expect(Object.entries(GAME_SOUNDS).filter(([, s]) => s.loop).map(([k]) => k).sort())
-      .toEqual(['brake', 'flame', 'reverse', 'rocket_fly', 'scrape', 'shield_hum', 'skid', 'wind']);
-    for (const b of BODIES) for (const f of layersOf(b.id)) expect(loopOf(f), f).toBeGreaterThan(0.8);
+      .toEqual(['brake', 'flame', 'rattle', 'reverse', 'rocket_fly', 'scrape', 'scrub', 'shield_hum', 'skid', 'wind']);
+    for (const b of BODIES) for (const f of layersOf(b.id)) expect(loopOf(f), f).toBeGreaterThan(3.5);
   });
 });
 
@@ -42,7 +54,10 @@ describe('engines', () => {
       expect(heard.length).toBeLessThanOrEqual(2);
       expect(heard.reduce((sum, l) => sum + l.share ** 2, 0)).toBeCloseTo(1);
       // Stretching a recording too far makes it sound like a toy.
-      if (id !== 'phantom') for (const l of heard) { expect(l.rate).toBeGreaterThan(0.55); expect(l.rate).toBeLessThan(1.75); }
+      for (const l of heard) {
+        expect(l.rate).toBeGreaterThanOrEqual(0.88);
+        expect(l.rate).toBeLessThanOrEqual(1.12);
+      }
       now.forEach((l, i) => expect(Math.abs(l.share ** 2 - last[i].share ** 2)).toBeLessThan(0.15));
       last = now;
     }
@@ -70,14 +85,18 @@ describe('engines', () => {
 });
 
 describe('game sounds', () => {
-  const setup = (gap = 40) => {
-    const w = field();
+  const setup = (gap = 40, solids: ReturnType<typeof box>[] = []) => {
+    const w = field(solids);
     const [me, other] = [join(w, 0, 0), join(w, 0, gap)];
     const played: string[] = [];
     const streams = new Map<string, number>();
+    const pans = new Map<string, number>();
     const audio = {
       effect: (key: string) => played.push(key),
-      stream: (id: string, _: string, s: { gain: number }) => streams.set(id, s.gain),
+      stream: (id: string, _: string, s: { gain: number; localPan?: number }) => {
+        streams.set(id, s.gain);
+        pans.set(id, s.localPan ?? 0);
+      },
       stopStream: (id: string) => streams.delete(id),
     } as unknown as AudioManager;
     const inputs = new Map<number, CombatInput>();
@@ -86,8 +105,50 @@ describe('game sounds', () => {
       inputs.set(me.id, input);
       for (let i = 0; i < n; i++) { stepWorld(w, inputs); game.tick(); game.frame(1 / 60, false); }
     };
-    return { w, me, other, played, streams, game, run, count: (k: string) => played.filter((p) => p === k).length };
+    return { w, me, other, played, streams, pans, game, run, count: (k: string) => played.filter((p) => p === k).length };
   };
+  it.each([
+    ['wall', 'wall_light', 'wall_heavy', 'gun_hit_wall'],
+    ['barrier', 'wall_light', 'wall_heavy', 'gun_hit_wall'],
+    ['container', 'metal_tap', 'metal_crash', 'gun_hit_steel'],
+    ['crate', 'wood_tap', 'wood_crash', 'gun_hit_wood'],
+    ['gantryLeg', 'metal_tap', 'metal_crash', 'gun_hit_steel'],
+    ['shedPillar', 'metal_tap', 'metal_crash', 'gun_hit_steel'],
+  ] as const)('uses the surface of a rotated %s for crashes and bullets', (kind, light, heavy, bullet) => {
+    const solid = { ...box(0, 5, 4, 1, 2, kind), yaw: Math.PI / 2 };
+    const { me, w, game, played } = setup(40, [solid]);
+    Object.assign(me.contact, { impact: 5, px: 1, pz: 7 });
+    game.tick();
+    w.tick += 30;
+    me.contact.impact = 16;
+    game.tick();
+    w.events.push({ type: 'shot', fighter: me.id, x: 0, z: 0, tx: 1, tz: 7, hit: 'solid' });
+    game.tick();
+    expect(played).toEqual([light, heavy, 'gun_shot', bullet]);
+  });
+
+  it('moves from scrub to directional squeal and silences both on pause', () => {
+    const { me, streams, pans, game } = setup();
+    const id = `kart${me.id}`;
+    me.kart.vz = 15;
+    const slide = (vx: number) => {
+      me.kart.vx = vx;
+      for (let i = 0; i < 20; i++) game.frame(1 / 60, false);
+    };
+    slide(0);
+    expect(streams.get(id + '.scrub')).toBe(0);
+    slide(3);
+    expect(streams.get(id + '.scrub')).toBeGreaterThan(0);
+    expect(streams.get(id + '.skid')).toBe(0);
+    slide(10);
+    expect(streams.get(id + '.skid')).toBeGreaterThan(0.9);
+    expect(pans.get(id + '.skid')).toBeLessThan(0);
+    slide(-10);
+    expect(pans.get(id + '.skid')).toBeGreaterThan(0);
+    game.frame(1 / 60, true);
+    expect([streams.get(id + '.skid'), streams.get(id + '.scrub')]).toEqual([0, 0]);
+  });
+
   it('a rocket launches, flies, explodes and knocks out', () => {
     const { me, played, streams, run } = setup(20);
     run(120);
@@ -99,12 +160,36 @@ describe('game sounds', () => {
     for (const k of ['explosion_rocket', 'ko', 'ko_yours']) expect(played.filter((p) => p === k), k).toHaveLength(1);
     expect([...streams.keys()].some((k) => k.startsWith('rocket'))).toBe(false);
   });
+  it('silences an eliminated owner and their rocket even before projectile cleanup', () => {
+    const { me, run, streams, game } = setup();
+    equip(me, 'rocket');
+    run(1, FIRE);
+    expect([...streams.keys()].some((k) => k.startsWith('rocket'))).toBe(true);
+    me.alive = false;
+    game.frame(1 / 60, false);
+    for (const [key, gain] of streams) {
+      expect(key.startsWith('rocket')).toBe(false);
+      if (key.startsWith(`kart${me.id}.`)) expect(gain).toBe(0);
+    }
+  });
   it('a machine gun sounds every round, then clicks once', () => {
     const { me, run, count } = setup();
     equip(me, 'machineGun');
     run(150, FIRE);
     expect(count('gun_shot')).toBe(20);
     expect(count('empty')).toBe(1);
+  });
+  it('plays one grenade blast after the throw and one placement per mine', () => {
+    const { me, run, count } = setup();
+    equip(me, 'grenade');
+    run(1, FIRE);
+    expect([count('grenade_throw'), count('explosion_grenade')]).toEqual([1, 0]);
+    run(120);
+    expect(count('explosion_grenade')).toBe(1);
+    equip(me, 'landmine');
+    run(1, FIRE);
+    run(60);
+    expect(count('mine_drop')).toBe(1);
   });
   it('a shield switches on and off once each', () => {
     const { me, run, count } = setup();
@@ -137,10 +222,30 @@ describe('game sounds', () => {
     game.silence();
     expect([...streams.keys()]).toEqual([]);
   });
-  it('warns on low health at a steady pace, not every frame', () => {
-    const { me, run, count } = setup();
-    me.hp = 20;
-    run(120);
+  it('warns once per low-health episode, even after further damage or a pause', () => {
+    const { me, other, game, run, count } = setup();
+    other.hp = 10;
+    me.hp = 50;
+    run(1);
+    expect(count('low_health')).toBe(0);
+    me.hp = 30;
+    run(1);
+    expect(count('low_health')).toBe(1);
+    game.frame(1 / 60, true);
+    me.hp = 10;
+    run(600);
+    game.silence(); // online connection hold
+    game.frame(1 / 60, false);
+    expect(count('low_health')).toBe(1);
+    me.hp = 100;
+    run(1);
+    me.hp = 25;
+    game.frame(1 / 60, true);
+    expect(count('low_health')).toBe(1);
+    run(1);
+    expect(count('low_health')).toBe(2);
+    me.alive = false;
+    game.frame(1 / 60, false);
     expect(count('low_health')).toBe(2);
   });
 });
