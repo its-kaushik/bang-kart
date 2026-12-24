@@ -128,8 +128,8 @@ async function start() {
       keyboard.clear();
       ui.focusGarage();
     },
-    tryDriver: (id) => {
-      combat.setDriver(player, id);
+    tryLook: ({ driver, body }) => {
+      combat.setLook(player, driver, body);
       ui.setMenu(false);
     },
   });
@@ -239,6 +239,7 @@ async function start() {
       garage: () => garage.state(),
       /** Who sits in each kart, the player first. */
       drivers: () => world.fighters.map((f) => combat.driverOf(f)),
+      bodies: () => world.fighters.map((f) => combat.bodyOf(f)),
       audio,
       equip: (weapon: WeaponId | null) => equip(player, weapon),
       hurt: (id: number, amount: number, x: number, z: number) => {

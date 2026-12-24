@@ -138,12 +138,18 @@ export class CombatView {
   }
 
   /** Looks only: the simulation has no idea who is driving. */
-  setDriver(f: Fighter, id: string) {
-    this.views.get(f.id)!.kart.setDriver(id);
+  setLook(f: Fighter, driver: string, body: string) {
+    const { kart } = this.views.get(f.id)!;
+    kart.setBody(body);
+    kart.setDriver(driver);
   }
 
   driverOf(f: Fighter) {
     return this.views.get(f.id)!.kart.driverId;
+  }
+
+  bodyOf(f: Fighter) {
+    return this.views.get(f.id)!.kart.bodyId;
   }
 
   shownKart(f: Fighter) {

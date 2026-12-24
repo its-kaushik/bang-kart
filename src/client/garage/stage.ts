@@ -5,6 +5,7 @@ import {
 import { createKart } from '../../shared/kart';
 import { clamp } from '../../shared/math';
 import type { ArenaView } from '../arenaView';
+import { BODIES, type BodyId } from '../bodies';
 import type { Graphics } from '../cel';
 import { DRIVERS, type DriverId } from '../drivers';
 import { FloorPaint } from '../geometry';
@@ -29,6 +30,8 @@ const STILL = { throttle: false, brake: false, steer: 0, handbrake: false };
 const LEVELS = 10;
 const SLICES = 24;
 
+export interface Look { driver: DriverId; body: BodyId }
+export type Portrait = { driver: DriverId } | { body: BodyId };
 export interface Area { left: number; top: number; width: number; height: number }
 
 /**
@@ -71,10 +74,15 @@ export class Stage {
     scene.add(this.root);
   }
 
-  /** Swaps the seated driver. Angle, camera and light stay put, and its idle loop starts afresh. */
-  setDriver(id: DriverId) {
-    if (id === this.kart.driverId) return;
-    this.kart.setDriver(id);
+  get look() {
+    return { body: this.kart.bodyId, driver: this.kart.driverId };
+  }
+
+  /** A body change leaves the driver's idle loop and the orbit alone. */
+  setLook({ driver, body }: Look) {
+    this.kart.setBody(body);
+    if (driver === this.kart.driverId) return;
+    this.kart.setDriver(driver);
     this.time = 0;
     this.pose(0);
   }
@@ -174,20 +182,28 @@ export class Stage {
     return b;
   }
 
-  /** Allows for the tallest driver, so the camera never moves when one is picked. */
+  /** One fit for every orbit. Bodies and drivers share a seat, so measure each just once. */
   private measure() {
     const { kart } = this;
-    const now = kart.driverId;
+    const { driverId, bodyId } = kart;
     const points: { y: number; r: number }[] = [];
-    this.root.updateMatrixWorld(true);
-    eachPoint(kart.root, (p) => points.push({ y: p.y, r: Math.hypot(p.x, p.z) }));
+    const collect = (root: Object3D) => {
+      kart.root.updateMatrixWorld(true);
+      eachPoint(root, (p) => points.push({ y: p.y, r: Math.hypot(p.x, p.z) }));
+    };
+    kart.setDriver('rookie');
+    for (const { id } of BODIES) {
+      kart.setBody(id);
+      collect(kart.root);
+      kart.reveal(false, true);
+    }
+    kart.reveal(true, true);
+    kart.setBody(bodyId);
     for (const { id } of DRIVERS) {
       kart.setDriver(id);
-      if (!kart.riderRoot) continue;
-      kart.root.updateMatrixWorld(true);
-      eachPoint(kart.riderRoot, (p) => points.push({ y: p.y, r: Math.hypot(p.x, p.z) }));
+      if (kart.riderRoot) collect(kart.riderRoot);
     }
-    kart.setDriver(now);
+    kart.setDriver(driverId);
     return envelope(points);
   }
 
@@ -207,16 +223,18 @@ export class Stage {
   }
 
   /** A picture of the real model on a clear background: one driver, or the empty kart. */
-  portrait(driver: DriverId | null) {
+  portrait(subject: Portrait) {
     const { kart, renderer, arena, yaw } = this;
     const others = [...arena.root.children.filter((o) => o !== arena.sun), ...this.root.children.filter((o) => o !== kart.root)]
       .filter((o) => o.visible);
     for (const o of others) o.visible = false;
-    const old = { clear: renderer.getClearColor(new Color()), alpha: renderer.getClearAlpha(), driver: kart.driverId };
-    if (driver) kart.setDriver(driver);
+    const old = { clear: renderer.getClearColor(new Color()), alpha: renderer.getClearAlpha(), driver: kart.driverId, body: kart.bodyId };
+    const driver = 'driver' in subject;
+    if (driver) kart.setDriver(subject.driver);
+    else kart.setBody(subject.body);
     this.yaw = MathUtils.degToRad(driver ? VIEW.portraitYaw : VIEW.yaw);
     this.pose(0, true);
-    kart.reveal(!!driver, !driver);
+    kart.reveal(driver, !driver);
     this.graphics.setInk(1.9);
     const cam = new PerspectiveCamera(17.5, 4 / 3, 0.1, 50);
     if (driver) {
@@ -229,6 +247,7 @@ export class Stage {
       cam.lookAt(0, 0.6, 0);
     }
     const picture = this.capture(cam);
+    kart.setBody(old.body);
     kart.setDriver(old.driver);
     kart.reveal(true, true);
     this.yaw = yaw;

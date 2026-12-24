@@ -1,9 +1,5 @@
+import { BODIES } from '../bodies';
 import { DRIVERS } from '../drivers';
-import bunker from './bodies/bunker.svg';
-import checkout from './bodies/checkout.svg';
-import phantom from './bodies/phantom.svg';
-import ruckus from './bodies/ruckus.svg';
-import viper from './bodies/viper.svg';
 
 export const TABS = ['driver', 'kart', 'style', 'trail', 'ko', 'victory'] as const;
 export type Tab = (typeof TABS)[number];
@@ -24,26 +20,18 @@ const ART = {
   victory: svg('<path d="M18 10h28v14c0 10-6 17-14 17s-14-7-14-17z" fill="#f6b820"/><path d="M18 15H8c0 9 4 14 11 14M46 15h10c0 9-4 14-11 14M32 41v9M21 55h22"/>'),
 };
 
-const soon = '<span class="g-soon">Soon</span>';
-const upcoming = (name: string, kind: string, src: string) =>
-  `<li><button class="g-tile" type="button" aria-disabled="true" aria-pressed="false" aria-label="${name}, ${kind}. Coming soon">
-    <img src="${src}" alt="" draggable="false">${soon}<b>${name}</b></button></li>`;
-const chosen = (name: string, kind: string, art: string) =>
-  `<li><button class="g-tile" type="button" aria-pressed="true" aria-label="${name}, ${kind}. Equipped">
-    <span class="g-art" data-art="${art}"></span>${CHECK}<b>${name}</b></button></li>`;
-const driver = ({ id, name }: (typeof DRIVERS)[number]) =>
-  `<li><button class="g-tile" type="button" data-driver="${id}" aria-pressed="false" tabindex="-1">
-    <span class="g-art" data-art="${id}"></span>${CHECK}<b>${name}</b></button></li>`;
+const tile = (kind: 'driver' | 'body', id: string, name: string) =>
+  `<li><button class="g-tile" type="button" data-${kind}="${id}" aria-pressed="false" tabindex="-1">
+    <span class="g-art"></span>${CHECK}<b>${name}</b></button></li>`;
 const slot = (name: string, art: string) =>
   `<li><button class="g-row" type="button" aria-disabled="true">${art}<b>${name}</b><span class="g-soon">Soon</span></button></li>`;
 const empty = (art: string, title: string, text: string) => `<div class="g-empty">${art}<h3>${title}</h3><p>${text}</p></div>`;
 
 const PANELS: Record<Tab, { title: string; body: string }> = {
-  driver: { title: 'Driver', body: `<ul class="g-grid g-roster" aria-label="Drivers">${DRIVERS.map(driver).join('')}</ul>` },
+  driver: { title: 'Driver', body: `<ul class="g-grid g-roster" aria-label="Drivers">${DRIVERS.map(({ id, name }) => tile('driver', id, name)).join('')}</ul>` },
   kart: {
     title: 'Kart body',
-    body: `<ul class="g-grid">${chosen('Apex', 'red kart', 'kart')}${upcoming('Viper', 'red sports kart', viper)}${upcoming('Ruckus', 'yellow off-roader', ruckus)}
-      ${upcoming('Phantom', 'purple hover kart', phantom)}${upcoming('Checkout', 'teal shopping trolley', checkout)}${upcoming('Bunker', 'olive tracked kart', bunker)}</ul>`,
+    body: `<ul class="g-grid" aria-label="Kart bodies">${BODIES.map(({ id, name }) => tile('body', id, name)).join('')}</ul>`,
   },
   style: { title: 'Style', body: `<ul class="g-rows">${slot('Headgear', ART.headgear)}${slot('Wheels', ART.wheels)}${slot('Paint', ART.paint)}</ul>` },
   trail: { title: 'Trail', body: empty(ART.trail, 'No trails yet', 'Marks your kart leaves behind will go here.') },
@@ -62,7 +50,7 @@ export const MARKUP = `
   </header>
   <div class="g-tabs g-card" role="tablist" aria-label="Garage categories">${TABS.map((t) =>
     `<button type="button" role="tab" id="g-tab-${t}" data-tab="${t}" aria-controls="g-panel-${t}">${LABEL[t]}</button>`).join('')}</div>
-  <div class="g-name"><b>Apex</b><span>Rookie</span></div>
+  <div class="g-name" aria-live="polite" aria-atomic="true"><b>Apex</b><span>Rookie</span></div>
   <div class="g-turn" role="group" aria-label="Turn the kart">
     <button type="button" data-turn="-1" aria-label="Rotate left">${LEFT}</button><button type="button" data-turn="1" aria-label="Rotate right">${RIGHT}</button>
     <span>Rotate</span>

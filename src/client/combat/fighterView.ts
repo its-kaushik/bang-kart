@@ -10,6 +10,9 @@ import type { WeaponModels } from './models';
 import { SwingArc } from './sector';
 import { Wreck } from './wreck';
 
+// Checkout's rear rail is at z = -0.855. Leave room for its thickness and ink.
+const STOCK_LIMIT = -0.80 - KartView.MOUNT.z;
+
 const bubbleShape = new IcosahedronGeometry(1.75, 4);
 const bubbleShader = {
   vertexShader: /* glsl */ `
@@ -152,7 +155,7 @@ export class FighterView {
   }
 
   destroy(k: KartState, vx: number, vz: number) {
-    this.wreck.burst(k, vx, vz);
+    this.wreck.burst(k, vx, vz, this.kart.bodyId);
     this.kart.root.visible = false;
   }
 
@@ -205,6 +208,17 @@ export class FighterView {
       if (this.shown === 'bat') this.poseBat(mesh);
       else {
         mesh.position.z = -0.16 * this.barrel;
+        if (this.kart.bodyId === 'checkout' && this.shown !== 'shield') {
+          // Fit the stock between the rail and the original muzzle, even during recoil.
+          if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+          const { min, max } = mesh.geometry.boundingBox!;
+          const overlap = STOCK_LIMIT - (mesh.position.z + min.z * mesh.scale.z);
+          if (overlap > 0) {
+            const trim = overlap / (max.z - min.z);
+            mesh.scale.z -= trim;
+            mesh.position.z += max.z * trim;
+          }
+        }
         mesh.rotation.y = this.shown === 'shield' ? time * 2.5 : 0;
       }
     }

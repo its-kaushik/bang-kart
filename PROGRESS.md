@@ -8,16 +8,42 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Milestone 1.5, art direction: complete. The user chose cel shading as the only look on 2026-12-24, so the original look and its F1/F2 switch are gone.**
 - **Milestone 2A, weapons and combat practice: complete, as reported by the user on 2026-12-24.**
 - **Phase 2B, Batch 2B.1 (Gully Cricket, Jaldi Wahan Se Hato, MKB Aag): complete, as reported by the user.** Batches 2B.2 to 2B.4 are not started.
-- **Phase 2C.1, audio: implemented and tested. Waiting for the user's listening test.**
-- **Phase 2C.1, garage: implemented and tested. Waiting for the user's review.** It shares its number with the audio phase above.
-- **Phase 2C.2, twelve drivers: Task A (models) and Task B (garage and practice) implemented and tested. Waiting for the user's review.** 2C.3 is not started.
+- **Phases 2C.1 (audio and garage) and 2C.2 (twelve drivers) are complete, as reported by the user.**
+- **Phase 2C.3, kart bodies** has all six bodies in the Garage and solo practice. Owner playtest pending.
+- **Phase 2C.4 Task A** is complete as reported by the user. The [cosmetic assets](phase-2c4/TASK-A-HANDOFF.md) remain isolated. Style integration has not started.
 - Milestones 3 to 5: not started. Do not start one until the user approves the one before it.
 
 ## Next action
 
-Review the drivers: **Escape**, **Garage**, **Driver**, pick one, **Try in practice**. Do not start 2C.3 before the user asks.
+Playtest the six karts in `npm run dev`. Press Escape, open Garage and try Capybara in Checkout. Rotate the basket, switch to Bunker, then select Goldfish. Try the pair in practice, reset, drift, fire and switch back to Apex. Stop at 2C.3 Task B.
 
 Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
+
+## Phase 2C.3 · Kart bodies · Task B (2026-12-24)
+
+- The Kart tab uses the body catalogue in order. The Garage renders each empty kart and each driver once with the game's renderer. All six bodies and twelve drivers share one camera fit. Selecting either part preserves the other choice, orbit and panel scroll.
+- In `src/client/garage/`, `picked` and `equipped` now each hold a driver and body. **Try in practice** on either tab applies the pair to the player's existing `KartView` through `main.ts` and `combat/combatView.ts`. Back and Escape discard preview changes. Reset and respawn keep the pair. Reload restores Rookie in Apex. Save look stays disabled.
+- `combat/fighterView.ts` makes room for Checkout's rear rail by shortening overlapping mounted models from the back. Muzzle positions and weapon rules stay fixed. `combat/wreck.ts` reuses body-specific running gear and matching panel colours for knockouts, with separate cyan pads for Phantom. Debris panels are simplified. No changes to driving, hitboxes, targeting, camera, pickups, audio or dummy selections.
+- Future cosmetics still have the same body shell, base, wheel pivots, factory colours and head mounts described in the [2C.4 handoff](phase-2c4/TASK-A-HANDOFF.md). The Garage fit covers stock drivers and bodies. Taller headgear will need its own fit check during that integration.
+
+Reviewed all 72 combinations in the live [Garage](phase-2c3/implemented/task-b/garage-pairs.png) and [practice chase view](phase-2c3/implemented/task-b/practice-pairs.png). Hands stayed at the steering wheel and helmets cleared the bodies in these poses. The Apex hoop and Ruckus cage obscure part of the driver's head from behind. The existing mine and shield models still sit close to wide heads such as Frog and Astronaut.
+
+[Kart tab](phase-2c3/implemented/task-b/garage-checkout.png) · [Driver tab](phase-2c3/implemented/task-b/garage-driver.png) · [Narrow screen](phase-2c3/implemented/task-b/garage-narrow.png) · [Bunker in practice](phase-2c3/implemented/task-b/practice-bunker.png) · [Drift and fire](phase-2c3/implemented/task-b/practice-drift.png) · [Phantom shield](phase-2c3/implemented/task-b/practice-shield.png)
+
+[Weapons, shields and damage on all six bodies](phase-2c3/implemented/task-b/effects.png) · [Phantom knockout](phase-2c3/implemented/task-b/practice-ko.png) · [Default Garage](phase-2c3/implemented/task-b/garage-apex.png) · [Default practice](phase-2c3/implemented/task-b/practice-apex.png)
+
+Verification on `main` in headless Chrome
+
+- Both TypeScript projects, the Vite production build and all 390 Vitest tests passed. All 66 Playwright tests passed against the build with `KART_URL=http://127.0.0.1:4198 KART_UNCAPPED=1 npm run test:e2e -- --workers=1`. Earlier overlapping runs hit timeouts and audio failures. The clean runs used the original timeouts. No lint script is defined.
+- The new browser tests apply every pair through the Garage and exercise reset, crate pickup and firing on each body. A 180-tick replay including a wall strike, handbrake slide and reverse matched Apex at every sample for kart state, contact, ammo and health. The lap and weave took 884 and 857 ticks. The playtest went from Capybara in Checkout to Goldfish in Bunker and back to Apex. Dummies stayed in Apex.
+- All 72 pairs cleared the panel at 24 angles on both 1440 × 810 and 390 × 844. A separate rapid-switch run started before any portraits were ready. Visits 2, 7 and 12 ended with the same Phantom and Capybara, one canvas, 18 portraits, 164 JS event listeners, 160 renderer geometries and 26 textures. No browser console errors appeared. Sustained frame rate remains unmeasured.
+- Owner review, real mobile hardware, assistive technology, Firefox and Safari remain unverified.
+
+## Phase 2C.3 · Kart bodies · Task A (2026-12-24)
+
+`src/client/bodies/` contains the original Apex and five new cosmetic models. `KartView.setBody(id)` swaps the shell and running gear while preserving the driver and weapon mount. The simulation, controls and camera are unchanged.
+
+All 72 combinations passed isolated pose, flash and release tests and were rendered and reviewed from the front and rear. [Front sheet](phase-2c3/implemented/all-front.png) · [Chase sheet](phase-2c3/implemented/all-rear.png). Both TypeScript checks and the production build passed, along with 218 Vitest tests and 63 existing Playwright tests run serially in Chrome.
 
 ## Phase 2C.2: drivers (2026-12-24)
 

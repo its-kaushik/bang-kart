@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><title>Depot 07 | Body comparison</title>
+<link rel="icon" href="data:,">
+<style>body { margin: 0; background: #12182d } canvas { display: block }</style>
+<canvas></canvas>
+<script type="module">
+import '@fontsource/baloo-2/800.css';
+import { Box3, Scene, WebGLRenderer, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Vector3 } from 'three';
+import { Graphics } from '../src/client/cel';
+import { buildArena } from '../src/client/arenaView';
+import { KartView } from '../src/client/kartView';
+import { ChaseCamera } from '../src/client/chaseCamera';
+import { DEPOT_07 } from '../src/shared/map';
+import { createKart, createEvents, NO_INPUT, stepKart } from '../src/shared/kart';
+import { DRIVERS } from '../src/client/drivers';
+import { BODIES as bodies } from '../src/client/bodies';
+await document.fonts.load('800 24px "Baloo 2"');
+const scene = new Scene();
+const graphics = new Graphics();
+const arena = buildArena(scene, DEPOT_07, graphics);
+arena.centre.visible = false;
+const renderer = new WebGLRenderer({ antialias: true });
+renderer.toneMapping = NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = PCFShadowMap;
+const sheet = document.querySelector('canvas');
+const ctx = sheet.getContext('2d');
+const state = createKart(0,0,0);
+const chase = new ChaseCamera([]);
+chase.snap(state);
+function report(kart, name) {
+  const bounds = new Box3();
+  let nodes = 0;
+  kart.root.traverseVisible(o => {
+    nodes++;
+    if (o.isMesh && !o.material.isMeshBasicMaterial && !o.material.isShaderMaterial)
+      bounds.expandByObject(o, true);
+  });
+  const { calls, triangles } = renderer.info.render;
+  console.log(JSON.stringify({ name, nodes, calls, triangles, bounds }));
+}
+const named = ['rookie','shark','banana','goldfish','monitor-head','alien'];
+window.renderSheet = view => {
+  const front = !view.endsWith('rear');
+  const matrix = view.startsWith('all');
+  const focus = view.startsWith('focus');
+  const width = 520, height = 450, columns = matrix ? 6 : 3;
+  const pairs = (matrix ? DRIVERS : [DRIVERS[0]]).flatMap(driver =>
+    bodies.map((body,i) => ({body, driver: focus ? DRIVERS.find(d => d.id === named[i]) : driver})));
+  const scale = matrix ? .52 : 1;
+  sheet.width = Math.ceil(width * columns * scale);
+  sheet.height = Math.ceil(height * Math.ceil(pairs.length / columns) * scale);
+  ctx.scale(scale,scale);
+  ctx.fillStyle = '#11162b';
+  ctx.fillRect(0,0,sheet.width/scale,sheet.height/scale);
+  renderer.setSize(width*(matrix ? 1 : 2),height*(matrix ? 1 : 2));
+  const camera = front ? new PerspectiveCamera(29,width/height,.1,420) : chase.camera;
+  if (front) {
+    if (view === 'straight') camera.position.set(0,2.2,5.57);
+    else if (view === 'side') camera.position.set(5.58,1.93,0);
+    else camera.position.set(3.15,2.28,4.65);
+    camera.lookAt(0,.84,0);
+  } else {
+    // Crop the real chase projection around the kart without changing the viewpoint.
+    const centre = new Vector3(0,.77,0);
+    camera.updateMatrixWorld();
+    camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    centre.project(camera);
+    camera.setViewOffset(2176,1224,1088-width/2,(1-centre.y)*612+4-height/2,width,height);
+  }
+  graphics.setInk(1.65);
+  renderer.render(scene,camera);
+  const stats = !matrix && !focus;
+  if (stats) console.log('Empty depot', renderer.info.render.calls, renderer.info.render.triangles);
+  for (const [i,{body,driver}] of pairs.entries()) {
+    const kart = new KartView(0xd9402b,graphics,0xff3024,body.id);
+    scene.add(kart.root);
+    kart.setDriver(driver.id);
+    if (kart.bodyId !== body.id || kart.driverId !== driver.id) throw Error('Unexpected fallback');
+    kart.update(state,NO_INPUT,1/60,0);
+    renderer.render(scene,camera);
+    if (stats) report(kart,body.name);
+    const x = i%columns*width, y = Math.floor(i/columns)*height;
+    ctx.drawImage(renderer.domElement,x+2,y+2,width-4,height-4);
+    const label = stats ? body.name : body.name + '   /   ' + driver.name;
+    ctx.font = '800 25px "Baloo 2"';
+    ctx.fillStyle = '#11162b';
+    ctx.beginPath();
+    ctx.roundRect(x+9,y+6,ctx.measureText(label).width+30,39,12);
+    ctx.fill();
+    ctx.fillStyle = '#fff4d9';
+    ctx.fillText(label,x+24,y+34);
+    kart.release();
+  }
+  return {x:0,y:0,width:sheet.width,height:sheet.height};
+};
+
+// Exercise the visual update against a real collision and the close chase camera.
+window.drive = () => {
+  const camera = new ChaseCamera(DEPOT_07.solids);
+  renderer.setSize(640,360);
+  camera.camera.aspect = 16/9;
+  camera.camera.updateProjectionMatrix();
+  graphics.setInk(1);
+  for (let pass = 0; pass < 2; pass++) {
+    for (const [i,body] of bodies.entries()) {
+      const kart = new KartView(0xd9402b,graphics,0xff3024,body.id);
+      kart.setDriver(named[i]);
+      scene.add(kart.root);
+      const k = createKart(0,-36,0), ev = createEvents();
+      camera.snap(k);
+      let hit = false;
+      for (let tick = 0; tick < 180; tick++) {
+        const input = {brake:tick<65,throttle:tick>=65,steer:tick>123 ? 1 : 0,handbrake:tick>145};
+        stepKart(k,input,DEPOT_07.solids,1/60,ev);
+        if (ev.impact > 0) {
+          hit = true;
+          kart.hit(ev.impact);
+        }
+        camera.update(k,1/60);
+        kart.update(k,input,1/60,tick/60);
+        if (tick%12 === 0 || ev.impact > 0) renderer.render(scene,camera.camera);
+      }
+      if (!hit || k.z < -35 || !Number.isFinite(k.x+k.z)) throw Error('Wall recovery failed on '+body.id);
+      kart.release();
+    }
+    console.log('Wall pass',pass+1,JSON.stringify(renderer.info.memory));
+  }
+};
+if (!location.search) window.renderSheet('front');
+</script>
+</html>

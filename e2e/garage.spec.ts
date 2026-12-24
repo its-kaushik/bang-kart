@@ -128,18 +128,19 @@ test('tabs have their own panel and arrows, and keep the angle', async ({ page }
   await expect(page.getByRole('button', { name: /^Rookie/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('upcoming items and Save change nothing', async ({ page }) => {
+test('upcoming styles and Save change nothing', async ({ page }) => {
   await load(page);
   await enter(page);
   const stored = await page.evaluate(() => JSON.stringify(localStorage));
+  await page.waitForFunction(() => !kartDev.garage().painting);
+  await page.getByRole('tab', { name: 'Style' }).click();
   const built = await page.evaluate(() => kartDev.info().built);
-  for (const name of ['Viper', 'Ruckus', 'Phantom', 'Checkout', 'Bunker']) {
-    const tile = page.getByRole('button', { name: new RegExp(`^${name}.*Coming soon`) });
+  for (const name of ['Headgear', 'Wheels', 'Paint']) {
+    const tile = page.getByRole('button', { name: new RegExp(`^${name}.*Soon`) });
     await expect(tile).toHaveAttribute('aria-disabled', 'true');
     await tile.click({ force: true });
-    await expect(tile).toHaveAttribute('aria-pressed', 'false');
   }
-  await expect(page.getByRole('button', { name: /^Apex/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-body=apex]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.g-name')).toHaveText('ApexRookie');
   await expect(page.getByRole('button', { name: 'Save look' })).toBeDisabled();
   await expect(page.getByText('Default look equipped')).toBeVisible();
@@ -161,7 +162,7 @@ test('ten visits leave nothing behind, then practice plays as before', async ({ 
     return { geometries, textures, built, canvases: document.querySelectorAll('canvas').length, nodes: document.querySelectorAll('*').length, sounds: kartDev.audio.stats().sounds };
   });
   await enter(page);
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => !kartDev.garage().painting);
   const first = await size();
   await page.getByRole('button', { name: 'Back' }).click();
   for (let i = 0; i < 9; i++) {
@@ -235,7 +236,7 @@ for (const [width, height] of [[1440, 810], [1280, 720], [1024, 768], [390, 844]
       await settled(page);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && scrollX === 0)).toBe(true);
-    for (const name of ['Back', 'Rotate left', 'Rotate right', 'Save look']) await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+    for (const name of ['Back', 'Rotate left', 'Rotate right', 'Try in practice']) await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('tab', { name: 'Kart', exact: true })).toBeInViewport({ ratio: 1 });
   });
 }
@@ -259,5 +260,9 @@ test('touch: dragging the preview turns, scrolling the panel does not', async ({
   await swipe(200, 700, 200, 500);
   await expect.poll(() => page.evaluate(() => document.querySelector('.g-scroll')!.scrollTop)).toBeGreaterThan(50);
   expect(await yaw(page)).toBe(turned);
+  await page.locator('[data-body=bunker]').tap();
+  expect(await garage(page)).toMatchObject({ body: 'bunker', yaw: turned });
+  await page.locator('.g-try').tap();
+  expect(await page.evaluate(() => kartDev.bodies()[0])).toBe('bunker');
   await context.close();
 });

@@ -1,8 +1,9 @@
 import './garage.css';
 import { MathUtils } from 'three';
+import { BODIES, findBody } from '../bodies';
 import { DRIVERS, type DriverId } from '../drivers';
 import { MARKUP, TABS, type Tab } from './markup';
-import type { Stage } from './stage';
+import type { Look, Portrait, Stage } from './stage';
 
 const STEP = MathUtils.degToRad(15);
 const SPEED = MathUtils.degToRad(90);
@@ -22,11 +23,10 @@ export class Garage {
   private tab: Tab = 'kart';
   private tiles: HTMLButtonElement[];
   /** Tile pictures still to be taken. One is drawn per frame, so opening never stalls. */
-  private unpainted: (DriverId | null)[] = [null, ...DRIVERS.map((d) => d.id)];
-  /** The driver in practice, for this page's lifetime only. */
-  private equipped: DriverId = 'rookie';
-  /** The driver on the preview kart. */
-  private picked: DriverId = 'rookie';
+  private unpainted: { tile: HTMLButtonElement; subject: Portrait }[] = [];
+  /** The practice pair lasts until reload. Preview changes replace only picked. */
+  private equipped: Look = { driver: 'rookie', body: 'apex' };
+  private picked = this.equipped;
   private scrolled: Partial<Record<Tab, number>> = {};
   private drag: { id: number; x: number } | null = null;
   /** What is holding the kart in a turn: a key code or a pointer. */
@@ -35,7 +35,7 @@ export class Garage {
   private owed = 0;
   private said = NaN;
 
-  constructor(private stage: Stage, private on: { enter(): void; exit(): void; tryDriver(id: DriverId): void }) {
+  constructor(private stage: Stage, private on: { enter(): void; exit(): void; tryLook(look: Look): void }) {
     const { root } = this;
     root.id = 'garage';
     root.hidden = true;
@@ -48,8 +48,16 @@ export class Garage {
     this.frameBox = this.find('.g-frame');
     this.tabs = [...root.querySelectorAll<HTMLButtonElement>('[role=tab]')];
 
-    this.tiles = [...root.querySelectorAll<HTMLButtonElement>('[data-driver]')];
-    for (const t of this.tiles) t.onclick = () => this.pick(t.dataset.driver as DriverId);
+    const bind = (selector: string, subject: Portrait) => {
+      const tile = this.find<HTMLButtonElement>(selector);
+      tile.onclick = () => this.pick({ ...this.picked, ...subject });
+      this.unpainted.push({ tile, subject });
+      return tile;
+    };
+    this.tiles = [
+      ...BODIES.map(({ id }) => bind(`[data-body="${id}"]`, { body: id })),
+      ...DRIVERS.map(({ id }) => bind(`[data-driver="${id}"]`, { driver: id })),
+    ];
 
     this.find('.g-back').onclick = () => this.exit();
     this.find('.g-try').onclick = () => this.tryOut();
@@ -88,33 +96,33 @@ export class Garage {
     this.view.focus({ preventScroll: true });
   }
 
-  /** Seats a driver on the preview kart only. Leaving without trying it forgets the choice. */
-  private pick(id: DriverId) {
-    this.picked = id;
-    this.stage.setDriver(id);
+  /** Leaving without trying the pair discards these preview changes. */
+  private pick(look: Look) {
+    this.picked = look;
+    this.stage.setLook(look);
     for (const t of this.tiles) {
-      const on = t.dataset.driver === id;
+      const on = t.dataset.driver === look.driver || t.dataset.body === look.body;
       t.setAttribute('aria-pressed', String(on));
       t.tabIndex = on ? 0 : -1;
     }
-    this.find('.g-name span').textContent = nameOf(id);
+    this.find('.g-name b').textContent = findBody(look.body).name;
+    this.find('.g-name span').textContent = nameOf(look.driver);
   }
 
-  /** Takes the previewed driver straight back into the practice that was paused. */
   private tryOut() {
     this.equipped = this.picked;
     this.exit();
-    this.on.tryDriver(this.equipped);
+    this.on.tryLook(this.equipped);
   }
 
   private paint() {
-    const id = this.unpainted.shift();
-    if (id === undefined) return;
+    const next = this.unpainted.shift();
+    if (!next) return;
     const img = new Image();
     img.alt = '';
     img.draggable = false;
-    img.src = this.stage.portrait(id);
-    this.find(`[data-art=${id ?? 'kart'}]`).replaceChildren(img);
+    img.src = this.stage.portrait(next.subject);
+    next.tile.querySelector('.g-art')!.replaceChildren(img);
   }
 
   exit() {
@@ -152,7 +160,12 @@ export class Garage {
   }
 
   state() {
-    return { open: this.open, tab: this.tab, driver: this.picked, equipped: this.equipped, painting: this.unpainted.length, yaw: this.stage.yaw, dragging: !!this.drag, holds: this.holds.size, kart: this.stage.outline(innerWidth, innerHeight) };
+    return {
+      open: this.open, tab: this.tab, ...this.stage.look,
+      equipped: this.equipped.driver, equippedBody: this.equipped.body,
+      painting: this.unpainted.length, yaw: this.stage.yaw, dragging: !!this.drag, holds: this.holds.size,
+      kart: this.stage.outline(innerWidth, innerHeight),
+    };
   }
 
   private show(tab: Tab, focus = false) {
@@ -169,11 +182,12 @@ export class Garage {
       t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     scroll.scrollTop = this.scrolled[tab] ?? 0;
-    const driving = tab === 'driver';
+    const driving = tab === 'driver' || tab === 'kart';
     this.find('.g-try').hidden = !driving;
     this.find('.g-save:not(.g-try)').hidden = driving;
     this.find('#g-save-note').textContent = driving ? 'For this practice run only'
-      : this.equipped === 'rookie' ? 'Default look equipped' : `Trying ${nameOf(this.equipped)} this run`;
+      : this.equipped.driver === 'rookie' && this.equipped.body === 'apex' ? 'Default look equipped'
+      : `Trying ${nameOf(this.equipped.driver)} in ${findBody(this.equipped.body).name}`;
   }
 
   /** Tells screen readers the angle, once the kart has come to rest. 0 faces the camera. */
@@ -288,7 +302,7 @@ export class Garage {
   /** Moves focus around the roster. Enter or Space picks, as on any button. */
   private tileKey(e: KeyboardEvent) {
     e.preventDefault();
-    const { tiles } = this;
+    const tiles = this.tiles.filter((t) => !t.closest('[hidden]'));
     const i = tiles.indexOf(document.activeElement as HTMLButtonElement);
     const columns = tiles.filter((t) => t.offsetTop === tiles[0].offsetTop).length;
     const to = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - columns, ArrowDown: i + columns, Home: 0, End: tiles.length - 1 }[e.code];

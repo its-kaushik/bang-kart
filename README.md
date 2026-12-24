@@ -26,7 +26,7 @@ Drive through a **?** crate to get a random weapon, then use it with **Space**. 
 
 Press **Escape**, then **Garage** to look over your kart. Drag it, or use the left and right arrow keys. **Escape** goes back.
 
-The **Driver** tab has 12 drivers. Pick one, then **Try in practice** to carry on playing as that driver until you reload the page. Drivers only change the look: handling, health and hit areas are the same for all.
+Choose any of 12 drivers and six kart bodies on the **Driver** and **Kart** tabs. Use the arrow keys to move between tiles and Enter or Space to select. **Try in practice** on either tab resumes the same run with your pair. Back or Escape cancels the preview. Your pair survives resets and respawns until you reload the page. Handling, health and hit areas are identical for all 72 combinations.
 
 ## Sound
 

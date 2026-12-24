@@ -49,8 +49,10 @@ for (const [width, height, columns] of [[1440, 810, 3], [390, 844, 2]]) {
     expect(facts.every((f) => f.fits && f.wide > 100)).toBe(true);
     expect(new Set(facts.map((f) => f.src)).size).toBe(12);
     await expect(page.getByRole('button', { name: 'Try in practice' })).toBeInViewport({ ratio: 1 });
-    // Saving stays off on every other tab.
+    // Only Driver and Kart can start a trial.
     await page.getByRole('tab', { name: 'Kart', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Try in practice' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Style' }).click();
     await expect(page.getByRole('button', { name: 'Save look' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Try in practice' })).toBeHidden();
   });
@@ -130,6 +132,7 @@ test('trying a driver resumes the same practice, and it stays through reset, a k
   await page.keyboard.press('Escape');
   const before = await facts();
   await page.getByRole('button', { name: 'Garage' }).click();
+  await tile(page, 'Bunker').click();
   await page.getByRole('tab', { name: 'Driver' }).click();
   await tile(page, 'Goldfish').click();
   // Read in the same task as the click, before practice ticks again.
@@ -144,6 +147,7 @@ test('trying a driver resumes the same practice, and it stays through reset, a k
   const seated = async () => {
     const [mine, ...others] = await riders(page);
     expect(mine).toBe('goldfish');
+    expect(await page.evaluate(() => kartDev.bodies())).toEqual(['bunker', ...others.map(() => 'apex')]);
     expect(others.length).toBe(5);
     expect(new Set(others)).toEqual(new Set(['rookie']));
   };
@@ -166,11 +170,15 @@ test('trying a driver resumes the same practice, and it stays through reset, a k
   await expect(tile(page, 'Goldfish')).toHaveAttribute('aria-pressed', 'true');
   await tile(page, 'Frog').click();
   await page.getByRole('tab', { name: 'Kart', exact: true }).click();
-  await expect(page.getByText('Trying Goldfish this run')).toBeVisible();
+  await expect(tile(page, 'Bunker')).toHaveAttribute('aria-pressed', 'true');
+  await tile(page, 'Phantom').click();
+  await page.getByRole('tab', { name: 'Style' }).click();
+  await expect(page.getByText('Trying Goldfish in Bunker')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await seated();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(stored);
   await load(page);
+  expect(new Set(await page.evaluate(() => kartDev.bodies()))).toEqual(new Set(['apex']));
   expect(new Set(await riders(page))).toEqual(new Set(['rookie']));
 });
 
@@ -211,6 +219,13 @@ test('rapid switching and repeated visits leave nothing behind', async ({ page }
     await enter(page);
     // Several swaps per frame, and every one of them drawn at least once over the run.
     await page.evaluate(async () => {
+      document.getElementById('g-tab-kart')!.click();
+      const bodies = ['checkout', 'bunker', 'phantom'].map((id) => document.querySelector<HTMLElement>(`[data-body=${id}]`)!);
+      for (let i = 0; i < 60; i++) {
+        bodies[i % 3].click();
+        if (i % 4 === 0) await new Promise(requestAnimationFrame);
+      }
+      document.getElementById('g-tab-driver')!.click();
       const tiles = [...document.querySelectorAll<HTMLElement>('[data-driver]')];
       for (let i = 0; i < 60; i++) {
         tiles[(i * 5) % 12].click();
@@ -224,6 +239,7 @@ test('rapid switching and repeated visits leave nothing behind', async ({ page }
     await tryOut(page);
     await page.waitForTimeout(150);
     expect((await riders(page))[0]).toBe(idOf(last));
+    expect(await page.evaluate(() => kartDev.bodies()[0])).toBe('phantom');
   };
   await visit('Goldfish');
   await visit('Goldfish');

@@ -1,6 +1,7 @@
 import { CapsuleGeometry, CylinderGeometry, Group, Mesh, Vector3, type BufferGeometry, type Scene } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { KartState } from '../../shared/kart';
+import { findBody, type BodyId } from '../bodies';
 import type { Graphics } from '../cel';
 import { Batch } from '../geometry';
 import { frontWheel, glossPaint, mattPaint, rearWheel } from '../kartView';
@@ -8,10 +9,14 @@ import { frontWheel, glossPaint, mattPaint, rearWheel } from '../kartView';
 const LIFE = 1.9;
 const GRAVITY = 21;
 
+const PANEL_COLOUR = {
+  viper: 0xe21832, ruckus: 0xffb506, phantom: 0x8133c8, checkout: 0xcad7e3, bunker: 0x83803b,
+};
+
 interface Piece { mesh: Mesh; home: Vector3; v: Vector3; spin: Vector3; rest: number }
 
 let common: { geometry: BufferGeometry; at: [number, number, number]; rest: number }[] | null = null;
-/** Unpainted parts, built once for all karts. */
+/** Original Apex pieces, shared with the practice dummies. */
 function parts() {
   const DARK = 0x252b34;
   const YELLOW = 0xf6b820;
@@ -36,8 +41,27 @@ export class Wreck {
   private root = new Group();
   private pieces: Piece[] = [];
   private age = LIFE;
+  private kits = new Map<BodyId, Piece[]>();
 
-  constructor(scene: Scene, paint: number, graphics: Graphics) {
+  constructor(scene: Scene, private paint: number, private graphics: Graphics) {
+    this.select('apex');
+    this.root.visible = false;
+    scene.add(this.root);
+  }
+
+  /** Keep only the current pieces in the scene. A trial during a KO leaves that burst alone. */
+  private select(id: BodyId) {
+    const cached = this.kits.get(id);
+    if (cached === this.pieces) return;
+    this.root.clear();
+    if (cached) {
+      this.pieces = cached;
+      for (const p of cached) this.root.add(p.mesh);
+      return;
+    }
+    const { graphics } = this;
+    this.pieces = [];
+    this.kits.set(id, this.pieces);
     const add = (geometry: BufferGeometry, at: [number, number, number], rest: number, painted = false) => {
       const mesh = new Mesh(geometry, painted ? glossPaint() : mattPaint());
       mesh.castShadow = true;
@@ -45,20 +69,35 @@ export class Wreck {
       this.root.add(mesh);
       this.pieces.push({ mesh, home: new Vector3(...at), v: new Vector3(), spin: new Vector3(), rest });
     };
-    for (const p of parts()) add(p.geometry, p.at, p.rest);
-    const panel = (w: number, h: number, d: number) =>
-      new Batch().add(new RoundedBoxGeometry(w, h, d, 2, 0.05), paint).box(0xfff1d6, w * 0.2, h * 1.04, d * 0.8, 0, 0.005, 0).build();
+    if (id === 'apex') {
+      for (const p of parts()) add(p.geometry, p.at, p.rest);
+    } else if (id === 'phantom') {
+      // The four hover pads are batched together on the intact kart.
+      const pod = new Batch().add(new CylinderGeometry(0.32, 0.26, 0.21, 20), 0x252b34)
+        .add(new CylinderGeometry(0.32, 0.32, 0.07, 20), 0x00edff).build();
+      for (const x of [-0.592, 0.592]) for (const z of [-0.68, 0.68]) add(pod, [x, 0.22, z], 0.11);
+    } else {
+      // Reuse the factory wheel geometry and axle positions, including casters and rollers.
+      const body = findBody(id).create(this.paint, this.paint);
+      for (const { pivot, spin, radius } of body.wheels) add(spin.geometry, pivot.position.toArray(), radius / 2);
+      body.release();
+    }
+    const paint = id === 'apex' ? this.paint : PANEL_COLOUR[id];
+    const panel = (w: number, h: number, d: number) => {
+      const batch = new Batch().add(new RoundedBoxGeometry(w, h, d, 2, 0.05), paint);
+      if (id === 'apex') batch.box(0xfff1d6, w * 0.2, h * 1.04, d * 0.8, 0, 0.005, 0);
+      return batch.build();
+    };
     const fender = panel(0.5, 0.16, 0.85);
     add(fender, [0.6, 0.88, -0.64], 0.09, true);
     add(fender, [-0.6, 0.88, -0.64], 0.09, true);
     add(panel(0.56, 0.2, 0.8), [0, 0.5, 0.7], 0.11, true);
     add(panel(1, 0.24, 0.3), [0, 0.5, -0.95], 0.13, true);
     graphics.shade(this.root);
-    this.root.visible = false;
-    scene.add(this.root);
   }
 
-  burst(k: KartState, vx: number, vz: number) {
+  burst(k: KartState, vx: number, vz: number, body: BodyId) {
+    this.select(body);
     this.age = 0;
     this.root.visible = true;
     const [s, c] = [Math.sin(k.yaw), Math.cos(k.yaw)];

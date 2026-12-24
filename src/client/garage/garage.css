@@ -84,18 +84,17 @@
   position: relative; display: block; width: 100%; height: calc(183 * var(--u)); padding: 0; background: #e6dfd1; border-radius: calc(20 * var(--u));
   border: calc(5 * var(--u)) solid transparent; background-clip: border-box;
 }
-.g-tile > :is(img, .g-art) { position: absolute; left: 50%; top: calc(2 * var(--u)); width: calc(188 * var(--u)); height: calc(141 * var(--u)); transform: translateX(-50%); }
+.g-tile > .g-art { position: absolute; left: 50%; top: calc(2 * var(--u)); width: calc(188 * var(--u)); height: calc(141 * var(--u)); transform: translateX(-50%); }
 .g-art img { display: block; width: 100%; height: 100%; }
 .g-tile b { position: absolute; inset: auto 0 calc(5 * var(--u)); font-size: calc(30 * var(--u)); line-height: 1; }
 .g-tile[aria-pressed=true] { border-color: #5a14c8; background: #f1eadc; }
 #garage [aria-disabled=true] { cursor: not-allowed; }
-.g-tile[aria-disabled=true] :is(img, b) { opacity: .8; }
+.g-tile:hover { background: #efe8da; }
 .g-check {
   position: absolute; right: calc(6 * var(--u)); top: calc(6 * var(--u)); width: calc(44 * var(--u)); height: calc(44 * var(--u));
   background: #fccb1a; border: calc(3.5 * var(--u)) solid var(--line); border-radius: 50%;
 }
 .g-soon { padding: calc(4 * var(--u)) calc(10 * var(--u)) calc(1 * var(--u)); border-radius: calc(9 * var(--u)); background: #14172ecc; color: #fff6e3; font-size: max(10px, calc(18 * var(--u))); line-height: 1.1; font-weight: 700; }
-.g-tile .g-soon { position: absolute; left: calc(5 * var(--u)); top: calc(5 * var(--u)); }
 
 .g-rows { display: grid; gap: calc(11 * var(--u)); }
 .g-row { display: grid; grid-template-columns: calc(74 * var(--u)) 1fr auto; align-items: center; gap: calc(20 * var(--u)); width: 100%; padding: calc(16 * var(--u)) calc(20 * var(--u)); background: #e6dfd1; border-radius: calc(20 * var(--u)); text-align: left; }
@@ -116,7 +115,6 @@
 
 .g-roster { grid-template-columns: repeat(3, 1fr); }
 .g-roster .g-tile { height: calc(136 * var(--u)); border-width: calc(4 * var(--u)); }
-.g-roster .g-tile:hover { background: #efe8da; }
 .g-roster .g-art { top: 0; width: calc(134 * var(--u)); height: calc(100.5 * var(--u)); }
 .g-roster .g-tile b { font-size: calc(23.5 * var(--u)); bottom: calc(3 * var(--u)); white-space: nowrap; }
 .g-roster .g-check { width: calc(33 * var(--u)); height: calc(33 * var(--u)); right: calc(3 * var(--u)); top: calc(3 * var(--u)); border-width: calc(3 * var(--u)); }
