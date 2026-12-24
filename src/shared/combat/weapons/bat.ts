@@ -1,10 +1,10 @@
-import { segmentHitsBox } from '../../collision';
 import { wrapAngle } from '../../math';
+import { sameLevel } from '../../relief';
 import { SIM } from '../../tuning';
 import { BAT as B, COMBAT, ticks } from '../config';
 import { push } from '../damage';
 import { redirect } from '../deflect';
-import { exposed, sweepCircle, sweepCover } from '../sweep';
+import { clearLine, exposed, sweepCircle, sweepCover } from '../sweep';
 import type { Fighter, Projectile, World } from '../types';
 import type { Weapon } from './weapon';
 import { announce, hit, useUp } from './weapon';
@@ -15,10 +15,10 @@ const PERFECT = (B.perfect * SIM.tickRate) / 2;
 
 /** A shot that is closing in from the front, for telling an early swing from a hopeless one. */
 function incoming(world: World, f: Fighter): boolean {
-  const { x, z, yaw, vx, vz } = f.kart;
+  const { x, y, z, yaw, vx, vz } = f.kart;
   return world.projectiles.some((p) => {
     const [dx, dz] = [p.x - x, p.z - z];
-    return p.owner !== f.id && Math.hypot(dx, dz) < B.earlyRange && dx * (p.vx - vx) + dz * (p.vz - vz) < 0
+    return p.owner !== f.id && (!world.arena.relief || sameLevel(p.y, y + COMBAT.bodyHeight)) && Math.hypot(dx, dz) < B.earlyRange && dx * (p.vx - vx) + dz * (p.vz - vz) < 0
       && Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw)) < B.halfArc;
   });
 }
@@ -38,11 +38,12 @@ function returnShot(world: World, f: Fighter, p: Projectile) {
   if (t < 0) return;
   if (Math.abs(wrapAngle(Math.atan2(rx + mx * t, rz + mz * t) - k.yaw)) > B.halfArc) return;
   const [ex, ey, ez] = [p.vx * dt * t, p.vy * dt * t, p.vz * dt * t];
-  if (p.y + ey > B.height) return;
+  const above = p.y + ey - k.y;
+  if (above > B.height || above < -0.3) return;
   // Neither the shot nor the bat reaches through cover.
   if (sweepCover(world.arena, p.x, p.y, p.z, ex, ey, ez, 0, hit)) return;
   const [x, y, z] = [p.x + ex, p.y + ey, p.z + ez];
-  if (world.arena.cover.some((box) => segmentHitsBox(k.x, COMBAT.bodyHeight, k.z, x, y, z, box, 0))) return;
+  if (!clearLine(world.arena, k.x, k.y + COMBAT.bodyHeight, k.z, x, y, z)) return;
 
   // Ticks from contact to the middle of the swing. A shot met before the middle means the swing came late.
   const late = CENTRE - (f.swing - 1 + t);
@@ -63,14 +64,14 @@ function knockKart(world: World, f: Fighter, other: Fighter) {
   const dx = other.kart.x - k.x;
   const dz = other.kart.z - k.z;
   const d = Math.hypot(dx, dz);
-  if (d > B.reach + 0.3 || d < 1e-6) return;
+  if (d > B.reach + 0.3 || d < 1e-6 || !sameLevel(k.y, other.kart.y)) return;
   const cover = Math.asin(Math.min(1, COMBAT.hitRadius / d));
   if (Math.abs(wrapAngle(Math.atan2(dx, dz) - k.yaw)) > B.halfArc + cover * 0.5) return;
-  if (!exposed(world.arena, k.x, COMBAT.bodyHeight, k.z, other)) return;
+  if (!exposed(world.arena, k.x, k.y + COMBAT.bodyHeight, k.z, other)) return;
   push(other, dx / d, dz / d, B.knockback);
   f.struck.push(other.id);
   world.events.push({
-    type: 'batHit', fighter: f.id, target: 'kart', perfect: false, late: 0, x: k.x + dx * 0.6, y: 0.9, z: k.z + dz * 0.6,
+    type: 'batHit', fighter: f.id, target: 'kart', perfect: false, late: 0, x: k.x + dx * 0.6, y: other.kart.y + 0.9, z: k.z + dz * 0.6,
   });
 }
 

@@ -20,6 +20,11 @@ export interface KartState {
   yawRate: number;
   steer: number;
   grip: number;
+  /** Height of the wheels, and how fast that changes. Always zero on a flat map. */
+  y: number;
+  vy: number;
+  /** 1 while falling, otherwise 0. */
+  air: number;
 }
 
 /** What happened during one tick, for effects. Never feeds back into the simulation. */
@@ -36,8 +41,8 @@ export interface KartEvents {
 
 export const NO_INPUT: Readonly<KartInput> = { throttle: false, brake: false, steer: 0, handbrake: false };
 
-export const createKart = (x: number, z: number, yaw: number): KartState => ({
-  x, z, yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, grip: H.grip,
+export const createKart = (x: number, z: number, yaw: number, y = 0): KartState => ({
+  x, z, yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, grip: H.grip, y, vy: 0, air: 0,
 });
 
 export const createEvents = (): KartEvents => ({ impact: 0, scrape: 0, px: 0, pz: 0, nx: 0, nz: 0 });

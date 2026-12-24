@@ -1,14 +1,15 @@
 import './screens.css';
 import type { Failure } from '../net/connection';
 import type { ResultRow, RoomView } from '../../shared/net/protocol';
+import { DEFAULT_MAP, findMap, MAPS } from '../../shared/maps';
 import { NAME, ROOM } from '../../shared/net/config';
 import { cleanCode, cleanName } from '../../shared/net/names';
 import { findBody } from '../bodies';
 import { DRIVERS } from '../drivers';
 import { seatColour } from './colours';
-import { back, copy, crown, h } from './dom';
+import { back, copy, crown, h, tick } from './dom';
 
-export type Screen = 'home' | 'friends' | 'create' | 'join' | 'settings' | 'lobby' | 'results' | 'pause' | 'none';
+export type Screen = 'home' | 'create' | 'join' | 'settings' | 'lobby' | 'results' | 'pause' | 'none';
 
 const NAME_KEY = 'kart-arena.name';
 const recall = () => { try { return cleanName(localStorage.getItem(NAME_KEY)) ?? ''; } catch { return ''; } };
@@ -36,12 +37,21 @@ export interface ScreenActions {
   practice(): void;
   garage(): void;
   leave(): void;
+  /** A map was picked, for practice or for the next room this player hosts. */
+  map(id: string): void;
+  /** The title screen should move to the chosen map, now that nobody can see. */
+  stage(): void;
   start(): void;
   lobby(): void;
   kick(member: number): void;
   resume(): void;
 }
 
+/** Pictures taken in the game. See bellshot-bay/mapCards.mjs. */
+const PICTURES: Record<string, string> = {
+  'depot-07': new URL('./maps/depot-07.jpg', import.meta.url).href,
+  'bellshot-bay': new URL('./maps/bellshot-bay.jpg', import.meta.url).href,
+};
 const driverName = (id: string) => DRIVERS.find((d) => d.id === id)!.name;
 const button = (label: string, onclick: () => void, look = '') => h('button', { type: 'button', class: look, onclick }, label);
 
@@ -53,15 +63,20 @@ export class Screens {
   private root = h('div', { id: 'screens' });
   private panel = h('section', { class: 's-panel' });
   private banner = h('p', { class: 's-banner', role: 'status', hidden: true });
+  private wiper = h('div', { class: 's-wipe', 'aria-hidden': 'true', hidden: true }, h('i'), h('i'), h('i'));
+  private wiping = false;
+  private calm = matchMedia('(prefers-reduced-motion: reduce)');
   private toast = h('p', { class: 's-toast', role: 'status', hidden: true });
   private toastTimer = 0;
   private under: Screen = 'home';
   private invite = '';
   /** The code from an invite link, until it is used or dismissed. */
   code = '';
+  /** The map this player last chose. */
+  map = DEFAULT_MAP;
 
   constructor(private on: ScreenActions, private sound: HTMLElement) {
-    this.root.append(this.labels, this.panel, this.banner, this.toast);
+    this.root.append(this.labels, this.panel, this.wiper, this.banner, this.toast);
     document.body.append(this.root);
     this.panel.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
@@ -76,10 +91,32 @@ export class Screens {
     return recall();
   }
 
+  /** One button per map, with the chosen one lit. */
+  private maps(chosen: string, pick: (id: string) => void) {
+    return h('div', { class: 's-pair s-maps', role: 'group', 'aria-label': 'Map' },
+      ...MAPS.map((m) => h('button', { type: 'button', 'data-key': `map-${m.id}`, 'aria-pressed': m.id === chosen ? 'true' : 'false', onclick: () => pick(m.id) }, m.name)));
+  }
+
+  /** The same choice with a picture of each place. */
+  private cards(chosen: string, pick: (id: string) => void) {
+    const row = this.maps(chosen, pick);
+    row.className = 's-cards';
+    for (const [i, m] of MAPS.entries()) {
+      const name = h('span', {}, m.name);
+      row.children[i].replaceChildren(h('img', { src: PICTURES[m.id], alt: '', width: 480, height: 300, draggable: 'false' }), name, h('i', {}, tick()));
+    }
+    return row;
+  }
+
   /** Free space for the karts, in page pixels. */
   area() {
     const narrow = innerWidth < 860;
-    const box = this.panel.getBoundingClientRect();
+    const box = (this.panel.querySelector('.s-side') ?? this.panel).getBoundingClientRect();
+    if (this.current === 'home') {
+      const crest = this.panel.querySelector('.s-crest')!.getBoundingClientRect();
+      return narrow ? { left: 12, top: crest.bottom + 6, width: innerWidth - 24, height: Math.max(80, box.top - crest.bottom - 16) }
+        : { left: innerWidth * 0.36, top: innerHeight * 0.35, width: innerWidth * 0.36, height: innerHeight * 0.57 };
+    }
     if (!box.width) return { left: 0, top: 0, width: innerWidth, height: innerHeight };
     if (narrow) return { left: 12, top: 10, width: innerWidth - 24, height: Math.max(80, box.top - 20) };
     const pad = 40;
@@ -117,19 +154,66 @@ export class Screens {
   home(message = '') {
     this.under = 'home';
     this.put('home', 's-home', 'Kart Arena');
+    const list: [string, string, () => void][] = [
+      ['Create room', 'Up to 8 players, one link', () => this.friends('create')],
+      ['Join room', 'Bring a room code', () => this.friends('join')],
+      ['Practice', 'Just you and some targets', this.on.practice],
+      ['Garage', 'Kart, driver, paint, hats', this.on.garage],
+      ['Settings', 'Sound', () => this.settings()],
+    ];
+    const words = list.map(([label, about, act]) => h('button', { type: 'button', class: 's-word', onclick: act },
+      h('span', {}, label), h('em', { 'aria-hidden': 'true' }, about)));
+    // One word is always lit, and it is the one Enter would press.
+    const light = (el: HTMLElement) => { for (const w of words) w.classList.toggle('on', w === el); };
+    words.forEach((w, i) => {
+      w.onpointerenter = () => w.focus({ preventScroll: true });
+      w.onfocus = () => light(w);
+      w.onkeydown = (e) => {
+        const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        words[(i + step + words.length) % words.length].focus();
+      };
+    });
     this.panel.replaceChildren(
-      h('header', { class: 's-logo' }, h('h1', { id: 's-title' }, 'Kart Arena'), h('span', {}, 'Depot 07')),
-      ...(message ? [h('p', { class: 's-error', role: 'alert' }, message)] : []),
-      button('Play with friends', () => this.friends('friends'), 's-main'),
-      h('div', { class: 's-pair' }, button('Create room', () => this.friends('create')), button('Join room', () => this.friends('join'))),
-      button('Practice', this.on.practice),
-      h('div', { class: 's-pair' }, button('Garage', this.on.garage), button('Settings', () => this.settings())),
+      h('h1', { id: 's-title', class: 's-crest' }, h('span', {}, 'Kart'), ' ', h('span', {}, 'Arena')),
+      h('div', { class: 's-side' },
+        ...(message ? [h('p', { class: 's-error', role: 'alert' }, message)] : []),
+        ...words,
+      ),
+      this.cards(this.map, (id) => {
+        if (id === this.map) return;
+        this.on.map(id);
+        for (const b of this.panel.querySelectorAll('[data-key^=map-]')) b.setAttribute('aria-pressed', String(b.getAttribute('data-key') === `map-${id}`));
+        void this.wipe();
+      }),
     );
-    this.panel.querySelector<HTMLElement>('.s-main')!.focus({ preventScroll: true });
+    words[0].focus({ preventScroll: true });
   }
 
-  /** Name, then create, join, or a choice of both. */
-  friends(mode: 'friends' | 'create' | 'join', message = '') {
+  /** Sweeps colour across the page and changes the place behind it while the page is covered. */
+  private async wipe() {
+    if (this.wiping) return;
+    if (this.calm.matches) return this.on.stage();
+    this.wiping = true;
+    this.wiper.hidden = false;
+    const sweep = (from: string, to: string, easing: string) => Promise.all([...this.wiper.children].map((el, i) =>
+      el.animate([{ transform: `translateX(${from}) skewX(-14deg)` }, { transform: `translateX(${to}) skewX(-14deg)` }],
+        { duration: 300, delay: i * 55, easing, fill: 'both' }).finished));
+    try {
+      await sweep('-130%', '0%', 'cubic-bezier(.3,0,.2,1)');
+      this.on.stage();
+      // The first frame in a new place is the slow one. Let it pass unseen.
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      await sweep('0%', '130%', 'cubic-bezier(.6,0,.7,1)');
+    } finally {
+      this.wiper.hidden = true;
+      this.wiping = false;
+    }
+  }
+
+  /** Name, then create or join. */
+  friends(mode: 'create' | 'join', message = '') {
     const error = h('p', { class: 's-error', role: 'alert', hidden: !message }, message);
     const name = h('input', { id: 's-name', type: 'text', maxlength: 24, autocomplete: 'off', spellcheck: 'false', placeholder: 'Your name', value: recall() });
     const code = h('input', { id: 's-code', type: 'text', maxlength: 12, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters', placeholder: 'K7X4PM', value: this.code });
@@ -156,7 +240,7 @@ export class Screens {
       if (failed === 'closed' || failed === 'not-found') this.code = '';
       if (this.current === mode) fail(explain(failed), failed === 'bad-name' ? name : failed === 'unreachable' ? undefined : code);
     };
-    const create = h('button', { type: 'button', class: mode === 'create' ? 's-main' : 's-second' }, 'Create room');
+    const create = h('button', { type: 'button', class: 's-main' }, 'Create room');
     create.onclick = () => void go(this.on.create, create);
     const join = h('button', { type: 'button', class: 's-main' }, 'Join room');
     join.onclick = () => {
@@ -164,9 +248,9 @@ export class Screens {
       if (!c) return cleanName(name.value) ? fail(WHY['bad-code'], code) : fail(WHY['bad-name'], name);
       void go((n) => this.on.join(c, n), join);
     };
-    name.onkeydown = (e) => { if (e.key === 'Enter') (mode === 'create' ? create : code.value || mode === 'join' ? join : create).click(); };
+    name.onkeydown = (e) => { if (e.key === 'Enter') (mode === 'create' ? create : join).click(); };
     code.onkeydown = (e) => { if (e.key === 'Enter') join.click(); };
-    const title = { friends: 'Play with friends', create: 'Create room', join: this.code ? 'You are invited' : 'Join room' }[mode];
+    const title = { create: 'Create room', join: this.code ? 'You are invited' : 'Join room' }[mode];
     this.put(mode, 's-form', title);
     this.panel.replaceChildren(
       this.withBack(title, () => {
@@ -175,7 +259,6 @@ export class Screens {
       }),
       h('label', { for: 's-name' }, 'Your name'), name,
       ...(mode === 'create' ? [] : [h('label', { for: 's-code' }, 'Room code'), code, join]),
-      ...(mode === 'friends' ? [h('p', { class: 's-or' }, 'or start your own')] : []),
       ...(mode === 'join' ? [] : [create]),
       error,
     );
@@ -196,7 +279,7 @@ export class Screens {
       else this.home();
       return true;
     }
-    if (this.current === 'friends' || this.current === 'create' || this.current === 'join') {
+    if (this.current === 'create' || this.current === 'join') {
       this.code = '';
       this.home();
       return true;
@@ -235,6 +318,7 @@ export class Screens {
           h('span', {}, m.connected ? `${driverName(m.look.driver)} in ${findBody(m.look.body).name}` : 'Reconnecting…')),
         host && m.id !== you && h('button', { type: 'button', class: 's-kick', 'data-key': `kick${m.id}`, 'aria-label': `Remove ${m.name}`, onclick: () => this.on.kick(m.id) }, 'Remove'),
       ))),
+      host ? this.maps(room.map, this.on.map) : h('p', { class: 's-hint s-map' }, 'Map: ', h('b', {}, findMap(room.map).name)),
       h('footer', {},
         host ? start : h('p', { class: 's-wait' }, `Waiting for ${room.members.find((m) => m.id === room.host)?.name ?? 'the host'} to start`),
         host && waiting && h('p', { class: 's-hint' }, 'You need at least one friend to start.'),

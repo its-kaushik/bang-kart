@@ -287,6 +287,8 @@ test('a drop or a refresh gives back the same seat and score, and the host role 
   expect((await a.room()).members).toHaveLength(3);
   expect((await a.state()).fighters).toHaveLength(3);
 
+  // A fast reconnect can finish before the rocket victim respawns and gets a new position.
+  await expect.poll(async () => (await a.fighter()).alive).toBe(true);
   // Move within earshot so a missing cleanup cannot pass just because the host is distant.
   await faceOff(a, c, 8);
   const owner = (await a.fighter()).id;
@@ -298,7 +300,7 @@ test('a drop or a refresh gives back the same seat and score, and the host role 
   await a.page.keyboard.press('Escape');
   await expect(a.page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
   await a.page.getByRole('button', { name: 'Leave match' }).click();
-  await expect(a.page.getByRole('button', { name: 'Play with friends' })).toBeVisible();
+  await expect(a.page.getByRole('button', { name: 'Create room' })).toBeVisible();
   await expect(b.page.locator('.s-toast')).toContainText('Mia is the host now');
   // The room notice and next simulation snapshot travel separately.
   await expect.poll(async () => (await c.room()).host).toBe(before);

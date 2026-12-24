@@ -1,5 +1,6 @@
 import { CylinderGeometry, DoubleSide, Group, Mesh, PlaneGeometry, Object3D, ShaderMaterial } from 'three';
 import { BAT, HORN } from '../../shared/combat/config';
+import { layFlat } from '../geometry';
 
 /** Flat shape in kart space: +Z is ahead. `angle` is measured from there. */
 const flat = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
@@ -78,9 +79,9 @@ export class ReachMarker {
     this.mesh.visible = false;
   }
 
-  place(k: { x: number; z: number; yaw: number }, reach: number, halfAngle: number) {
-    this.mesh.position.set(k.x, 0.045, k.z);
-    this.mesh.rotation.y = k.yaw;
+  place(k: { x: number; y: number; z: number; yaw: number }, reach: number, halfAngle: number, slope: number) {
+    this.mesh.position.set(k.x, k.y + 0.045, k.z);
+    layFlat(this.mesh, k.yaw, slope);
     this.mesh.scale.setScalar(reach);
     this.mesh.material.uniforms.reach.value = reach;
     this.mesh.material.uniforms.halfAngle.value = halfAngle;
@@ -140,11 +141,11 @@ export class Shockwaves {
     });
   }
 
-  blast(x: number, z: number, yaw: number) {
+  blast(x: number, y: number, z: number, yaw: number, slope: number) {
     const w = this.waves[this.next];
     this.next = (this.next + 1) % this.waves.length;
-    w.root.position.set(x, 0, z);
-    w.root.rotation.y = yaw;
+    w.root.position.set(x, y, z);
+    layFlat(w.root, yaw, slope);
     w.root.visible = true;
     w.age = 0;
   }

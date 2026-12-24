@@ -1,9 +1,11 @@
-import { circleVsBox } from '../../shared/collision';
+import { circleVsBox, underside } from '../../shared/collision';
 import type { WeaponId } from '../../shared/combat/config';
 import type { CombatEvent, Fighter, World } from '../../shared/combat/types';
 import { forwardSpeed, sideSpeed, type KartInput, type KartState } from '../../shared/kart';
+import { meetsKart } from '../../shared/relief';
 import { HANDLING as H } from '../../shared/tuning';
 import type { BodyId } from '../bodies';
+import { isElimination, KEEPS, type EliminationId } from '../flair';
 import { blend, ENGINES, MOST_LAYERS, shift, targetRevs } from './engines';
 import type { GameSoundKey } from './gameSounds';
 import type { AudioManager, At, EffectShape } from './manager';
@@ -21,14 +23,16 @@ const SURFACES = {
   timber: { light: 'wood_tap', heavy: 'wood_crash', bullet: 'gun_hit_wood' },
 } as const;
 /** Ticks before the same thing may sound again. */
-const GAP = { wall: 12, bump: 10, hurt: 8, confirm: 5, blocked: 6 };
+const GAP = { wall: 12, bump: 10, hurt: 8, confirm: 5, blocked: 6, flair: 6 };
 
 const ramp = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)));
 /** Slight changes of pitch stop repeated sounds from feeling mechanical. */
 const vary = (by = 0.06) => 1 + (Math.random() * 2 - 1) * by;
 
 interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean }
-interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined }
+/** What someone has equipped, and how hard they are boosting, from 0 to 1. */
+export interface FlairNow { trail: string; elimination: string; boost: number }
+interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined; flair(f: Fighter): FlairNow }
 
 /** Engines, tyres, collisions, weapons and player feedback. Only listens: it never changes the game. */
 export class GameAudio {
@@ -53,17 +57,22 @@ export class GameAudio {
 
   /** Match an existing contact point to the visible prop, allowing for rounding.
    * The contact and the shot endpoint are always chosen by the simulation. */
-  private surface(x: number, z: number) {
+  private surface(x: number, z: number, kartOrShotHeight: KartState | number) {
     const contact = { px: 0, pz: 0, nx: 0, nz: 0, depth: 0 };
-    const solid = this.world.arena.solids.find((box) => circleVsBox(x, z, 0.04, box, contact));
+    const solid = this.world.arena.solids.find((box) => {
+      if (!circleVsBox(x, z, 0.04, box, contact)) return false;
+      // Bellshot Bay has cover directly below the wooden deck.
+      if (typeof kartOrShotHeight !== 'number') return meetsKart(box, kartOrShotHeight);
+      return kartOrShotHeight >= underside(box, 0.04) && kartOrShotHeight <= box.height + 0.04;
+    });
     switch (solid?.kind) {
-      case 'crate': return SURFACES.timber;
+      case 'crate': case 'rail': case 'slab': return SURFACES.timber;
       case 'container': case 'gantryLeg': case 'shedPillar': return SURFACES.steel;
       default: return SURFACES.masonry;
     }
   }
 
-  private play(key: GameSoundKey, at: At = null, shape?: EffectShape) {
+  private play(key: GameSoundKey | EliminationId, at: At = null, shape?: EffectShape) {
     this.audio.effect(key, at, shape);
   }
 
@@ -83,7 +92,7 @@ export class GameAudio {
       const { impact, scrape } = f.contact;
       if (f.alive && impact > WALL.soft && this.due(`wall${f.id}`, GAP.wall)) {
         const hard = impact > WALL.hard;
-        const material = this.surface(f.contact.px, f.contact.pz);
+        const material = this.surface(f.contact.px, f.contact.pz, f.kart);
         const strength = ramp(impact, WALL.soft, 20);
         this.play(hard ? material.heavy : material.light, this.at(f.id), {
           rate: vary(0.035) - 0.07 * strength,
@@ -114,7 +123,7 @@ export class GameAudio {
       case 'shot':
         this.play('gun_shot', this.at(e.fighter), { rate: vary(0.02) });
         if (e.hit !== 'none') {
-          const key = e.hit === 'kart' ? 'gun_hit_kart' : this.surface(e.tx, e.tz).bullet;
+          const key = e.hit === 'kart' ? 'gun_hit_kart' : this.surface(e.tx, e.tz, e.ty).bullet;
           this.play(key, { x: e.tx, z: e.tz }, { rate: vary(0.07), range: 58 });
         }
         break;
@@ -134,10 +143,13 @@ export class GameAudio {
         break;
       case 'blocked': if (this.due(`blocked${e.target}`, GAP.blocked)) this.play('shield_block', this.at(e.target), { rate: vary() }); break;
       case 'ko':
-        this.play('ko', this.at(e.target), { range: FAR });
+        this.knockout(e.target);
         if (e.attacker === me && e.target !== me) this.play('ko_yours');
         break;
-      case 'respawn': this.play('respawn', this.at(e.fighter), { gain: e.fighter === me ? 1 : 0.5 }); break;
+      case 'respawn':
+        this.audio.stopEffect(`ko${e.fighter}`);
+        this.play('respawn', this.at(e.fighter), { gain: e.fighter === me ? 1 : 0.5 });
+        break;
       // Single-use items end with their own bang, so only weapons that run dry click.
       case 'weaponEmpty': if (e.fighter === me && (e.weapon === 'machineGun' || e.weapon === 'flamethrower')) this.play('empty'); break;
       case 'bump':
@@ -146,6 +158,17 @@ export class GameAudio {
         }
         break;
     }
+  }
+
+  /** The equipped effect brings its own sound. The usual crash stays only where the usual blast does. */
+  private knockout(id: number) {
+    const f = this.world.fighters.find((o) => o.id === id);
+    const style = f ? this.from.flair(f).elimination : '';
+    const at = this.at(id);
+    if (!isElimination(style)) return this.play('ko', at, { range: FAR });
+    // Several of one kind at the same moment sound once, rather than as one very loud copy.
+    if (this.due(`flair ${style}`, GAP.flair) || f === this.me) this.play(style, at, { range: FAR, tag: `ko${id}` });
+    if (KEEPS[style].blast) this.play('ko', at, { range: FAR });
   }
 
   /** Revs an engine once, to show what a kart sounds like. */
@@ -167,7 +190,8 @@ export class GameAudio {
 
   private stop(id: number) {
     this.stopEngine(`kart${id}`);
-    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield']) this.audio.stopStream(`kart${id}.${part}`);
+    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail']) this.audio.stopStream(`kart${id}.${part}`);
+    this.audio.stopEffect(`ko${id}`);
   }
 
   /** Call once per drawn frame, after the listener has moved. */
@@ -240,6 +264,8 @@ export class GameAudio {
     this.audio.stream(`${id}.scrape`, 'scrape', { gain: on * r.scrape, rate: 0.9 + 0.2 * r.scrape, at });
     this.audio.stream(`${id}.brake`, 'brake', { gain: on * (brake && speed > 1 ? ramp(speed, 1, 14) : 0), rate: 0.9 + 0.16 * ramp(speed, 0, 22), at });
     this.audio.stream(`${id}.reverse`, 'reverse', { gain: on * (reversing ? ramp(-speed, 0.3, 3) : 0), rate: 0.89 + 0.23 * ramp(-speed, 0, H.reverseSpeed), at, bus: 'engine' });
+    const { trail, boost } = this.from.flair(f);
+    this.audio.stream(`${id}.trail`, trail, { gain: on * boost, at });
     this.audio.stream(`${id}.shield`, 'shield_hum', { gain: on * Number(f.shield > 0), at });
     if (mine) {
       const fast = ramp(Math.abs(speed), 7, H.topSpeed);

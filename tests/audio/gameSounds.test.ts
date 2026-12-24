@@ -3,12 +3,36 @@ import { describe, expect, it } from 'vitest';
 import { BODIES } from '../../src/client/bodies';
 import { blend, layersOf, shift, targetRevs } from '../../src/client/audio/engines';
 import { GameAudio } from '../../src/client/audio/gameAudio';
-import { assetOf, GAME_SOUNDS, introOf, loopOf, RECORDINGS } from '../../src/client/audio/gameSounds';
+import { assetOf, GAME_SOUNDS, MAP_SOUNDS, introOf, loopOf, RECORDINGS } from '../../src/client/audio/gameSounds';
+import { Fanfare, FLAIR_SOUNDS, trackOf } from '../../src/client/audio/flairSounds';
+import { ELIMINATIONS, KEEPS } from '../../src/client/flair';
+import { VICTORIES } from '../../src/client/victory';
 import type { AudioManager } from '../../src/client/audio/manager';
 import { equip, NO_COMBAT_INPUT, stepWorld } from '../../src/shared/combat/world';
 import type { CombatInput } from '../../src/shared/combat/types';
 import { HANDLING as H } from '../../src/shared/tuning';
 import { box, field, FIRE, join } from '../combat/helpers';
+
+const peak = (s: Float32Array) => s.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+const rms = (s: Float32Array) => Math.sqrt(s.reduce((m, v) => m + v * v, 0) / s.length);
+/** The jump where a loop repeats, next to the largest jump inside it. */
+const seam = (s: Float32Array) => {
+  let inside = 0;
+  for (let i = 1; i < s.length; i++) inside = Math.max(inside, Math.abs(s[i] - s[i - 1]));
+  return Math.abs(s[0] - s[s.length - 1]) / inside;
+};
+
+describe('sounds made in code', () => {
+  it.each(Object.entries({ ...MAP_SOUNDS, ...FLAIR_SOUNDS }))('%s is audible, clean and unclipped', (_, sound) => {
+    const s = sound.make();
+    expect(s.every(Number.isFinite)).toBe(true);
+    expect(peak(s)).toBeGreaterThan(0.5);
+    expect(peak(s)).toBeLessThanOrEqual(0.901);
+    expect(rms(s)).toBeGreaterThan(0.02);
+    if (sound.loop) expect(seam(s)).toBeLessThanOrEqual(1);
+    else expect(Math.abs(s[0]) + Math.abs(s[s.length - 1])).toBeLessThan(0.01);
+  });
+});
 
 describe('recordings', () => {
   it('all exist, are small, and none is left unused', () => {
@@ -39,7 +63,7 @@ describe('recordings', () => {
     expect(loopOf('flame')).toBeGreaterThan(5);
   });
   it('loop exactly the sounds the game sustains', () => {
-    expect(Object.entries(GAME_SOUNDS).filter(([, s]) => s.loop).map(([k]) => k).sort())
+    expect(Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS }).filter(([, s]) => s.loop).map(([k]) => k).sort())
       .toEqual(['brake', 'flame', 'rattle', 'reverse', 'rocket_fly', 'scrape', 'scrub', 'shield_hum', 'skid', 'wind']);
     for (const b of BODIES) for (const f of layersOf(b.id)) expect(loopOf(f), f).toBeGreaterThan(3.5);
   });
@@ -89,6 +113,8 @@ describe('game sounds', () => {
     const w = field(solids);
     const [me, other] = [join(w, 0, 0), join(w, 0, gap)];
     const played: string[] = [];
+    const stopped: string[] = [];
+    const flair = { trail: 'none', elimination: 'standard', boost: 0 };
     const streams = new Map<string, number>();
     const pans = new Map<string, number>();
     const audio = {
@@ -98,20 +124,22 @@ describe('game sounds', () => {
         pans.set(id, s.localPan ?? 0);
       },
       stopStream: (id: string) => streams.delete(id),
+      stopEffect: (tag: string) => { stopped.push(tag); },
     } as unknown as AudioManager;
     const inputs = new Map<number, CombatInput>();
-    const game = new GameAudio(audio, w, me, { body: () => 'apex', shown: (f) => f.kart, input: (f) => inputs.get(f.id) });
+    const game = new GameAudio(audio, w, me, { body: () => 'apex', shown: (f) => f.kart, input: (f) => inputs.get(f.id), flair: () => flair });
     const run = (n: number, input: CombatInput = NO_COMBAT_INPUT) => {
       inputs.set(me.id, input);
       for (let i = 0; i < n; i++) { stepWorld(w, inputs); game.tick(); game.frame(1 / 60, false); }
     };
-    return { w, me, other, played, streams, pans, game, run, count: (k: string) => played.filter((p) => p === k).length };
+    return { w, me, other, played, stopped, flair, streams, pans, game, run, count: (k: string) => played.filter((p) => p === k).length };
   };
   it.each([
     ['wall', 'wall_light', 'wall_heavy', 'gun_hit_wall'],
     ['barrier', 'wall_light', 'wall_heavy', 'gun_hit_wall'],
     ['container', 'metal_tap', 'metal_crash', 'gun_hit_steel'],
     ['crate', 'wood_tap', 'wood_crash', 'gun_hit_wood'],
+    ['rail', 'wood_tap', 'wood_crash', 'gun_hit_wood'],
     ['gantryLeg', 'metal_tap', 'metal_crash', 'gun_hit_steel'],
     ['shedPillar', 'metal_tap', 'metal_crash', 'gun_hit_steel'],
   ] as const)('uses the surface of a rotated %s for crashes and bullets', (kind, light, heavy, bullet) => {
@@ -122,9 +150,20 @@ describe('game sounds', () => {
     w.tick += 30;
     me.contact.impact = 16;
     game.tick();
-    w.events.push({ type: 'shot', fighter: me.id, x: 0, z: 0, tx: 1, tz: 7, hit: 'solid' });
+    w.events.push({ type: 'shot', fighter: me.id, x: 0, y: 1, z: 0, tx: 1, ty: 1, tz: 7, hit: 'solid' });
     game.tick();
     expect(played).toEqual([light, heavy, 'gun_shot', bullet]);
+  });
+
+  it('distinguishes the wooden deck from cover directly below it', () => {
+    const deck = { ...box(0, 5, 4, 1, 5, 'slab'), base: 4 };
+    const { w, me, game, played } = setup(40, [deck, box(0, 5, 4, 1, 4, 'cover')]);
+    Object.assign(me.contact, { impact: 5, px: 0, pz: 4 });
+    for (const y of [1, 4.5]) {
+      w.events.push({ type: 'shot', fighter: me.id, x: 0, y, z: 0, tx: 0, ty: y, tz: 4, hit: 'solid' });
+    }
+    game.tick();
+    expect(played).toEqual(['gun_shot', 'gun_hit_wall', 'gun_shot', 'gun_hit_wood', 'wall_light']);
   });
 
   it('moves from scrub to directional squeal and silences both on pause', () => {
@@ -171,6 +210,55 @@ describe('game sounds', () => {
       expect(key.startsWith('rocket')).toBe(false);
       if (key.startsWith(`kart${me.id}.`)) expect(gain).toBe(0);
     }
+  });
+  it.each(ELIMINATIONS.map((e) => e.id))('%s replaces the usual knockout sound, and ends with the respawn', (id) => {
+    const { me, played, stopped, flair, run, count } = setup(20);
+    flair.elimination = id;
+    run(120);
+    equip(me, 'rocket');
+    run(1, FIRE);
+    run(60);
+    expect([count(id), count('ko'), count('ko_yours')]).toEqual([1, KEEPS[id].blast ? 1 : 0, 1]);
+    expect(stopped).toEqual([]);
+    run(180);
+    expect(stopped).toHaveLength(1);
+    expect(played.filter((k) => k === id)).toHaveLength(1);
+  });
+  it('a trail is only heard while boosting', () => {
+    const { me, streams, flair, game, run } = setup();
+    flair.trail = 'afterburner';
+    run(5);
+    expect(streams.get(`kart${me.id}.trail`)).toBe(0);
+    flair.boost = 0.5;
+    run(1);
+    expect(streams.get(`kart${me.id}.trail`)).toBeGreaterThan(0);
+    game.silence();
+    expect([...streams.keys()]).toEqual([]);
+  });
+  it('a victory track starts in step with a late file, and never after the act is over', async () => {
+    const heard: [string, number][] = [];
+    const stops: string[] = [];
+    const waiting: (() => void)[] = [];
+    const audio = {
+      load: () => new Promise<void>((go) => waiting.push(go)),
+      effect: (key: string, _: unknown, { from }: { from: number }) => heard.push([key, from]),
+      stopEffect: (tag: string) => { stops.push(tag); },
+    } as unknown as AudioManager;
+    const fanfare = new Fanfare(audio, 'v');
+    const act = (id: string) => ({ id, time: 0, running: true });
+    const [first, second, third] = [act('gigachad'), act('money-rain'), act('trophy-flex')];
+    const plays = [fanfare.play(first), fanfare.play(second)];
+    second.time = 1.2;
+    waiting.splice(0).forEach((go) => go());
+    await Promise.all(plays);
+    expect(heard).toEqual([['money-rain', 1.2]]);
+    const late = fanfare.play(third);
+    third.running = false;
+    waiting.splice(0).forEach((go) => go());
+    await late;
+    expect(heard).toHaveLength(1);
+    expect(stops).toHaveLength(3);
+    expect(VICTORIES.every((v) => trackOf(v.id))).toBe(true);
   });
   it('a machine gun sounds every round, then clicks once', () => {
     const { me, run, count } = setup();

@@ -1,4 +1,5 @@
 import { BAT } from '../../shared/combat/config';
+import { hit, osc, render } from './synth';
 import index from './recordings.json';
 
 /** A sound cut from real recordings. See `tools/audio/build.py` for how, and ASSETS.md for the sources. */
@@ -12,6 +13,20 @@ export interface GameSound {
   /** Short movements within a single recorded effect. */
   motion?: { seconds: number; sweep?: number; endRate?: number; fade?: boolean };
 }
+
+export interface BuiltSound { gain: number; loop: boolean; label: string; make(): Float32Array<ArrayBuffer> }
+
+const once = (label: string, gain: number, seconds: number, make: () => (t: number) => number): BuiltSound =>
+  ({ label, gain, loop: false, make: () => render(seconds, make) });
+
+export const MAP_SOUNDS = {
+  // Bellshot Bay: hum, prime, tierce, quint and nominal of a small ship's bell.
+  ship_bell: once('Ship\'s bell', 0.3, 1.6, () => {
+    const parts = [[0.5, 0.35, 0.5], [1, 1, 0.42], [1.19, 0.55, 0.3], [1.5, 0.4, 0.24], [2, 0.6, 0.2], [2.74, 0.25, 0.1], [4.1, 0.14, 0.05]]
+      .map(([ratio, level, fall]) => ({ o: osc(), ratio, level, fall }));
+    return (t) => parts.reduce((sum, p) => sum + p.o(588 * p.ratio) * p.level * hit(t, p.fall, 0.004), 0);
+  }),
+};
 
 const recordings: Record<string, { loop?: number; intro?: number }> = index;
 const sound = (label: string, gain: number, ...files: string[]) => ({ label, gain, files });

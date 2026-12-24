@@ -1,7 +1,15 @@
-import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Matrix4, Euler, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Matrix4, Euler, Quaternion, Vector3, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const color = new Color();
+const EAST_WEST = new Vector3(0, 0, 1);
+const tip = new Quaternion();
+
+/** Turns something to `yaw`, then lays it on ground that rises by `slope` per metre towards +x. */
+export function layFlat(o: Object3D, yaw: number, slope: number) {
+  o.rotation.set(0, yaw, 0);
+  if (slope) o.quaternion.premultiply(tip.setFromAxisAngle(EAST_WEST, Math.atan(slope)));
+}
 
 /** Collects coloured shapes into one vertex-coloured mesh, so static scenery is one draw call. */
 export class Batch {

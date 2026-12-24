@@ -2,7 +2,7 @@ import { BAT, MACHINE_GUN, ROCKET } from '../../shared/combat/config';
 import './audio.css';
 import { voiceByKey, VOICES, type VoiceCue } from './catalog';
 import { button, slider } from './controls';
-import { GAME_SOUNDS } from './gameSounds';
+import { GAME_SOUNDS, MAP_SOUNDS } from './gameSounds';
 import type { AudioManager, At } from './manager';
 import type { Ears } from './mix';
 
@@ -59,7 +59,7 @@ export class AudioTestPanel {
     motors.append(...engines.map((e) => button(e.label, e.rev)));
     const game = document.createElement('div');
     game.className = 'rows';
-    for (const [key, s] of Object.entries(GAME_SOUNDS)) {
+    for (const [key, s] of Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS })) {
       game.append(this.row(key, s.loop ? `${s.label} (2 s)` : s.label, true, () => (s.loop ? this.hum(key) : this.effect(key))));
     }
     const voices = document.createElement('div');

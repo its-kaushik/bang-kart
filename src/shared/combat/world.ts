@@ -1,5 +1,6 @@
-import { createEvents, createKart, NO_INPUT, stepKart } from '../kart';
+import { createEvents, createKart, NO_INPUT } from '../kart';
 import type { ArenaMap, Spawn } from '../map';
+import { driveKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, PICKUPS, ticks, type WeaponId } from './config';
 import { stepContacts } from './contacts';
@@ -11,14 +12,26 @@ import { WEAPON_IDS, WEAPONS } from './weapons';
 
 export const NO_COMBAT_INPUT: Readonly<CombatInput> = { ...NO_INPUT, fire: false };
 
+const ground = (map: ArenaMap) => ({
+  arena: {
+    solids: map.solids,
+    cover: map.solids.map((s) => (s.kind === 'wall' ? { ...s, height: 100 } : s)),
+    spawns: map.spawns,
+    pickups: map.pickups,
+    relief: map.relief,
+  },
+  pickups: map.pickups.map((p, id) => ({ id, x: p.x, y: p.y ?? 0, z: p.z, wait: 0, holds: null })),
+});
+
+/** Moves a world to another map and clears its floor. Fighters stay, and must be placed again. */
+export function changeMap(world: World, map: ArenaMap) {
+  Object.assign(world, ground(map));
+  world.projectiles.length = world.mines.length = world.fires.length = world.pending.length = world.events.length = 0;
+}
+
 export function createWorld(map: ArenaMap, seed = 1): World {
   return {
-    arena: {
-      solids: map.solids,
-      cover: map.solids.map((s) => (s.kind === 'wall' ? { ...s, height: 100 } : s)),
-      spawns: map.spawns,
-      pickups: map.pickups,
-    },
+    ...ground(map),
     tick: 0,
     rng: seed >>> 0,
     nextId: 1,
@@ -26,7 +39,6 @@ export function createWorld(map: ArenaMap, seed = 1): World {
     projectiles: [],
     mines: [],
     fires: [],
-    pickups: map.pickups.map((p, id) => ({ id, x: p.x, z: p.z, wait: 0, holds: null })),
     pending: [],
     events: [],
   };
@@ -36,7 +48,7 @@ export interface FighterOptions { name: string; at: Spawn; collects?: boolean; h
 
 export function addFighter(world: World, o: FighterOptions): Fighter {
   const f: Fighter = {
-    id: world.nextId++, name: o.name, kart: createKart(o.at.x, o.at.z, o.at.yaw), contact: createEvents(),
+    id: world.nextId++, name: o.name, kart: createKart(o.at.x, o.at.z, o.at.yaw, o.at.y), contact: createEvents(),
     hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
     flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false,
     burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
@@ -55,7 +67,7 @@ export function equip(f: Fighter, weapon: WeaponId | null) {
 
 /** Returns a kart to play with full health and an empty slot. */
 export function spawnFighter(world: World, f: Fighter, at: Spawn, protection = 0) {
-  Object.assign(f.kart, createKart(at.x, at.z, at.yaw));
+  Object.assign(f.kart, createKart(at.x, at.z, at.yaw, at.y));
   Object.assign(f.contact, createEvents());
   clearWeapon(f);
   clearBurn(f);
@@ -105,7 +117,7 @@ const REVEAL = 14;
 export function revealCrates(world: World) {
   for (const p of world.pickups) {
     if (p.wait || p.holds) continue;
-    if (world.fighters.some((f) => f.alive && f.collects && !f.weapon && Math.hypot(f.kart.x - p.x, f.kart.z - p.z) < REVEAL)) p.holds = randomWeapon(world);
+    if (world.fighters.some((f) => f.alive && f.collects && !f.weapon && sameLevel(f.kart.y, p.y) && Math.hypot(f.kart.x - p.x, f.kart.z - p.z) < REVEAL)) p.holds = randomWeapon(world);
   }
 }
 
@@ -122,7 +134,7 @@ function stepPickups(world: World, guess?: Fighter) {
     let taker: Fighter | null = null;
     let nearest: number = PICKUPS.radius;
     for (const f of world.fighters) {
-      if (!f.alive || !f.collects || f.weapon) continue;
+      if (!f.alive || !f.collects || f.weapon || !sameLevel(f.kart.y, p.y)) continue;
       const d = Math.hypot(f.kart.x - p.x, f.kart.z - p.z);
       if (d >= nearest) continue;
       nearest = d;
@@ -152,7 +164,7 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
     if (f.alive) {
       if (f.cooldown > 0) f.cooldown--;
       if (f.protection > 0) f.protection--;
-      stepKart(f.kart, inputs.get(f.id) ?? NO_COMBAT_INPUT, world.arena.solids, SIM.dt, f.contact);
+      driveKart(f.kart, inputs.get(f.id) ?? NO_COMBAT_INPUT, world.arena, SIM.dt, f.contact);
     } else if (f.away) continue;
     else if (!authority) f.respawn = Math.max(1, f.respawn - 1);
     else if (--f.respawn <= 0) spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);

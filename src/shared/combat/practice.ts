@@ -23,7 +23,7 @@ export interface Dummy {
 export const TELEGRAPH = 1.2;
 const LOCK = ticks(0.25);
 
-interface DummyPlan { name: string; x: number; z: number; yaw: number; speed?: number; route?: [number, number][] }
+export interface DummyPlan { name: string; x: number; z: number; y?: number; yaw: number; speed?: number; route?: [number, number][] }
 
 const TURN = Math.PI / 2;
 export const DEPOT_DUMMIES: readonly DummyPlan[] = [
@@ -43,8 +43,10 @@ export const DEPOT_DUMMIES: readonly DummyPlan[] = [
   },
 ];
 
+const homeOf = ({ x, z, yaw, y }: DummyPlan): Spawn => ({ x, z, yaw, ...(y && { y }) });
+
 export const addDummies = (world: World, plans = DEPOT_DUMMIES): Dummy[] => plans.map((p) => {
-  const at = { x: p.x, z: p.z, yaw: p.yaw };
+  const at = homeOf(p);
   return {
     fighter: addFighter(world, { name: p.name, at, home: at, collects: false }),
     route: p.route ?? [], speed: p.speed ?? 0, next: 0, stuck: 0, reverse: 0, order: null,
@@ -111,7 +113,7 @@ export interface Drill {
   player: Spawn;
   dummies: { index: number; at: Spawn; speed?: number; route?: [number, number][] }[];
   /** An armed mine belonging to the first dummy. */
-  mine?: { x: number; z: number };
+  mine?: { x: number; z: number; y?: number };
 }
 
 const facing = (x: number, z: number, tx: number, tz: number): Spawn => ({ x, z, yaw: Math.atan2(tx - x, tz - z) });
@@ -139,8 +141,8 @@ export const DRILLS = {
 } satisfies Record<string, Drill>;
 
 /** Parks an armed mine that belongs to a dummy. */
-export function parkMine(world: World, owner: Fighter, x: number, z: number) {
-  world.mines.push({ id: world.nextId++, owner: owner.id, x, z, vx: 0, vz: 0, age: ticks(LANDMINE.armTime), ownerLeft: true });
+export function parkMine(world: World, owner: Fighter, x: number, z: number, y = 0) {
+  world.mines.push({ id: world.nextId++, owner: owner.id, x, y, z, vx: 0, vz: 0, age: ticks(LANDMINE.armTime), ownerLeft: true });
 }
 
 /** Clears the floor and moves everyone into place, at full health. */
@@ -155,16 +157,20 @@ export function startDrill(world: World, player: Fighter, dummies: Dummy[], dril
     d.fighter.home = p.at;
     Object.assign(d, { route: p.route ?? [], speed: p.speed ?? 0, next: 0, stuck: 0, reverse: 0, order: null });
   }
-  if (drill.mine) parkMine(world, dummies[drill.dummies[0].index].fighter, drill.mine.x, drill.mine.z);
+  if (drill.mine) parkMine(world, dummies[drill.dummies[0].index].fighter, drill.mine.x, drill.mine.z, drill.mine.y);
 }
 
 /** Puts every dummy back to its usual spot and route. */
 export function endDrill(world: World, player: Fighter, dummies: Dummy[], plans = DEPOT_DUMMIES) {
   player.home = null;
   dummies.forEach((d, i) => {
-    const { x, z, yaw, route, speed } = plans[i];
-    d.fighter.home = { x, z, yaw };
+    const { route, speed } = plans[i];
+    d.fighter.home = homeOf(plans[i]);
     spawnFighter(world, d.fighter, d.fighter.home);
     Object.assign(d, { route: route ?? [], speed: speed ?? 0, next: 0, stuck: 0, reverse: 0, order: null });
   });
 }
+
+/** What a map offers in practice: the usual dummies, and where each drill takes place. */
+export interface Course { dummies: readonly DummyPlan[]; drills: Record<keyof typeof DRILLS, Drill> }
+export const DEPOT_COURSE: Course = { dummies: DEPOT_DUMMIES, drills: DRILLS };

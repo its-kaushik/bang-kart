@@ -2,7 +2,7 @@ const COLOUR_IDS = ['factory', 'red', 'orange', 'yellow', 'green', 'teal', 'blue
 
 /**
  * Cosmetic IDs as plain data, so the server can check them without loading any models.
- * `tests/net/looks.test.ts` fails if these stop matching the client's registries.
+ * `tests/net/basics.test.ts` fails if these stop matching the client's registries.
  */
 export const LOOK_IDS = {
   driver: ['rookie', 'cyber-ninja', 'astronaut', 'skull-rider', 'raccoon', 'frog', 'shark', 'capybara', 'monitor-head', 'goldfish', 'banana', 'alien'],
@@ -12,14 +12,23 @@ export const LOOK_IDS = {
   paint: ['original', 'carbon-phantom', 'liquid-chrome', 'neon-tokyo', 'molten-core', 'galaxy', 'comic-chaos'],
   primary: COLOUR_IDS,
   secondary: COLOUR_IDS,
+  trail: ['none', 'afterburner', 'live-wire', 'starfall', 'pixel-rush', 'ink-splash', 'quack-attack'],
+  elimination: ['standard', 'comic-boom', 'rip', 'alien-abduction', 'chicken-burst', 'black-hole', 'soul-departure'],
+  victory: ['none', 'trophy-flex', 'deal-with-it', 'money-rain', 'gigachad', 'grave-dancing', 'accidental-launch'],
 } as const;
 
 export type LookSlot = keyof typeof LOOK_IDS;
 export type Look = { [K in LookSlot]: (typeof LOOK_IDS)[K][number] };
+/** The animated cosmetics. A kart only carries these choices, and other code plays them. */
+export type FlairSlot = 'trail' | 'elimination' | 'victory';
+export type Flair = Pick<Look, FlairSlot>;
 export const LOOK_SLOTS = Object.keys(LOOK_IDS) as LookSlot[];
 
 /** The first ID in each list is its default. */
-export const DEFAULT_LOOK: Readonly<Look> = { driver: 'rookie', body: 'apex', headgear: 'none', wheels: 'stock', paint: 'original', primary: 'factory', secondary: 'factory' };
+export const DEFAULT_LOOK: Readonly<Look> = {
+  driver: 'rookie', body: 'apex', headgear: 'none', wheels: 'stock', paint: 'original', primary: 'factory', secondary: 'factory',
+  trail: 'none', elimination: 'standard', victory: 'none',
+};
 
 /** Keeps the known IDs. Anything missing or unknown falls back to that slot's default. */
 export function cleanLook(raw: unknown): Look {

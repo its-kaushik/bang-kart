@@ -1,5 +1,7 @@
 import { VOICE_GAIN, type VoiceCue } from './catalog';
-import { assetOf, GAME_SOUNDS, introOf, loopOf, RECORDINGS, type GameSound } from './gameSounds';
+import { assetOf, GAME_SOUNDS, MAP_SOUNDS, introOf, loopOf, RECORDINGS, type BuiltSound, type GameSound } from './gameSounds';
+import { FLAIR_SOUNDS, trackOf } from './flairSounds';
+import { RATE } from './synth';
 import { place, RANGE, VoiceGate, type Ears } from './mix';
 import { BUSES, type Bus, type SettingsStore } from './settings';
 
@@ -10,9 +12,16 @@ interface Sound { source: AudioBufferSourceNode; envelope: GainNode; level: Gain
 /** A continuous sound that the game reshapes every frame, such as an engine. */
 interface Stream { key: string; source: AudioBufferSourceNode; level: GainNode; pan: StereoPannerNode }
 export interface StreamShape { gain: number; rate?: number; localPan?: number; at?: At; bus?: 'engine' | 'effects' }
-export interface EffectShape { gain?: number; rate?: number; range?: number }
+export interface EffectShape {
+  gain?: number; rate?: number; range?: number;
+  /** Names a sound that may have to end early. A new one with the same tag replaces it. */
+  tag?: string;
+  /** Seconds to skip, for joining a picture that has already started. */
+  from?: number;
+}
 
 const gameSounds: Record<string, GameSound> = GAME_SOUNDS;
+const builtSounds: Record<string, BuiltSound> = { ...MAP_SOUNDS, ...FLAIR_SOUNDS };
 interface Loop { key: string; at: At; sound: Sound | null }
 
 const DUCK = 10 ** (-4 / 20);
@@ -40,7 +49,10 @@ export class AudioManager {
   private decoder: OfflineAudioContext | null = null;
   private files = new Map<string, Promise<AudioBuffer | null>>();
   private buffers = new Map<string, AudioBuffer | null>();
+  private made = new Map<string, AudioBuffer>();
+  private making = false;
   private sounds = new Set<Sound>();
+  private tagged = new Map<string, Sound>();
   private loops = new Map<string, Loop>();
   private streams = new Map<string, Stream>();
   private previousTake = new Map<string, number>();
@@ -96,11 +108,35 @@ export class AudioManager {
 
   /** Fetches every recording the game uses. Engines come first: they are the first thing anyone hears. */
   loadGame() {
+    void this.prepareEffects();
     return Promise.all(RECORDINGS.map((file) => this.load(assetOf(file))));
+  }
+
+  /** Keep the map and cosmetic effects from blocking the first frame. */
+  private async prepareEffects() {
+    if (!this.decoder || this.making || this.made.size) return;
+    this.making = true;
+    try {
+      for (const [key, sound] of Object.entries(builtSounds)) {
+        await new Promise((resolve) => setTimeout(resolve));
+        if (this.stops.signal.aborted) return;
+        const samples = sound.make();
+        const buffer = new AudioBuffer({ length: samples.length, sampleRate: RATE, numberOfChannels: 1 });
+        buffer.copyToChannel(samples, 0);
+        this.made.set(key, buffer);
+      }
+    } finally {
+      this.making = false;
+    }
   }
 
   /** The decoded file and level for a sound or engine recording, if it has arrived. */
   private find(key: string) {
+    const track = trackOf(key);
+    if (track || builtSounds[key]) {
+      const buffer = track ? this.buffers.get(track.asset) : this.made.get(key);
+      return buffer ? { buffer, file: key, gain: track?.gain ?? builtSounds[key].gain } : null;
+    }
     const sound = gameSounds[key];
     const files = sound?.files ?? [key];
     let take = 0;
@@ -181,7 +217,7 @@ export class AudioManager {
     return this.settings.now.trim[key] ?? 1;
   }
 
-  private start(c: AudioContext, buffer: AudioBuffer, bus: GainNode, gain: number, at: At, range: number, loop?: string, motion?: GameSound['motion']): Sound {
+  private start(c: AudioContext, buffer: AudioBuffer, bus: GainNode, gain: number, at: At, range: number, loop?: string, motion?: GameSound['motion'], from = 0): Sound {
     const round = loop ? this.looping(c, buffer, loop) : null;
     const source = round?.source ?? new AudioBufferSourceNode(c, { buffer });
     const envelope = c.createGain();
@@ -207,6 +243,7 @@ export class AudioManager {
     source.onended = () => {
       for (const n of [source, envelope, level, pan]) n?.disconnect();
       this.sounds.delete(sound);
+      for (const [tag, s] of this.tagged) if (s === sound) this.tagged.delete(tag);
       if (this.line === sound) this.line = null;
     };
     this.sounds.add(sound);
@@ -214,7 +251,7 @@ export class AudioManager {
       envelope.gain.setValueAtTime(0, c.currentTime);
       envelope.gain.linearRampToValueAtTime(1, c.currentTime + LOOP_IN);
     }
-    source.start(0, round?.start ?? 0);
+    source.start(0, round?.start ?? from);
     return sound;
   }
 
@@ -229,17 +266,26 @@ export class AudioManager {
   }
 
   /** Plays a one-shot effect. Unknown, unrecorded or out-of-range effects are silent. */
-  effect(key: string, at: At = null, { gain = 1, rate = 1, range = RANGE.effect }: EffectShape = {}) {
+  effect(key: string, at: At = null, { gain = 1, rate = 1, range = RANGE.effect, tag, from = 0 }: EffectShape = {}) {
+    if (tag) this.stopEffect(tag);
     const c = this.ready();
     const found = this.find(key);
-    if (!c || !found) return;
+    if (!c || !found || from >= found.buffer.duration) return;
     if (at && place(this.ears, at.x, at.z, range).gain === 0) return;
     // Your own sounds always get through a pile-up.
     if (at && this.sounds.size >= MAX_SOUNDS) return;
     const motion = gameSounds[key]?.motion;
-    const sound = this.start(c, found.buffer, this.buses!.effects, found.gain * gain * this.trim(key), at, range, undefined, motion);
+    const sound = this.start(c, found.buffer, this.buses!.effects, found.gain * gain * this.trim(key), at, range, undefined, motion, from);
     sound.source.playbackRate.setValueAtTime(rate, c.currentTime);
     if (motion?.endRate) sound.source.playbackRate.linearRampToValueAtTime(rate * motion.endRate, c.currentTime + motion.seconds);
+    if (tag) this.tagged.set(tag, sound);
+  }
+
+  /** Fades out a tagged effect. Does nothing once it has ended. */
+  stopEffect(tag: string) {
+    const sound = this.tagged.get(tag);
+    this.tagged.delete(tag);
+    if (sound && this.sounds.has(sound)) this.fadeOut(sound, CUT);
   }
 
   /** Starts or moves a loop. `id` names who is making it. Safe to call every frame. */
@@ -269,7 +315,7 @@ export class AudioManager {
    */
   stream(id: string, key: string, { gain, rate = 1, localPan = 0, at = null, bus = 'effects' }: StreamShape) {
     const spot = at && place(this.ears, at.x, at.z, RANGE.effect);
-    const loudness = gain * (gameSounds[key]?.gain ?? 1) * this.trim(key) * (spot?.gain ?? 1);
+    const loudness = gain * (gameSounds[key]?.gain ?? builtSounds[key]?.gain ?? 1) * this.trim(key) * (spot?.gain ?? 1);
     let s = this.streams.get(id);
     if (s && (s.key !== key || loudness < SILENT)) {
       this.stopStream(id);
@@ -400,6 +446,9 @@ export class AudioManager {
       sounds: this.sounds.size,
       loops: this.loops.size,
       streams: [...this.streams.keys()],
+      tagged: [...this.tagged.keys()],
+      made: this.made.size,
+      making: this.making,
       speaking: this.line !== null,
       ducking: (this.buses?.sustained.gain.value ?? 1) < 0.99,
       files: Object.fromEntries([...this.files.keys()].map((f) => [f, this.status(f)])),
@@ -413,5 +462,6 @@ export class AudioManager {
     this.context = this.buses = this.meter = null;
     this.files.clear();
     this.buffers.clear();
+    this.made.clear();
   }
 }

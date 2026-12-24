@@ -244,7 +244,7 @@ test('F8 panel plays all 14 recordings, effects, mixes and stops', async ({ page
   await page.screenshot({ path: 'test-results/audio-panel.png' });
   await panel.getByRole('button', { name: 'Stop all sounds' }).click();
   await quiet(page);
-  for (const name of ['Bat swing', 'Bat hit', 'Horn blast', 'Catching fire', 'Grenade explosion', 'Landmine drop', 'Low health']) {
+  for (const name of ['Bat swing', 'Bat hit', 'Horn blast', 'Catching fire', 'Grenade explosion', 'Landmine drop', 'Low health', "Ship's bell"]) {
     await panel.getByRole('button', { name: `Play ${name}`, exact: true }).click();
     expect(await peak(page, 250), name).toBeGreaterThan(0.01);
     await quiet(page);

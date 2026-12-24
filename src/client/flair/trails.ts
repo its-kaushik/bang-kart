@@ -3,7 +3,7 @@ import { exitsOf, isTrail, WHEELS_AT, type Exit, type TrailId } from './catalog'
 import type { FlairKit } from './kit';
 
 /** The drawn position and velocity of a kart. `KartState` fits. */
-export interface TrailPose { x: number; z: number; yaw: number; vx: number; vz: number }
+export interface TrailPose { x: number; /** Height of the ground under it. */ y?: number; z: number; yaw: number; vx: number; vz: number }
 
 const FORWARD = new Vector3(0, 0, 1);
 const WHITE = new Color(0xffffff);
@@ -14,6 +14,7 @@ const OFF = .02;
 /** One kart's boost trail. It only draws: how strong a boost is, and when there is one, is up to the caller. */
 export class Trail {
   readonly owner = this;
+  floor = 0;
   private from: TrailPose | null = null;
   private pose: TrailPose = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0 };
   private due: Record<string, number> = {};
@@ -35,6 +36,7 @@ export class Trail {
   /** Call once per drawn frame. `power` runs from 0, off, to 1. */
   update(dt: number, pose: TrailPose, power: number) {
     dt = Math.min(dt, .1);
+    this.floor = pose.y ?? 0;
     this.power = Number.isFinite(power) ? Math.min(1, Math.max(0, power)) : 0;
     const on = this.power > OFF;
     if (on !== this.on) {
