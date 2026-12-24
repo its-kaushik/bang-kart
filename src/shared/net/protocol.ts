@@ -1,0 +1,80 @@
+import type { WeaponId } from '../combat/config';
+import type { CombatEvent } from '../combat/types';
+import type { Look } from './looks';
+
+export type Phase = 'lobby' | 'playing' | 'results';
+
+export interface MemberView {
+  /** Public, and only meaningful inside the room. */
+  id: number;
+  /** 0 to 7. Picks the player's colour and lobby spot. */
+  slot: number;
+  name: string;
+  look: Look;
+  connected: boolean;
+  /** Their kart in the current match. Zero when they have none. */
+  fighter: number;
+}
+
+export interface ResultRow { id: number; slot: number; name: string; look: Look; kos: number; deaths: number; rank: number }
+
+export interface RoomView {
+  code: string;
+  host: number;
+  phase: Phase;
+  /** Counts matches in this room, so nothing from an old one is mistaken for the new one. */
+  match: number;
+  /** Length of a match in seconds, without the countdown. */
+  seconds: number;
+  max: number;
+  members: MemberView[];
+  results: ResultRow[] | null;
+  /** The server accepts solo starts and test commands. Never on in production. */
+  dev: boolean;
+}
+
+/** Sent once to whoever joins. The token is theirs alone and lets them come back. */
+export interface Welcome { you: number; token: string; room: RoomView; /** Address for others on the same Wi-Fi, when the host opened localhost. */ lan: string | null }
+
+export type JoinError = 'bad-name' | 'bad-code' | 'not-found' | 'full' | 'closed' | 'expired' | 'busy' | 'slow-down';
+export type JoinReply = { ok: true; welcome: Welcome } | { ok: false; error: JoinError };
+export type LeftReason = 'kicked' | 'replaced' | 'closed';
+export type Notice = 'alone' | 'host-changed' | 'match-restarted' | 'to-lobby';
+
+/** Test commands. The server ignores them unless started for development. */
+export type DevCommand =
+  | { do: 'seconds'; seconds: number }
+  | { do: 'equip'; member: number; weapon: WeaponId | null }
+  | { do: 'place'; member: number; x: number; z: number; yaw: number }
+  | { do: 'hp'; member: number; hp: number }
+  | { do: 'solo' };
+
+export interface ClientToServer {
+  create(o: { name: string; look: Look }, reply: (r: JoinReply) => void): void;
+  join(o: { code: string; name: string; look: Look }, reply: (r: JoinReply) => void): void;
+  resume(o: { code: string; token: string }, reply: (r: JoinReply) => void): void;
+  leave(): void;
+  look(look: Look): void;
+  start(): void;
+  /** Host only: back to the lobby, during or after a match. */
+  lobby(): void;
+  kick(member: number): void;
+  /** Match number, first tick, then one byte per tick. */
+  i(match: number, first: number, bits: number[]): void;
+  dev(command: DevCommand): void;
+}
+
+export interface ServerToClient {
+  room(view: RoomView): void;
+  notice(n: Notice, name?: string): void;
+  left(reason: LeftReason): void;
+  /** Round trip check. */
+  p(reply: () => void): void;
+  /** Member ID and round trip in ms, for everyone. */
+  pings(list: [number, number][]): void;
+  /**
+   * Match number, input ticks waiting for this client, ticks it was late since the last one,
+   * the world, the number of the first event, then the events.
+   */
+  s(match: number, waiting: number, missed: number, world: ArrayBuffer, firstEvent: number, events: CombatEvent[]): void;
+}

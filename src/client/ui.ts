@@ -7,7 +7,7 @@ export class Ui {
   private menu = el('menu');
   private hint = el('hint');
 
-  constructor(on: { menuChanged(open: boolean): void; reset(): void; garage(): void }) {
+  constructor(on: { menuChanged(open: boolean): void; reset(): void; garage(): void; home(): void }) {
     this.onMenu = on.menuChanged;
     this.hint.hidden = recall();
     el('hint-close').onclick = (e) => {
@@ -17,6 +17,7 @@ export class Ui {
     el('menu-resume').onclick = () => this.setMenu(false);
     el('menu-reset').onclick = () => { on.reset(); this.setMenu(false); };
     el('menu-garage').onclick = on.garage;
+    el('menu-home').onclick = on.home;
     // Enter held down on the garage's Back button must not open it again.
     el('menu-garage').onkeydown = (e) => { if (e.repeat) e.preventDefault(); };
     el('menu-hint').onclick = () => { this.showHint(true); this.setMenu(false); };

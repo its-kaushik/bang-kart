@@ -8,6 +8,7 @@ import { rookieNod } from './drivers/gestures';
 import { Batch } from './geometry';
 import { contactPatch } from './textures';
 import { findBody, type BodyId } from './bodies';
+import { cleanLook, type Look } from '../shared/net/looks';
 import { applyPaint, cleanStyle, hexOf, mountHeadgear, mountWheels, PLAIN, type Style } from './cosmetics';
 import { Body, CREAM, DARK, QUARTER, STEEL, YELLOW, glossPaint, mattPaint, mesh, rounded, shared } from './bodies/parts';
 
@@ -139,6 +140,16 @@ export class KartView {
   }
 
   get style(): Readonly<Style> { return this.worn; }
+
+  /** The whole look as plain IDs. Setting it changes only the slots that differ. */
+  get look(): Look {
+    return cleanLook({ driver: this.driverId, body: this.current, ...this.worn });
+  }
+  setLook({ driver, body, ...style }: Look) {
+    this.setBody(body);
+    this.setDriver(driver);
+    this.dress(style);
+  }
 
   /** Headgear, wheels and paint. Only slots that change are touched, and an unknown ID clears just its own slot. */
   dress(style: Partial<Record<keyof Style, string>>) {

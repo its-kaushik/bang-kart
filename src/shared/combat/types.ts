@@ -15,6 +15,8 @@ export interface Fighter {
   contact: KartEvents;
   hp: number;
   alive: boolean;
+  /** Dropped out of an online match. Off the track, and never respawns until they return. */
+  away: boolean;
   /** Ticks left before respawning. */
   respawn: number;
   /** Ticks of spawn protection left. */
@@ -102,6 +104,8 @@ export interface Pickup {
   z: number;
   /** Ticks until it returns. Zero means ready. */
   wait: number;
+  /** What is inside, once drawn. Usually that happens on collection. See revealCrates. */
+  holds: WeaponId | null;
 }
 
 export interface PendingDamage {

@@ -11,13 +11,23 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phases 2C.1 (audio and garage) and 2C.2 (twelve drivers) are complete, as reported by the user.**
 - **Phase 2C.3** is complete, as reported by the user on 2026-12-24.
 - **Phase 2C.4, headgear, wheels and paint**: Tasks A and B are built and tested. Owner playtest pending. 2C.5 has not started.
-- Milestones 3 to 5: not started. Do not start one until the user approves the one before it.
+- **Milestone 3 / Phase 3A, private rooms and online deathmatches**: built and tested on `feature/multiplayer`. Owner playtest pending. Details are in `MULTIPLAYER_PROGRESS.md`.
+- Milestones 4 and 5: not started. Nothing is hosted publicly. `DEPLOYMENT.md` explains how.
 
 ## Next action
+
+Playtest online: `npm run dev`, create a room, open the invite link in a second window and play a match. Then try it from a second computer on the same Wi-Fi.
 
 Playtest the Style tab in `npm run dev`. Press Escape, open Garage and pick Frog, Checkout, Duck Pilot, Donut Drift and Galaxy. Switch only the body to Phantom, then Bunker, then back. Press Original, try the rest in practice, then hit a wall. Stop at 2C.4 Task B.
 
 Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
+
+## Phase 3A: online multiplayer (2026-12-24)
+
+- The game opens on a menu. Practice, unchanged, is one click away or at `/?practice`. The browser tests use that address.
+- `npm run dev` runs the game and the multiplayer server together. `npm start` is now the real server instead of Vite's preview.
+- `stepWorld` is shared by practice, the server and the browser's prediction. Practice results are unchanged.
+- Decision: test commands (give a weapon, play alone) work online only on a development server, or with `KART_DEV_TOOLS=1`. Practice keeps all its tools in every build.
 
 ## Game audio (2026-12-24)
 

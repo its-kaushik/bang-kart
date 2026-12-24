@@ -7,7 +7,8 @@ import { clamp } from '../../shared/math';
 import type { ArenaView } from '../arenaView';
 import { BODIES, type BodyId } from '../bodies';
 import type { Graphics } from '../cel';
-import { createWheel, PLAIN, type Style } from '../cosmetics';
+import type { Look } from '../../shared/net/looks';
+import { createWheel, PLAIN } from '../cosmetics';
 import { DRIVERS, type DriverId } from '../drivers';
 import { FloorPaint } from '../geometry';
 import { KartView } from '../kartView';
@@ -36,7 +37,7 @@ const STILL = { throttle: false, brake: false, steer: 0, handbrake: false };
 const LEVELS = 10;
 const SLICES = 24;
 
-export interface Look extends Style { driver: DriverId; body: BodyId }
+export type { Look };
 /** One tile picture. Hats are shown on a driver and paint on a kart, so those need a host as well. */
 export type Portrait = { driver: DriverId; headgear?: string } | { body: BodyId; paint?: string } | { wheels: string };
 /** `above` is clear space over the area that a tall hat may use. */
@@ -88,7 +89,7 @@ export class Stage {
   }
 
   get look() {
-    return { body: this.kart.bodyId, driver: this.kart.driverId, ...this.kart.style };
+    return this.kart.look;
   }
 
   /** A body change leaves the driver's idle loop and the orbit alone. */

@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferAttribute, Color, DynamicDrawUsage, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh,
-  MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, Scene, ShaderMaterial, UniformsLib, UniformsUtils, Vector3,
+  MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, Object3D, ShaderMaterial, UniformsLib, UniformsUtils, Vector3,
 } from 'three';
 
 /** Matches the sun in arenaView, so smoke is lit from the same side as everything else. */
@@ -44,7 +44,7 @@ class Puffs {
   /** x: how far dissolved, y: a fixed random number per puff. */
   private melt = new InstancedBufferAttribute(new Float32Array(PUFFS * 2), 2).setUsage(DynamicDrawUsage);
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     const g = new IcosahedronGeometry(1, 3);
     g.setAttribute('lit', this.lit);
     g.setAttribute('dark', this.dark);
@@ -173,7 +173,7 @@ class Streaks {
   private s = new Vector3();
   private d = new Vector3();
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     // Origin at the tip, so a tracer never pokes through what it hits.
     this.mesh = new InstancedMesh(new BoxGeometry(1, 1, 1).translate(0, 0, -0.5), new MeshBasicMaterial({ toneMapped: false }), STREAKS);
     this.mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(STREAKS * 3), 3).setUsage(DynamicDrawUsage);
@@ -233,7 +233,7 @@ class Cards {
   private cards: Card[] = [];
   private next = 0;
 
-  constructor(scene: Scene, count: number, make: () => Mesh<PlaneGeometry | RingGeometry, ShaderMaterial>) {
+  constructor(scene: Object3D, count: number, make: () => Mesh<PlaneGeometry | RingGeometry, ShaderMaterial>) {
     for (let i = 0; i < count; i++) {
       const mesh = make();
       mesh.visible = false;
@@ -332,7 +332,7 @@ export class CombatFx {
   private stars: Cards;
   private rings: Cards;
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     this.puffs = new Puffs(scene);
     this.streaks = new Streaks(scene);
     this.stars = new Cards(scene, 14, star);

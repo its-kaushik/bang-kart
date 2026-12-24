@@ -5,7 +5,7 @@ const OWN = ['#menu-resume, #menu-reset, #menu-hint, .g-back, .g-try',
   ...['driver', 'body', 'headgear', 'wheels', 'paint', 'primary', 'secondary'].map((slot) => `button[data-${slot}]`)].join();
 
 export function bindMenuSounds(audio: AudioManager) {
-  const find = (e: Event) => (e.target as Element | null)?.closest?.<HTMLButtonElement>('#menu button, #garage button, #menu .check') ?? null;
+  const find = (e: Event) => (e.target as Element | null)?.closest?.<HTMLButtonElement>('#menu button, #garage button, #screens button, #screens .check, #menu .check') ?? null;
   let over: Element | null = null;
   addEventListener('pointerover', (e) => {
     const b = find(e);

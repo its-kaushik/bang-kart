@@ -68,7 +68,7 @@ describe('body-specific effects', () => {
 
   it('clears the basket rail and keeps barrel ends fixed through recoil and swapping back', () => {
     const graphics = new Graphics();
-    const view = new FighterView(new Scene(), graphics, new WeaponModels(graphics), 0xd9402b, 0xff3024, false);
+    const view = new FighterView(new Scene(), graphics, new WeaponModels(graphics), 0xd9402b, 0xff3024);
     const f = addFighter(createWorld(DEPOT_07), { name: 'Player', at: DEPOT_07.spawns[0] });
     const bounds = (id: string, recoil: boolean) => {
       view.kart.setBody(id);

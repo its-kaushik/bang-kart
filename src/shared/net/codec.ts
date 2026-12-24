@@ -1,0 +1,145 @@
+import type { WeaponId } from '../combat/config';
+import type { Fighter, Fire, Mine, Pickup, Projectile, World } from '../combat/types';
+import { ITEM_IDS } from '../combat/weapons';
+import { createEvents, createKart } from '../kart';
+
+/**
+ * Compact binary copy of everything in a world that moves. Each field is listed once, so writing and
+ * reading cannot drift apart. The random seed is left out, or clients could foresee every crate.
+ */
+type Kind = 'f32' | 'u8' | 'u16' | 'u32';
+const SIZE: Record<Kind, number> = { f32: 4, u8: 1, u16: 2, u32: 4 };
+const TOP: Partial<Record<Kind, number>> = { u8: 0xff, u16: 0xffff, u32: 0xffffffff };
+
+class Writer {
+  view = new DataView(new ArrayBuffer(4096));
+  at = 0;
+  put(kind: Kind, v: number) {
+    if (this.at + 4 > this.view.byteLength) {
+      const bigger = new Uint8Array(this.view.byteLength * 2);
+      bigger.set(new Uint8Array(this.view.buffer));
+      this.view = new DataView(bigger.buffer);
+    }
+    const n = kind === 'f32' ? v : Math.min(TOP[kind]!, Math.max(0, Math.round(v)));
+    if (kind === 'f32') this.view.setFloat32(this.at, n, true);
+    else if (kind === 'u8') this.view.setUint8(this.at, n);
+    else if (kind === 'u16') this.view.setUint16(this.at, n, true);
+    else this.view.setUint32(this.at, n, true);
+    this.at += SIZE[kind];
+  }
+}
+class Reader {
+  at = 0;
+  constructor(private view: DataView) {}
+  get(kind: Kind): number {
+    const { at } = this;
+    this.at += SIZE[kind];
+    if (kind === 'f32') return this.view.getFloat32(at, true);
+    if (kind === 'u8') return this.view.getUint8(at);
+    return kind === 'u16' ? this.view.getUint16(at, true) : this.view.getUint32(at, true);
+  }
+}
+
+type Fields<T> = readonly (readonly [keyof T & string, Kind])[];
+const KART: Fields<Fighter['kart']> = [['x', 'f32'], ['z', 'f32'], ['yaw', 'f32'], ['vx', 'f32'], ['vz', 'f32'], ['yawRate', 'f32'], ['steer', 'f32'], ['grip', 'f32']];
+const FIGHTER: Fields<Fighter> = [
+  ['id', 'u32'], ['hp', 'f32'], ['respawn', 'u16'], ['protection', 'u8'], ['ammo', 'u16'], ['cooldown', 'u8'], ['shield', 'u16'],
+  ['heat', 'u16'], ['swing', 'u8'], ['uses', 'u16'], ['burn', 'u8'], ['burnFrom', 'u32'], ['trailing', 'u8'], ['kos', 'u16'], ['deaths', 'u16'],
+];
+const FLAGS = ['alive', 'away', 'flaming', 'flameOn', 'announced', 'scorched', 'fireHeld'] as const satisfies readonly (keyof Fighter)[];
+const SHOT: Fields<Projectile> = [['id', 'u32'], ['owner', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['vx', 'f32'], ['vy', 'f32'], ['vz', 'f32'], ['age', 'u16'], ['launch', 'f32']];
+const MINE: Fields<Mine> = [['id', 'u32'], ['owner', 'u32'], ['x', 'f32'], ['z', 'f32'], ['vx', 'f32'], ['vz', 'f32'], ['age', 'u16']];
+const FIRE: Fields<Fire> = [['id', 'u32'], ['owner', 'u32'], ['victim', 'u32'], ['x', 'f32'], ['z', 'f32'], ['age', 'u8']];
+
+function write<T>(w: Writer, fields: Fields<T>, from: T) {
+  for (const [key, kind] of fields) w.put(kind, from[key] as number);
+}
+function read<T>(r: Reader, fields: Fields<T>, into: T): T {
+  for (const [key, kind] of fields) (into as Record<string, number>)[key] = r.get(kind);
+  return into;
+}
+
+/** `bits` gives the controls each kart used on this tick, so others can keep driving it. */
+export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): ArrayBuffer {
+  const w = new Writer();
+  w.put('u32', world.tick);
+  w.put('u32', world.nextId);
+  w.put('u8', world.fighters.length);
+  for (const f of world.fighters) {
+    write(w, FIGHTER, f);
+    write(w, KART, f.kart);
+    w.put('u8', FLAGS.reduce((sum, key, i) => sum | Number(f[key]) << i, 0));
+    w.put('u8', f.weapon ? ITEM_IDS.indexOf(f.weapon) + 1 : 0);
+    w.put('u8', bits.get(f.id) ?? 0);
+    w.put('u8', f.struck.length);
+    for (const id of f.struck) w.put('u32', id);
+  }
+  w.put('u8', world.projectiles.length);
+  for (const p of world.projectiles) {
+    w.put('u8', p.kind === 'rocket' ? 0 : 1);
+    write(w, SHOT, p);
+  }
+  w.put('u8', world.mines.length);
+  for (const m of world.mines) {
+    write(w, MINE, m);
+    w.put('u8', Number(m.ownerLeft));
+  }
+  w.put('u8', world.fires.length);
+  for (const f of world.fires) write(w, FIRE, f);
+  for (const p of world.pickups) {
+    w.put('u16', p.wait);
+    w.put('u8', p.holds ? ITEM_IDS.indexOf(p.holds) + 1 : 0);
+  }
+  return w.view.buffer.slice(0, w.at) as ArrayBuffer;
+}
+
+const blankFighter = (id: number): Fighter => ({
+  id, name: '', kart: createKart(0, 0, 0), contact: createEvents(), hp: 0, alive: false, away: false, respawn: 0, protection: 0, weapon: null, ammo: 0,
+  cooldown: 0, shield: 0, flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false, burn: 0, burnFrom: 0,
+  trailing: 0, scorched: false, fireHeld: false, kos: 0, deaths: 0, collects: true, home: null,
+});
+
+/**
+ * Overwrites `world` with a snapshot. Fighters that are still present keep their objects, so views can
+ * hold on to them. `make` supplies the object for one that is new.
+ */
+export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, number>, make: (id: number) => Fighter = blankFighter) {
+  const r = new Reader(new DataView(data));
+  world.tick = r.get('u32');
+  world.nextId = r.get('u32');
+  const fighters: Fighter[] = [];
+  bits.clear();
+  for (let n = r.get('u8'); n > 0; n--) {
+    const start = r.at;
+    const id = r.get('u32');
+    r.at = start;
+    const f = world.fighters.find((o) => o.id === id) ?? make(id);
+    read(r, FIGHTER, f);
+    read(r, KART, f.kart);
+    const flags = r.get('u8');
+    FLAGS.forEach((key, i) => { f[key] = (flags >> i & 1) === 1; });
+    const weapon = r.get('u8');
+    f.weapon = weapon ? (ITEM_IDS[weapon - 1] as WeaponId) : null;
+    bits.set(id, r.get('u8'));
+    f.struck = Array.from({ length: r.get('u8') }, () => r.get('u32'));
+    fighters.push(f);
+  }
+  world.fighters.splice(0, world.fighters.length, ...fighters);
+  const list = <T>(one: () => T) => Array.from({ length: r.get('u8') }, one);
+  world.projectiles = list(() => {
+    const kind = r.get('u8') ? 'grenade' as const : 'rocket' as const;
+    return { ...read(r, SHOT, {} as Projectile), kind };
+  });
+  world.mines = list(() => {
+    const m = read(r, MINE, {} as Mine);
+    m.ownerLeft = r.get('u8') === 1;
+    return m;
+  });
+  world.fires = list(() => read(r, FIRE, {} as Fire));
+  for (const p of world.pickups as Pickup[]) {
+    p.wait = r.get('u16');
+    const holds = r.get('u8');
+    p.holds = holds ? (ITEM_IDS[holds - 1] as WeaponId) : null;
+  }
+  world.pending.length = 0;
+}
