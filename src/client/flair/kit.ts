@@ -34,7 +34,11 @@ const SPECS = {
 export type PoolId = keyof typeof SPECS;
 
 /** Where a knockout happens. `kart` lends its look: body, driver, hat, wheels and paint. */
-export interface Scene2D { x: number; z: number; yaw: number; kart?: KartView | null }
+export interface Scene2D {
+  x: number; /** Height of the ground there. */ y?: number; z: number; yaw: number; kart?: KartView | null;
+  /** Keeps its size with the camera right beside it. For the player's own knockout and for previews. */
+  own?: boolean;
+}
 export interface SoundCue { key: string; phase: 'play' | 'start' | 'stop'; source: number; x: number; z: number }
 export interface KitOptions {
   /** Told when each sound should play. Nothing here touches browser audio. */
@@ -42,6 +46,9 @@ export interface KitOptions {
   /** Same seed, same picture. For tests and captures. */
   seed?: number;
 }
+
+/** Someone else's effect shrinks between these distances from the camera, in metres, so it never fills the view of a player still driving. */
+const CLEAR = { gone: 2.2, full: 5 } as const;
 
 const paint = new MeshStandardMaterial({ vertexColors: true });
 const flat = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -52,13 +59,15 @@ export class Show {
   over = false;
   readonly root = new Group();
   readonly owner: Owner = this;
+  readonly floor: number;
   /** Run when it ends, however it ends. */
   readonly undo: (() => void)[] = [];
   frame: (t: number, dt: number) => void = () => undefined;
 
   constructor(readonly id: EliminationId, readonly at: Readonly<Scene2D>, private kit: FlairKit) {
     this.root.name = 'flair:' + id;
-    this.root.position.set(at.x, 0, at.z);
+    this.floor = at.y ?? 0;
+    this.root.position.set(at.x, this.floor, at.z);
   }
 
   /** Ends it at once and removes everything it drew. Safe to call twice. */
@@ -93,7 +102,7 @@ export class FlairKit {
   /** A knockout for each of eight karts. */
   static readonly MAX_SHOWS = 8;
 
-  constructor(scene: Scene, readonly graphics: Graphics, private options: KitOptions = {}) {
+  constructor(scene: Object3D, readonly graphics: Graphics, private options: KitOptions = {}) {
     this.root.name = 'flair';
     scene.add(this.root);
     this.seed = options.seed ?? (Math.random() * 2 ** 32) >>> 0;
@@ -171,7 +180,14 @@ export class FlairKit {
     for (const show of [...this.shows]) {
       show.age += dt;
       if (show.age >= SHOW) show.stop();
-      else if (!show.over) show.frame(show.age, dt);
+      else if (!show.over) {
+        show.frame(show.age, dt);
+        if (!show.at.own) {
+          const room = Math.min(1, Math.max(0, (Math.hypot(eye.x - show.at.x, eye.z - show.at.z) - CLEAR.gone) / (CLEAR.full - CLEAR.gone)));
+          show.root.visible = room > .02;
+          show.root.scale.setScalar(Math.max(.02, room));
+        }
+      }
       if (show.over) this.shows.splice(this.shows.indexOf(show), 1);
     }
     for (const pool of this.pools.values()) pool.update(dt, this.time, eye);

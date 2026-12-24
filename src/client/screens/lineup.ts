@@ -1,11 +1,13 @@
 import { Group, MathUtils, PerspectiveCamera, Vector3, type Scene } from 'three';
 import { createKart } from '../../shared/kart';
 import { NO_COMBAT_INPUT } from '../../shared/combat/world';
-import type { Look } from '../../shared/net/looks';
+import { damp, lerp } from '../../shared/math';
+import { sameLook, type Look } from '../../shared/net/looks';
 import type { ArenaView } from '../arenaView';
 import type { Graphics } from '../cel';
+import type { Fanfare } from '../audio/flairSounds';
 import { KartView } from '../kartView';
-import { damp } from '../../shared/math';
+import { playVictory, type Victory } from '../victory';
 import { seatOf } from './colours';
 import { Traffic, type TitleSpot } from './title';
 
@@ -16,6 +18,13 @@ const YAW = MathUtils.degToRad(-30);
 const PITCH = MathUtils.degToRad(15);
 /** Low down and wide on the title screen, so the place towers over the kart. */
 const TITLE = { pitch: MathUtils.degToRad(5.5), fov: 47, near: 5 };
+/** Room each kart needs in the picture, in metres from where it is parked. A winner's props and leaps need more. */
+const PARKED = { left: -1.35, right: 1.35, top: 2.5, label: 2.15 };
+const ACTING = { left: -2.2, right: 2.7, top: 3.3, label: 3.3 };
+/** The one that leaves the ground needs more still. */
+const FLYING = { ...ACTING, top: 5.4, label: 5.4 };
+/** How quickly the camera moves between the two, per second. */
+const CUT = 4;
 
 /** Karts nearest the middle of the picture first. Two rows once there are more than four. */
 function spots(n: number): Spot[] {
@@ -41,8 +50,16 @@ export class Lineup {
   /** Where the pointer is, from -1 to 1, and how far the camera has followed it. */
   private pointer = { x: 0, y: 0 };
   private sway = { x: 0, y: 0 };
+  /** What the winners are celebrating. Each match is celebrated once. */
+  private party = '';
+  /** Seats still to perform. Shared winners take turns, so neither props nor music overlap. */
+  private queue: number[] = [];
+  private act: { slot: number; look: Look; play: Victory } | null = null;
+  /** 0 for the parked framing, 1 for the performing one. */
+  private wide = 0;
+  private room = ACTING;
 
-  constructor(scene: Scene, private arena: ArenaView, private graphics: Graphics) {
+  constructor(scene: Scene, private arena: ArenaView, private graphics: Graphics, private fanfare?: Fanfare) {
     this.root.visible = false;
     this.traffic = new Traffic(graphics);
     scene.add(this.root, this.traffic.root);
@@ -58,8 +75,17 @@ export class Lineup {
     this.visible = this.root.visible;
   }
 
-  /** Karts are kept by seat, so nothing piles up as people come and go. */
-  show(entries: readonly Entry[]) {
+  /**
+   * Karts are kept by seat, so nothing piles up as people come and go.
+   * A new `party` makes everyone here perform their victory animation once. The same one again lets it carry on.
+   */
+  show(entries: readonly Entry[], party = '') {
+    const same = entries.some((e) => e.slot === this.act?.slot && sameLook(e.look, this.act.look));
+    // The performer has to be put back before anything about that kart changes.
+    if (party !== this.party) this.quiet();
+    else if (!same) this.endAct();
+    if (party && party !== this.party) this.queue = entries.filter((e) => e.look.victory !== 'none').map((e) => e.slot);
+    this.party = party;
     const places = spots(entries.length);
     for (const kart of this.karts.values()) kart.root.visible = false;
     this.shown = entries.map((entry, i) => {
@@ -78,10 +104,41 @@ export class Lineup {
     this.visible = true;
   }
 
+  /** Ends the celebration at once and forgets whoever was still waiting. */
+  private quiet() {
+    this.queue.length = 0;
+    this.endAct();
+    this.wide = 0;
+  }
+
+  private endAct() {
+    this.act?.play.release();
+    this.act = null;
+    this.fanfare?.stop();
+  }
+
+  private perform(dt: number) {
+    if (this.act && !this.act.play.update(dt)) this.endAct();
+    while (!this.act && this.queue.length) {
+      const slot = this.queue.shift()!;
+      const one = this.shown.find((s) => s.entry.slot === slot && !s.entry.faded);
+      if (!one) continue;
+      const { spot, kart, entry } = one;
+      const view = Math.atan2(this.camera.position.x - spot.x, this.camera.position.z - spot.z) - YAW;
+      const play = playVictory(entry.look.victory, kart, this.graphics, { view, still: this.calm.matches });
+      if (!play) continue;
+      this.act = { slot, look: entry.look, play };
+      this.room = play.id === 'accidental-launch' ? FLYING : ACTING;
+      void this.fanfare?.play(play);
+    }
+    this.wide = this.calm.matches ? Number(!!this.act) : lerp(this.wide, Number(!!this.act), damp(CUT, dt));
+  }
+
   get visible() {
     return this.root.visible;
   }
   set visible(on: boolean) {
+    if (!on) this.quiet();
     this.root.visible = on;
     // The painted crossing and its barriers sit right where the karts park.
     this.arena.centre.visible = !on || !!this.title;
@@ -103,20 +160,22 @@ export class Lineup {
       kart.update(createKart(spot.x, spot.z, YAW), NO_COMBAT_INPUT, dt, t * 0.045);
       kart.glance(calm ? 0 : 0.22 * Math.sin(t * 0.7), 0, calm ? null : t % 9);
     });
+    this.perform(dt);
     this.fit(width, height);
     if (this.title) {
       this.root.updateMatrixWorld();
       this.camera.applyMatrix4(this.root.matrixWorld);
       this.camera.updateMatrixWorld();
     }
+    const top = lerp(PARKED.label, this.room.label, this.wide);
     for (const { entry, spot } of this.shown) {
       if (!entry.label) continue;
-      this.point.set(spot.x, 2.15, spot.z).project(this.camera);
+      this.point.set(spot.x, top, spot.z).project(this.camera);
       const x = this.point.x;
       // No wider than the gap to the next kart, so long names never cover each other.
-      const next = this.point.set(spot.x + 2.65, 2.15, spot.z).project(this.camera).x;
+      const next = this.point.set(spot.x + 2.65, top, spot.z).project(this.camera).x;
       entry.label.style.maxWidth = `${Math.max(56, ((next - x) / 2) * width)}px`;
-      this.point.set(spot.x, 2.15, spot.z).project(this.camera);
+      this.point.set(spot.x, top, spot.z).project(this.camera);
       entry.label.style.transform = `translate(${((this.point.x + 1) / 2) * width}px, ${((1 - this.point.y) / 2) * height}px) translate(-50%, -100%)`;
     }
   }
@@ -150,7 +209,9 @@ export class Lineup {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     const b = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
-    for (const { spot } of this.shown) for (const x of [-1.35, 1.35]) for (const z of [-1.35, 1.35]) for (const y of [0, 2.5]) {
+    const { wide, room } = this;
+    const [left, right, top] = [lerp(PARKED.left, room.left, wide), lerp(PARKED.right, room.right, wide), lerp(PARKED.top, room.top, wide)];
+    for (const { spot } of this.shown) for (const x of [left, right]) for (const z of [-1.35, 1.35]) for (const y of [0, top]) {
       point.set(spot.x + x, y, spot.z + z).project(camera);
       const [px, py] = [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height];
       b.left = Math.min(b.left, px);
@@ -159,6 +220,11 @@ export class Lineup {
       b.bottom = Math.max(b.bottom, py);
     }
     return b;
+  }
+
+  /** Who is performing now, and who is still waiting. For tests. */
+  celebrating() {
+    return { party: this.party, act: this.act && { slot: this.act.slot, id: this.act.play.id, time: this.act.play.time }, waiting: [...this.queue], wide: this.wide };
   }
 
   /** What each parked kart is wearing. For tests. */

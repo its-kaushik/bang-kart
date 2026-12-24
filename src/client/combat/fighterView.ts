@@ -164,8 +164,9 @@ export class FighterView {
     this.kart.root.visible = false;
   }
 
-  destroy(k: KartState, vx: number, vz: number) {
-    this.wreck.burst(k, vx, vz, this.kart.bodyId, this.kart.debris());
+  /** `debris` is off for knockout effects that take the whole kart away. */
+  destroy(k: KartState, vx: number, vz: number, debris = true) {
+    if (debris) this.wreck.burst(k, vx, vz, this.kart.bodyId, this.kart.debris());
     this.kart.root.visible = false;
   }
 

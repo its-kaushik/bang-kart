@@ -293,8 +293,9 @@ test('a drop or a refresh gives back the same seat and score, and the host role 
   await a.page.getByRole('button', { name: 'Leave match' }).click();
   await expect(a.page.getByRole('button', { name: 'Create room' })).toBeVisible();
   await expect(b.page.locator('.s-toast')).toContainText('Mia is the host now');
-  expect((await c.room()).host).toBe(before);
-  expect((await c.state()).fighters).toHaveLength(2);
+  // The third player hears of it in their own time.
+  await expect.poll(async () => (await c.room()).host).toBe(before);
+  await expect.poll(async () => (await c.state()).fighters.length).toBe(2);
   // Alone, there is no match to play.
   await c.page.keyboard.press('Escape');
   await c.page.getByRole('button', { name: 'Leave match' }).click();

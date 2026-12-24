@@ -279,3 +279,21 @@ it('gives everything back when the kit is dropped', () => {
   expect(scene.children).toEqual([]);
   expect(kit.stats()).toMatchObject({ shows: 0, trails: 0, motes: 0, pools: 0, materials: 0 });
 });
+
+it.each(ELIMINATIONS.map((e) => e.id))('%s plays the same on a raised deck, just higher up', (id) => {
+  const DECK = 5.88;
+  const play = (y: number) => {
+    const { kit } = setup();
+    const show = kit.eliminate(id, { x: 0, y, z: 0, yaw: 0, own: true })!;
+    const seen: number[][] = [];
+    for (let t = 0; t < 1; t += DT) {
+      kit.update(DT, new Vector3(0, 3.5 + y, -7));
+      const m = drawn(kit);
+      seen.push([show.root.position.y, ...m.filter((_, i) => i % 16 === 13)]);
+    }
+    return seen;
+  };
+  const [low, high] = [play(0), play(DECK)];
+  expect(high.map((f) => f.length)).toEqual(low.map((f) => f.length));
+  high.forEach((frame, i) => frame.forEach((v, j) => expect(Math.abs(v - DECK - low[i][j])).toBeLessThan(0.1)));
+});

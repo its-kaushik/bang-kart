@@ -282,8 +282,12 @@ class Cards {
 
 const cardUniforms = () => ({ inner: { value: new Color() }, outer: { value: new Color() }, spin: { value: 0 }, age: { value: 0 } });
 
+/** One quad for every card of a kind. */
+const upright = new PlaneGeometry(2, 2);
+const flat = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+
 /** Spiky comic-book impact star that always faces the camera. */
-const star = () => new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
+const star = () => new Mesh(upright, new ShaderMaterial({
   transparent: true, depthWrite: false, uniforms: cardUniforms(),
   vertexShader: /* glsl */ `
     varying vec2 p;
@@ -313,7 +317,7 @@ const star = () => new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
 }));
 
 /** Flat shock ring that races outward along the floor. */
-const ring = () => new Mesh(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new ShaderMaterial({
+const ring = () => new Mesh(flat, new ShaderMaterial({
   transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, uniforms: cardUniforms(),
   vertexShader: 'varying vec2 p; void main(){ p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: /* glsl */ `
