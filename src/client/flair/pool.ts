@@ -81,7 +81,7 @@ function solid(finish: Finish) {
         vTint = color * instanceColor;
         vN = m * (normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])));
         vP = position;
-        vec4 world = instanceMatrix * vec4(sway(position), 1.);
+        vec4 world = modelMatrix * instanceMatrix * vec4(sway(position), 1.);
         vE = cameraPosition - world.xyz;
         vec4 mvPosition = viewMatrix * world;
         gl_Position = projectionMatrix * mvPosition;
@@ -102,8 +102,8 @@ function ink(color: number, weight: number, finish: Finish) {
       ${SWAY}
       void main() {
         mat3 m = mat3(instanceMatrix);
-        vec4 mvPosition = viewMatrix * instanceMatrix * vec4(sway(position), 1.);
-        vec3 n = normalize(mat3(viewMatrix) * (m * (normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])))));
+        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(sway(position), 1.);
+        vec3 n = normalize(mat3(modelViewMatrix) * (m * (normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])))));
         // Small pieces get finer lines, so they never turn into blots.
         float bulk = max(length(m[0]), max(length(m[1]), length(m[2])));
         float size = min(width * clamp(-mvPosition.z / projectionMatrix[1][1], .7, 24.), bulk * .16);

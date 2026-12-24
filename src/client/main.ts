@@ -8,19 +8,21 @@ import { FixedLoop } from '../shared/fixedLoop';
 import type { WeaponId } from '../shared/combat/config';
 import { fighterById, hurt } from '../shared/combat/damage';
 import { addDummies, steerDummy } from '../shared/combat/practice';
-import type { CombatInput } from '../shared/combat/types';
+import type { CombatInput, Fighter } from '../shared/combat/types';
 import { ITEM_IDS } from '../shared/combat/weapons';
 import { addFighter, createWorld, equip, NO_COMBAT_INPUT, spawnFighter, stepWorld } from '../shared/combat/world';
 import { createKart, forwardSpeed, sideSpeed, type KartInput } from '../shared/kart';
 import { DEPOT_07, PAINT } from '../shared/map';
 import { lerp } from '../shared/math';
 import { cleanCode } from '../shared/net/names';
+import { cleanLook, type FlairSlot, type Look } from '../shared/net/looks';
 import type { Notice, RoomView } from '../shared/net/protocol';
 import { SIM } from '../shared/tuning';
 import { CombatAudio } from './audio/combatAudio';
 import { GameAudio } from './audio/gameAudio';
 import { bindMenuSounds } from './audio/menuSounds';
 import { ENGINES } from './audio/engines';
+import { Fanfare } from './audio/flairSounds';
 import { AudioManager } from './audio/manager';
 import { SettingsStore } from './audio/settings';
 import { buildSoundSettings } from './audio/settingsPanel';
@@ -35,6 +37,7 @@ import { Cues } from './combat/cues';
 import { PracticeTools } from './combat/practiceTools';
 import { Effects } from './effects';
 import { Garage, type Visit } from './garage/garage';
+import { STOCK } from './garage/markup';
 import { Stage } from './garage/stage';
 import { Keyboard } from './input';
 import { Connection } from './net/connection';
@@ -106,7 +109,7 @@ async function start() {
   const sound = new CombatAudio(audio, world, player, cues, (f) => combat.shownKart(f));
   const inputs = new Map<number, CombatInput>();
   const driving = new GameAudio(audio, world, player, {
-    body: (f) => combat.bodyOf(f), shown: (f) => combat.shownKart(f), input: (f) => inputs.get(f.id),
+    body: (f) => combat.bodyOf(f), shown: (f) => combat.shownKart(f), input: (f) => inputs.get(f.id), flair: (f) => combat.flairOf(f),
   });
   void audio.makeSounds();
   buildSoundSettings(audio, () => driving.rev(combat.bodyOf(player)));
@@ -162,7 +165,8 @@ async function start() {
     garage.resize();
   };
   // Opens over the pause menu, which stays open underneath and keeps practice paused.
-  const garage = new Garage(new Stage(renderer, scene, arena, graphics, RED), {
+  const garage = new Garage(new Stage(renderer, scene, arena, graphics, RED, audio), {
+    audible: () => audio.settings.gain('master') > 0 && audio.settings.gain('effects') > 0,
     enter: () => {
       keyboard.clear();
       cues.silence();
@@ -174,11 +178,18 @@ async function start() {
       else refresh();
       audio.effect('ui_back');
     },
-    picked: (slot, id) => (slot === 'body' ? driving.rev(id) : audio.effect('ui_select')),
+    picked: (slot, id) => {
+      if (slot === 'body') driving.rev(id);
+      // An animated cosmetic is heard in its preview instead.
+      else if (!(slot in STOCK) || id === STOCK[slot as FlairSlot].id) audio.effect('ui_select');
+    },
     tryLook: (look) => {
       combat.setLook(player, look);
       audio.effect('ui_confirm');
-      if (mode === 'practice') return ui.setMenu(false);
+      if (mode === 'practice') {
+        combat.prepare(renderer, scene, [look]);
+        return ui.setMenu(false);
+      }
       connection.send('look', look);
       refresh();
     },
@@ -186,7 +197,8 @@ async function start() {
 
   // Online
 
-  const lineup = new Lineup(scene, arena, graphics);
+  const fanfare = new Fanfare(audio, 'victory');
+  const lineup = new Lineup(scene, arena, graphics, fanfare);
   let online: Online | null = null;
   const play = () => (online ??= new Online({ scene, graphics, chase, hud: combatHud, effects, audio, keyboard, connection }));
   const connection: Connection = new Connection({
@@ -225,6 +237,8 @@ async function start() {
         screens.hide();
         // Shaders for whatever this match shows first, before the countdown rather than during it.
         renderer.compile(scene, chase.camera);
+        play().prepare(renderer, room);
+        fanfare.load(room.members.map((m) => m.look.victory));
       } else if (screens.current === 'pause') pauseOnline(true);
       return;
     }
@@ -251,7 +265,9 @@ async function start() {
     };
     lineup.show(phase === 'lobby'
       ? room.members.map((m) => ({ slot: m.slot, look: m.look, faded: !m.connected, label: label(m.name, m.slot, m.id === room.host) }))
-      : (room.results ?? []).filter((r) => r.rank === 1).map((r) => ({ slot: r.slot, look: r.look, label: label(r.name, r.slot, true) })));
+      : (room.results ?? []).filter((r) => r.rank === 1).map((r) => ({ slot: r.slot, look: r.look, label: label(r.name, r.slot, true) })),
+    // The winners celebrate once per match, however often this is redrawn.
+    phase === 'results' ? `${room.code} ${room.match}` : '');
   };
 
   const setMode = (next: Mode) => {
@@ -278,6 +294,7 @@ async function start() {
     pauseMenu.append(volumes);
     combat.setLook(player, garage.equipped);
     setMode('practice');
+    combat.prepare(renderer, scene, [garage.equipped]);
   };
   const leaveRoom = () => {
     if (garage.open) garage.exit();
@@ -449,6 +466,7 @@ async function start() {
     scene.traverse((o) => { if ('geometry' in o) all.add(o.geometry); });
     return all.size;
   };
+  const noBoost: (f: Fighter) => number = combat.boost;
   Object.assign(window, {
     kartDev: {
       state: () => ({ ...kart, ticks, speed: forwardSpeed(kart), camera: chase.camera.position.toArray(), menu: ui.menuOpen }),
@@ -464,11 +482,22 @@ async function start() {
       combat: () => { const { arena: _, ...state } = world; return structuredClone({ ...state, me: player }); },
       practice,
       garage: () => garage.state(),
+      /** Runs the open Garage ahead in fixed steps, so tests need not wait out each animation. */
+      skip: (seconds: number) => { for (let t = 0; t < seconds - 1e-6; t += SIM.dt) garage.frame(SIM.dt); },
       /** Who sits in each kart, the player first. */
       drivers: () => world.fighters.map((f) => combat.driverOf(f)),
       /** Headgear, wheels, paint and colours on each kart. */
       styles: () => world.fighters.map((f) => ({ ...combat.styleOf(f) })),
       bodies: () => world.fighters.map((f) => combat.bodyOf(f)),
+      /** Trails and knockout effects on screen in practice. */
+      flair: () => combat.flair.stats(),
+      /** Dresses any kart in practice, dummies included. */
+      dress: (index: number, look: Partial<Look>) => {
+        const f = world.fighters[index];
+        combat.setLook(f, cleanLook({ ...combat.lookOf(f), ...look }));
+      },
+      /** Stands in for the boost the game does not have yet, on every kart in practice. Null takes it away. */
+      boost: (power: number | null) => { combat.boost = power === null ? noBoost : () => power; },
       audio,
       mode: () => mode,
       /** Online play: read-only, apart from scripted controls and commands that only a development server obeys. */
@@ -478,6 +507,7 @@ async function start() {
         state: () => online?.state() ?? null,
         heard: () => online?.heard ?? [],
         looks: () => lineup.looks(),
+        party: () => lineup.celebrating(),
         script: (fn: ((tick: number) => Partial<CombatInput>) | null) => { play().script = fn; },
         dev: (command: Parameters<typeof connection.send<'dev'>>[1]) => connection.send('dev', command),
         cut: () => connection.cut(),

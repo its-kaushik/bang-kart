@@ -1,4 +1,4 @@
-import { Group, type Scene } from 'three';
+import { Group, type Scene, type WebGLRenderer } from 'three';
 import type { CombatInput } from '../../shared/combat/types';
 import { FixedLoop } from '../../shared/fixedLoop';
 import { cleanLook } from '../../shared/net/looks';
@@ -64,6 +64,7 @@ export class Online {
     this.sound = new CombatAudio(p.audio, world, me, this.cues, (f) => this.combat.shownKart(f));
     this.driving = new GameAudio(p.audio, world, me, {
       body: (f) => this.combat.bodyOf(f), shown: (f) => this.combat.shownKart(f), input: (f) => this.predictor.inputs.get(f.id),
+      flair: (f) => this.combat.flairOf(f),
     });
     this.input = p.keyboard.read();
     document.addEventListener('visibilitychange', () => {
@@ -104,6 +105,11 @@ export class Online {
       this.root.visible = true;
     }
     this.dress(room);
+  }
+
+  /** Builds the shaders of whatever this room has equipped. Call as a match starts. */
+  prepare(renderer: WebGLRenderer, room: RoomView) {
+    this.combat.prepare(renderer, this.p.scene, room.members.map((m) => cleanLook(m.look)));
   }
 
   stop() {
@@ -199,7 +205,7 @@ export class Online {
       ...plain, events: [], me, stats, ready, match: this.match,
       looks: Object.fromEntries(world.fighters.map((f) => [f.id, this.combat.lookOf(f)])),
       shown: Object.fromEntries(world.fighters.map((f) => [f.id, { x: this.combat.shownKart(f).x, z: this.combat.shownKart(f).z, yaw: this.combat.shownKart(f).yaw }])),
-      offsets: Object.fromEntries(offsets),
+      offsets: Object.fromEntries(offsets), flair: this.combat.flair.stats(),
     });
   }
 }

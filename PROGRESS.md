@@ -10,8 +10,9 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 2B, Batch 2B.1 (Gully Cricket, Jaldi Wahan Se Hato, MKB Aag): complete, as reported by the user.** Batches 2B.2 to 2B.4 are not started.
 - **Phases 2C.1 (audio and garage) and 2C.2 (twelve drivers) are complete, as reported by the user.**
 - **Phase 2C.3** is complete, as reported by the user on 2026-12-24.
-- **Phase 2C.4, headgear, wheels and paint**: Tasks A and B are built and tested. Owner playtest pending. 2C.5 has not started.
-- **Milestone 3 / Phase 3A, private rooms and online deathmatches**: built and tested on `feature/multiplayer`. Owner playtest pending. Details are in `MULTIPLAYER_PROGRESS.md`.
+- **Phase 2C.4, headgear, wheels and paint**: Tasks A and B are built and tested. Owner playtest pending.
+- **Phase 2C.5, trails, knockout effects and victory animations**: Tasks A1, A2 and B are built and tested. **Boost trails play only in the Garage, because the game has no boost.** Owner review of the look and sound pending. 2C.6 has not started.
+- **Milestone 3 / Phase 3A, private rooms and online deathmatches**: built, tested and merged to `main`. Owner playtest pending. Details are in `MULTIPLAYER_PROGRESS.md`.
 - Milestones 4 and 5: not started. Nothing is hosted publicly. `DEPLOYMENT.md` explains how.
 
 ## Next action
@@ -20,7 +21,20 @@ Playtest online: `npm run dev`, create a room, open the invite link in a second 
 
 Playtest the Style tab in `npm run dev`. Press Escape, open Garage and pick Frog, Checkout, Duck Pilot, Donut Drift and Galaxy. Switch only the body to Phantom, then Bunker, then back. Press Original, try the rest in practice, then hit a wall. Stop at 2C.4 Task B.
 
+Review the animated cosmetics: open Garage and try the Trail, KO and Victory tabs with sound on. Equip a KO effect and use the practice drills to get knocked out, then win a short online match with a victory animation equipped. Stop at 2C.5 Task B.
+
 Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
+
+## Phase 2C.5 · Animated cosmetics · Task B (2026-12-24)
+
+Six trails, six knockout effects and six victory animations can be chosen in the Garage. Details, pictures and limits are in the [Task B handoff](phase-2c5/TASK-B-HANDOFF.md). The assets are described in the [A1](phase-2c5/TASK-A1-HANDOFF.md) and [A2](phase-2c5/TASK-A2-HANDOFF.md) handoffs.
+
+- Knockout effects play in practice and online. Victory animations play once per online match, on the results screen.
+- **Pending: trails in play.** `CombatView.boost` returns 0 until the game has a boost. The trail, its sound and its clean-up already follow it.
+- **Pending: victory in practice**, which has no win.
+- Choices are part of the existing look, so the online code did not change. They last until the page is reloaded.
+
+Verified in headless Chrome: type checks, the production build, all Vitest tests, and the Playwright suite, whose last two failures were timing mistakes in tests and pass after fixing. 60 fps held with six karts boosting and knocked out together. Not verified: how the sounds sound to a person, photosensitivity, phones, Safari and Firefox.
 
 ## Phase 3A: online multiplayer (2026-12-24)
 
