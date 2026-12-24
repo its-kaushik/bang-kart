@@ -1,0 +1,39 @@
+# Fly.io settings. How to use them: DEPLOYMENT.md
+# The name must be unique across Fly.io, and becomes https://<name>.fly.dev
+app = "bang-kart"
+primary_region = "sin"
+kill_signal = "SIGTERM"
+kill_timeout = "10s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "4173"
+
+[deploy]
+  # Never two copies at once: rooms live in the memory of one process.
+  strategy = "rolling"
+
+[http_service]
+  internal_port = 4173
+  force_https = true
+  # Stopping when idle would close every room.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 400
+    hard_limit = 500
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

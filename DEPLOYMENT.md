@@ -12,6 +12,32 @@ npm start
 
 `npm run build` type checks everything, writes the browser files to `dist/` and the server to `dist-server/main.js`. The server needs both folders, `node_modules` and `package.json`.
 
+## Deploy to Fly.io
+
+`Dockerfile` and `fly.toml` are ready: one small machine in Singapore that never sleeps. Fly.io's region list had no Mumbai on 24 December 2026; `fly platform regions` shows the current one.
+
+You need a Fly.io account and its command line tool, [flyctl](https://docs.fly.io/flyctl/). Docker is not needed on your computer, because Fly.io can build the image.
+
+```sh
+fly auth login
+fly apps create your-game-name     # must be unique on Fly.io
+```
+
+Put the same name in `app = "..."` in `fly.toml`, then:
+
+```sh
+fly deploy --ha=false
+fly scale count 1
+```
+
+Keep `--ha=false` on every deploy. Without it Fly.io can add a spare machine, and players sent to different machines cannot find each other's rooms. `fly scale show` should list one machine.
+
+The game is then at `https://your-game-name.fly.dev`. Go through "Check a public deployment" below.
+
+Cost, from Fly.io's price page on 24 December 2026: from $2.19 a month for this size, with prices varying by region, plus outgoing data ($0.04/GB in Asia Pacific, $0.12/GB in India). A full room for one hour sends about 0.5 GB.
+
+The `Dockerfile` has nothing specific to Fly.io, so it also suits other hosts that run containers.
+
 ## Environment variables
 
 | Name | Default | Use |
