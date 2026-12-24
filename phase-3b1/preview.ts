@@ -12,7 +12,7 @@ import { KartView } from '../src/client/kartView';
 import { addFighter, createWorld, equip } from '../src/shared/combat/world';
 import { createKart, NO_INPUT, type KartState } from '../src/shared/kart';
 import { DEPOT_07 } from '../src/shared/map';
-import { frameAt, LENGTH } from './fixture';
+import { frameAt, LENGTH } from '../tests/boostFixture';
 
 const DT = 1 / 60;
 const capture = location.search.includes('capture');

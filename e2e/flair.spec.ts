@@ -295,11 +295,13 @@ test('repeated trips between garage and practice, mid-effect, leave nothing behi
   const first = await size();
   for (let n = 0; n < 6; n++) await trip(n);
   await rest();
-  // Pooled shapes reach the graphics card when first drawn, so the last few may still arrive. A leak would add at least one per trip.
-  const { geometries, ...last } = await size();
-  const { geometries: before, ...rest1 } = first;
+  // Shared shapes are built when first needed and reach the graphics card when first drawn, so the last few may still arrive.
+  // A leak would add at least one per trip.
+  const { geometries, built, ...last } = await size();
+  const { geometries: before, built: builtBefore, ...rest1 } = first;
   expect(last).toEqual(rest1);
   expect(geometries - before).toBeLessThan(6);
+  expect(built - builtBefore).toBeLessThan(6);
 });
 
 test('online: everyone sees the equipped knockout, and the winner celebrates once per match', async ({ browser }) => {

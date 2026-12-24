@@ -1,3 +1,5 @@
+import { cancelDrift } from '../drift';
+import { DRIFT } from '../tuning';
 import { COMBAT, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
 import { exposed } from './sweep';
 import type { Fighter, World } from './types';
@@ -20,6 +22,7 @@ function shove(f: Fighter, x: number, z: number, speed: number) {
     dx = Math.sin(f.kart.yaw);
     dz = Math.cos(f.kart.yaw);
   }
+  if (speed >= DRIFT.crash) cancelDrift(f.kart);
   f.kart.vx += dx * speed;
   f.kart.vz += dz * speed;
   f.kart.grip = Math.min(f.kart.grip, COMBAT.knockGrip);
@@ -28,6 +31,7 @@ function shove(f: Fighter, x: number, z: number, speed: number) {
 /** Harmless push along a unit direction, for bats and horns. */
 export function push(f: Fighter, dx: number, dz: number, speed: number) {
   const k = f.kart;
+  if (speed >= DRIFT.crash) cancelDrift(k);
   k.vx += dx * speed;
   k.vz += dz * speed;
   const over = Math.hypot(k.vx, k.vz) / MAX_KNOCK_SPEED;
@@ -86,7 +90,8 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   f.alive = false;
   f.respawn = ticks(COMBAT.respawnDelay);
   f.deaths++;
-  f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.vy = f.kart.boosting = 0;
+  f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.vy = f.kart.boosting = f.kart.burst = 0;
+  cancelDrift(f.kart);
   f.kart.boostLock = 1;
   clearWeapon(f);
   clearBurn(f);

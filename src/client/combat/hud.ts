@@ -3,6 +3,8 @@ import { COMBAT, type WeaponId } from '../../shared/combat/config';
 import type { Fighter } from '../../shared/combat/types';
 import { BoostMeter } from '../boost/meter';
 import { readBoost, type ReadBoost } from '../boost/view';
+import { DriftGauge } from '../drift/gauge';
+import type { DriftView } from '../drift/view';
 import { WEAPONS } from '../../shared/combat/weapons';
 import { SIM } from '../../shared/tuning';
 import { ICONS, NO_ICON } from './icons';
@@ -20,6 +22,7 @@ export class CombatHud {
   private cause = '';
   private shoutLeft = 0;
   private meter = new BoostMeter();
+  private gauge = new DriftGauge();
   /** Where the boost meter gets its numbers. Tests and previews may replace it. */
   boost: ReadBoost = readBoost;
 
@@ -35,6 +38,7 @@ export class CombatHud {
         <div class="health card"><div class="track"><i class="lost"></i><i class="now"></i></div><b></b></div>
       </div>`;
     this.find('.gear').append(this.meter.root);
+    this.root.append(this.gauge.root);
     this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
     this.root.hidden = false;
   }
@@ -76,6 +80,11 @@ export class CombatHud {
     this.shoutLeft = look === 'six' ? 1.1 : 0.9;
   }
 
+  /** You took a boost pad. `share` is what it really added to the tank, from 0 to 1. */
+  refuelled(share: number, full: boolean) {
+    this.gauge.gained(share, full);
+  }
+
   /** Lingering burn: a steady low glow rather than a hit. */
   smoulder() {
     this.edge = Math.max(this.edge, 0.3);
@@ -88,9 +97,10 @@ export class CombatHud {
   reset() {
     this.edge = this.feedLeft = this.shoutLeft = 0;
     for (const h of this.hits) h.left = 0;
+    this.gauge.reset();
   }
 
-  update(f: Fighter, cameraYaw: number, dt: number) {
+  update(f: Fighter, cameraYaw: number, dt: number, drift: DriftView | null = null) {
     if (this.changed('kos', String(f.kos))) {
       this.find('.kos b').textContent = String(f.kos);
       if (f.kos) this.replay(this.find('.kos'), 'bump');
@@ -105,7 +115,9 @@ export class CombatHud {
     }
     this.weapon(f.weapon, f.ammo);
     const boost = this.boost(f);
-    this.meter.update(boost && !f.alive ? { ...boost, power: 0, spent: false } : boost);
+    if (!f.alive) drift = null;
+    this.meter.update(boost && !f.alive ? { ...boost, power: 0, spent: false } : boost, drift, dt);
+    this.gauge.update(drift, dt);
     const burning = f.alive && f.burn > 0;
     if (this.changed('burn', String(burning))) this.find('.health').classList.toggle('burning', burning);
 

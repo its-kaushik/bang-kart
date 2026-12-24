@@ -26,6 +26,11 @@ button:focus-visible { outline: 3px solid #2b62c9; outline-offset: 2px; }
 .keys div { display: grid; grid-template-columns: 118px auto; align-items: center; }
 .keys dt { display: flex; gap: 4px; }
 .keys dd { margin: 0; }
+#hint p { max-width: 262px; margin: 9px 0 0; font-size: 14px; line-height: 1.3; font-weight: 600; }
+/* The colours of a drift's charge, as on the gauge in drift/gauge.css. */
+.charges i { display: inline-block; margin-right: 4px; padding: 2px 7px 0; border-radius: 6px; font-style: normal; font-weight: 800; line-height: 1.25; color: #14172e; background: #5cbcff; }
+.charges i:nth-of-type(2) { background: #ff9a1c; }
+.charges i:nth-of-type(3) { background: #cf95ff; }
 kbd {
   font: inherit; font-size: 13px; line-height: 1; min-width: 24px; padding: 6px 6px 4px; text-align: center;
   background: #fff; border-radius: 6px; box-shadow: 0 2px 0 #1d273355, 0 0 0 1px #1d273322;

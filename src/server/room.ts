@@ -9,7 +9,8 @@ import { encodeWorld } from '../shared/net/codec';
 import type { Look } from '../shared/net/looks';
 import { uniqueName } from '../shared/net/names';
 import type { DevCommand, LeftReason, MemberView, Notice, Phase, ResultRow, RoomView, ServerToClient } from '../shared/net/protocol';
-import { endTick, FIRE_BIT, held, inputAt, rank } from '../shared/net/rules';
+import { DROPPED, endTick, FIRE_BIT, held, inputAt, rank, wasDropped } from '../shared/net/rules';
+import { cancelDrift } from '../shared/drift';
 import { createKart } from '../shared/kart';
 import { SIM } from '../shared/tuning';
 
@@ -256,7 +257,8 @@ export class Room {
     m.parkedAt = this.world!.tick;
     f.alive = false;
     f.away = true;
-    f.kart.vx = f.kart.vz = f.kart.yawRate = 0;
+    f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.burst = 0;
+    cancelDrift(f.kart);
   }
 
   /** Back where it was, no better off than if it had stayed. Timers have run on with the match, but a burn still has to be sat out. */
@@ -281,7 +283,9 @@ export class Room {
 
   private freshInputs(m: Member) {
     m.inputs.clear();
-    m.newest = m.bits = m.quiet = m.missed = 0;
+    m.newest = m.quiet = m.missed = 0;
+    // Losing the line is not letting go of Shift.
+    m.bits = DROPPED;
     m.tap = false;
   }
 
@@ -295,6 +299,9 @@ export class Room {
       if (tick <= world.tick) {
         // Too late to steer with, but a tap of the fire button is never lost.
         if (b & FIRE_BIT && !(m.bits & FIRE_BIT)) m.tap = true;
+        // Nor may a menu that opened then pass for letting go of Shift now.
+        const f = wasDropped(b) && this.fighterOf(m);
+        if (f) cancelDrift(f.kart);
         return;
       }
       // The first answer for a tick stands.
@@ -308,7 +315,7 @@ export class Room {
     if (b === undefined) {
       m.quiet++;
       if (m.link) m.missed++;
-      if (m.quiet > NET.inputTimeout * SIM.tickRate) m.bits = 0;
+      if (m.quiet > NET.inputTimeout * SIM.tickRate) m.bits = DROPPED;
     } else {
       m.inputs.delete(tick);
       m.quiet = 0;

@@ -1,4 +1,5 @@
-import { SIM } from '../tuning';
+import type { PadKind } from '../map';
+import { BOOST, SIM } from '../tuning';
 
 /**
  * Every combat balance number lives here.
@@ -42,6 +43,12 @@ export const PICKUPS = {
   /** Relative odds of each weapon. Zero keeps it out of crates. */
   odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1 } as Record<WeaponId, number>,
 } as const;
+
+/** Boost pads. `radius` is from the middle of the pad to the middle of the kart. `cooldown` is in seconds. */
+export const PADS: Record<PadKind, { radius: number; fuel: number; cooldown: number }> = {
+  small: { radius: 1.8, fuel: 20, cooldown: 4 },
+  large: { radius: 2.4, fuel: BOOST.tank, cooldown: 10 },
+};
 
 export const ROCKET = {
   ammo: 1,

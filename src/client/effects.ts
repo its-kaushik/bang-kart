@@ -1,10 +1,11 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Mesh, MeshBasicMaterial, NormalBlending, Points,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, NormalBlending, Points,
   Scene, ShaderMaterial, type Texture,
 } from 'three';
-import { forwardSpeed, sideSpeed, type KartEvents, type KartInput, type KartState } from '../shared/kart';
+import { forwardSpeed, type KartEvents, type KartInput, type KartState } from '../shared/kart';
 import type { ArenaMap } from '../shared/map';
 import { floorAt, slopeAt } from '../shared/relief';
+import { SkidMarks } from './drift/skids';
 import { KartView } from './kartView';
 
 /** Fixed-size particle pool. Nothing is allocated while driving. */
@@ -99,65 +100,6 @@ class Particles {
   }
 }
 
-/** Ring buffer of tyre-mark quads; the oldest are overwritten. */
-class Skids {
-  private static readonly MAX = 700;
-  private pos = new Float32Array(Skids.MAX * 12);
-  private col = new Float32Array(Skids.MAX * 16);
-  private geo = new BufferGeometry();
-  private next = 0;
-  private last = KartView.REAR.map(() => ({ on: false, x: 0, y: 0, z: 0, lx: 0, lz: 0, rx: 0, rz: 0, a: 0 }));
-
-  constructor(scene: Scene) {
-    const index: number[] = [];
-    for (let i = 0; i < Skids.MAX; i++) {
-      const v = i * 4;
-      index.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
-    }
-    this.geo.setAttribute('position', new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage));
-    this.geo.setAttribute('color', new BufferAttribute(this.col, 4).setUsage(DynamicDrawUsage));
-    this.geo.setIndex(index);
-    const mesh = new Mesh(this.geo, new MeshBasicMaterial({
-      vertexColors: true, transparent: true, depthWrite: false, side: 2, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-    }));
-    mesh.frustumCulled = false;
-    mesh.position.y = 0.022;
-    scene.add(mesh);
-  }
-
-  mark(wheel: number, x: number, y: number, z: number, strength: number) {
-    const l = this.last[wheel];
-    if (strength <= 0) {
-      l.on = false;
-      return;
-    }
-    if (l.on) {
-      const dx = x - l.x;
-      const dz = z - l.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 0.22) return;
-      const w = 0.14 / d;
-      const [ax, az, bx, bz] = [x + dz * w, z - dx * w, x - dz * w, z + dx * w];
-      if (l.a > 0) {
-        const i = this.next;
-        this.next = (i + 1) % Skids.MAX;
-        this.pos.set([l.lx, l.y, l.lz, l.rx, l.y, l.rz, ax, y, az, bx, y, bz], i * 12);
-        for (let v = 0; v < 4; v++) this.col.set([0.05, 0.055, 0.07, v < 2 ? l.a : strength], (i * 4 + v) * 4);
-        for (const [name, n] of [['position', 12], ['color', 16]] as const) {
-          const attr = this.geo.getAttribute(name) as BufferAttribute;
-          attr.addUpdateRange(i * n, n);
-          attr.needsUpdate = true;
-        }
-      }
-      Object.assign(l, { x, y, z, lx: ax, lz: az, rx: bx, rz: bz, a: strength });
-    } else Object.assign(l, { on: true, x, y, z, a: 0 });
-  }
-
-  lift() {
-    for (const l of this.last) l.on = false;
-  }
-}
-
 const SMOKE = new Color(0xe9e6df);
 const SPARK = new Color(0xffc45a);
 const DUST = new Color(0xd8cfc0);
@@ -166,11 +108,11 @@ const spread = (n: number) => (Math.random() - 0.5) * 2 * n;
 export class Effects {
   private smoke: Particles;
   private sparks: Particles;
-  private skids: Skids;
+  private skids: SkidMarks;
   private map: Pick<ArenaMap, 'relief'> = {};
 
   constructor(scene: Scene, disc: Texture) {
-    this.skids = new Skids(scene);
+    this.skids = new SkidMarks(scene, 700);
     this.smoke = new Particles(scene, 140, { map: disc, grow: 2.4, gravity: -0.8, drag: 1.8, alpha: 0.34, additive: false });
     this.sparks = new Particles(scene, 90, { map: disc, grow: -0.5, gravity: 14, drag: 0.6, alpha: 1, additive: true });
   }
@@ -178,6 +120,7 @@ export class Effects {
   /** Marks and smoke lie on this map's ground from now on. */
   use(map: ArenaMap) {
     this.map = map;
+    this.skids.clear();
   }
 
   resize(pixelHeight: number) {
@@ -188,10 +131,10 @@ export class Effects {
   /** Called once per simulation tick, so effect density does not depend on frame rate. */
   tick(k: KartState, input: KartInput, ev: KartEvents, tick: number) {
     const fwd = forwardSpeed(k);
-    const slide = Math.abs(sideSpeed(k));
     const braking = input.brake && fwd > 7;
     const launching = input.throttle && fwd >= 0 && fwd < 5 && Math.hypot(k.vx, k.vz) > 0.1;
-    const strength = Math.min(0.62, Math.max(0, slide - 3.6) * 0.12 + (braking ? 0.4 : 0) + (launching ? 0.35 : 0));
+    // Slides are drawn for every kart by DriftFx.
+    const strength = Math.min(0.62, (braking ? 0.4 : 0) + (launching ? 0.35 : 0));
     const slope = slopeAt(this.map, k.x, k.y, k.z);
     KartView.REAR.forEach((w, i) => {
       // No tyre touches anything in the air.
@@ -221,6 +164,7 @@ export class Effects {
   frame(dt: number) {
     this.smoke.update(dt);
     this.sparks.update(dt);
+    this.skids.update(dt);
   }
 
   clear() {

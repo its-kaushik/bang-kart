@@ -40,7 +40,7 @@ In `phase-3b1/implemented/`.
 - **Real rules**, from the browser tests on a combined build: `live-practice.jpg`, `live-online.jpg` (Ravi's screen above, Mia's below).
 - **Fixture**, labelled in the picture: `trails-play`, `meter-states`, `rivals`, `rivals-close`, `stock-bodies`, `reduced-motion`, `narrow`, and the silent clip `boost-fixture.mp4`.
 
-`fixture.ts` is a fixed list of display values with no physics or fuel rule. A test checks that the game never imports it. To redo the pictures: `npx vite --port 5175`, then `KART_URL=http://localhost:5175 node phase-3b1/render.mjs`.
+`tests/boostFixture.ts` is a fixed list of display values with no physics or fuel rule. A test checks that the game never imports it. To redo the pictures: `npx vite --port 5175`, then `KART_URL=http://localhost:5175 node phase-3b1/render.mjs`.
 
 ## Checks
 

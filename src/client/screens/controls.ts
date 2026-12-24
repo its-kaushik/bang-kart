@@ -8,7 +8,7 @@ const remember = (v: boolean) => { try { localStorage.setItem(HIDDEN_KEY, v ? '1
 /** The bindings in input.ts, in the words a new player needs. */
 const KEYS: [string[], string][] = [
   [['WASD', 'Arrows'], 'Drive'],
-  [['Shift'], 'Slide'],
+  [['Shift'], 'Drift (hold in a turn)'],
   [['E'], 'Boost (hold)'],
   [['Space'], 'Use weapon'],
 ];
@@ -16,6 +16,8 @@ const KEYS: [string[], string][] = [
 /** How to play online, for the lobby and for the match. */
 export const howToPlay = () => [
   h('dl', { class: 's-keys' }, ...KEYS.map(([keys, what]) => h('div', {}, h('dt', {}, ...keys.map((k) => h('kbd', {}, k))), h('dd', {}, what)))),
+  h('p', { class: 'charges' }, 'Let go of Shift for a free boost: ', h('i', {}, 'Blue'), h('i', {}, 'Orange'), h('i', {}, 'Purple')),
+  h('p', {}, 'Longer drifts boost longer. Energy pads refill E.'),
   h('p', {}, 'Find a crate. Most KOs wins. Fewer deaths breaks a tie.'),
 ];
 

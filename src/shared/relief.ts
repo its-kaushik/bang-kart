@@ -1,5 +1,6 @@
 import { stepBoost } from './boost';
 import type { Box } from './collision';
+import { chargeDrift } from './drift';
 import { NO_INPUT, stepKart, type KartEvents, type KartInput, type KartState } from './kart';
 import { damp } from './math';
 import type { Solid } from './map';
@@ -82,12 +83,18 @@ export function meetsKart(s: Solid, k: KartState): boolean {
 const near: Box[] = [];
 const REACH = HANDLING.radius + 0.6;
 
-/**
- * Advances one kart by one tick. All steering, power, grip and wall response come from `stepKart`.
- * Whether the rocket fires is settled first, for both. This then only decides which solids are at the kart's height, and moves it up and down.
- */
-export function driveKart(k: KartState, input: KartInput, { solids, relief }: Ground, dt: number, ev: KartEvents) {
+/** Advances one kart by one tick: whether the rocket fires, then the move itself, then what the slide has earned. */
+export function driveKart(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents) {
   stepBoost(k, input, !k.air);
+  move(k, input, ground, dt, ev);
+  chargeDrift(k, input, ev);
+}
+
+/**
+ * All steering, power, grip and wall response come from `stepKart`.
+ * This only decides which solids are at the kart's height, and moves it up and down.
+ */
+function move(k: KartState, input: KartInput, { solids, relief }: Ground, dt: number, ev: KartEvents) {
   if (!relief) return stepKart(k, input, solids, dt, ev);
   near.length = 0;
   for (const s of solids) {

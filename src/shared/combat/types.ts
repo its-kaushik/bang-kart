@@ -1,5 +1,5 @@
 import type { KartEvents, KartInput, KartState } from '../kart';
-import type { PickupPoint, Solid, Spawn } from '../map';
+import type { PadKind, PadPoint, PickupPoint, Solid, Spawn } from '../map';
 import type { Relief } from '../relief';
 import type { WeaponId } from './config';
 
@@ -112,6 +112,17 @@ export interface Pickup {
   holds: WeaponId | null;
 }
 
+/** A boost pad. Shared by everyone, and nothing to do with crates. */
+export interface Pad {
+  id: number;
+  kind: PadKind;
+  x: number;
+  y: number;
+  z: number;
+  /** Ticks until it works again. Zero means ready. */
+  wait: number;
+}
+
 export interface PendingDamage {
   target: number;
   attacker: number;
@@ -128,6 +139,11 @@ export interface PendingDamage {
 export type CombatEvent =
   | { type: 'pickup'; pickup: number; fighter: number; weapon: WeaponId }
   | { type: 'pickupReady'; pickup: number }
+  /** `fuel` is what it added, which is less than the pad holds when the tank was nearly full. */
+  | { type: 'padTaken'; pad: number; fighter: number; fuel: number }
+  | { type: 'padReady'; pad: number }
+  /** Shift was let go after a drift. Exactly one per drift that earned a tier, from 1 to 3. */
+  | { type: 'driftBoost'; fighter: number; tier: number }
   | { type: 'fire'; fighter: number; weapon: WeaponId }
   /** One machine-gun round, from the muzzle to where it stopped. */
   | { type: 'shot'; fighter: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: 'kart' | 'solid' | 'none' }
@@ -159,6 +175,7 @@ export interface Arena {
   cover: readonly Solid[];
   spawns: readonly Spawn[];
   pickups: readonly PickupPoint[];
+  pads: readonly PadPoint[];
   relief?: Relief;
 }
 
@@ -173,6 +190,7 @@ export interface World {
   mines: Mine[];
   fires: Fire[];
   pickups: Pickup[];
+  pads: Pad[];
   /** Damage found this tick. Settled together, so order never decides who survives. */
   pending: PendingDamage[];
   events: CombatEvent[];
