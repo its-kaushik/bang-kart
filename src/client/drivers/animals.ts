@@ -5,6 +5,7 @@ export function frog() {
   const green = 0x94be27, olive = 0x77931a;
   const m = new Model(gold,white,green,gold);
   const { head: h, detail: d, suit } = m;
+  const { solid, marks } = m.part(0,0,0);
   h.oval(green,0,-5,0, 32,23,26);
   h.oval(0xffdfa0,0,-13,12, 26,14,15);
   d.line(ink,.8,[-22,-12,20],[-12,-8,25.8],[0,-7,27],[12,-8,25.8],[22,-12,20]);
@@ -14,8 +15,8 @@ export function frog() {
     h.oval(green,14*s,13,8, 14,14,14);
     h.oval(0xffcc2e,14*s,12,17, 10.7,10,7,0,s*.23);
     d.oval(ink,14*s,14,23, 4.7,5,1.7,0,s*.23);
-    h.oval(olive,14*s,19,17, 12,7.3,9,s*.1,s*.2);
-    d.add(box(22,1.6,3,.7),ink,14*s,14,24,s*.2,0,s*.11);
+    solid.oval(olive,14*s,19,17, 12,7.3,9,s*.1,s*.2);
+    marks.add(box(22,1.6,3,.7),ink,14*s,14,24,s*.2,0,s*.11);
     d.oval(0x47521a,3*s,3,24.5, .9,1.6,1,s*.5);
     h.add(disc(15,9).rotateZ(quarter),ink,30*s,-1,0);
     h.add(disc(14.3,10).rotateZ(quarter),white,36*s,-1,0);
@@ -36,6 +37,8 @@ export function shark() {
   // along one wide arc below the eyes.
   h.add(loft([[-4,32,33,6],[4,32,34,7],[13,27,27,3],[21,19,18],[25,9,10]]),blue);
   h.add(loft([[-27,9,11],[-22,19,19],[-13,27,27,3],[-4,32,33,6]]),white);
+  // Blue wraps the back of the jaw, so from behind the head is one colour.
+  h.add(loft([[-26.6,9.6,6,-6],[-22,19.6,10,-9.8],[-13,27.6,15,-10],[-4,32.1,18,-9.6]]),blue);
   // Flare the base across the crown so the fin reads end-on above the hoop.
   h.add(loft([[16,11,17,-5],[26,8,14,-8],[36,5,10,-14],[42,3,6,-20],
     [45,1,1,-28]],10,.8),0x465fb3);
@@ -76,9 +79,10 @@ export function capybara() {
     suit.add(box(3,27,2,.8),white,11*s,84,-9,0,-.13,-s*.11);
   }
   d.line(ink,.75,[0,0,34.6],[0,-7,35.5],[0,-14,34]);
-  h.oval(0xff8809,0,31,0, 10,9,10);
-  h.line(0x496714,1.5,[0,38,0],[1,42,0],[3,44,0]);
-  h.oval(0x74bd13,9,41,0, 8,3.5,4,.17);
-  d.oval(white,-4,35,8, 2.6,1.3,.9,.5);
+  const { solid, marks } = m.part(0,24,0);
+  solid.oval(0xff8809,0,31,0, 10,9,10);
+  solid.line(0x496714,1.5,[0,38,0],[1,42,0],[3,44,0]);
+  solid.oval(0x74bd13,9,41,0, 8,3.5,4,.17);
+  marks.oval(white,-4,35,8, 2.6,1.3,.9,.5);
   return m;
 }

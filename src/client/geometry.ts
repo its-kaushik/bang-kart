@@ -26,6 +26,10 @@ export class Batch {
     return this.add(new BoxGeometry(w, h, d), hex, x, y, z, yaw, pitch, roll);
   }
 
+  get empty() {
+    return !this.parts.length;
+  }
+
   build(): BufferGeometry {
     const merged = mergeGeometries(this.parts);
     this.parts = [];

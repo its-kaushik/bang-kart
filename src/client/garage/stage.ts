@@ -6,6 +6,7 @@ import { createKart } from '../../shared/kart';
 import { clamp } from '../../shared/math';
 import type { ArenaView } from '../arenaView';
 import type { Graphics } from '../cel';
+import { DRIVERS, type DriverId } from '../drivers';
 import { FloorPaint } from '../geometry';
 import { KartView } from '../kartView';
 
@@ -18,6 +19,7 @@ const VIEW = {
   heading: 3,
   /** Kart angle on arrival: nose toward the lower left of the picture. */
   yaw: -36,
+  portraitYaw: -28,
   lookHeight: 0.8,
   ink: 1.35,
   introSeconds: 0.3,
@@ -42,8 +44,10 @@ export class Stage {
   private still = createKart(0, 0, 0);
   private hidden: Object3D[] = [];
   /** Widest radius of the kart at a set of heights, so one fit holds for every angle. */
-  private envelope: { y: number; r: number }[];
+  private envelope: { y: number; r: number }[] | null = null;
   private distance = 4;
+  /** Every portrait is drawn here in turn, then kept as an image. */
+  private easel = document.createElement('canvas');
   private time = 0;
   private intro = 1;
   private calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -53,7 +57,6 @@ export class Stage {
     livery: { paint: number; accent: number },
   ) {
     this.kart = new KartView(livery.paint, graphics, livery.accent);
-    this.envelope = envelope(this.kart.root);
     const paint = new FloorPaint();
     const at = (r: number, i: number): [number, number] => [Math.cos((i / 96) * Math.PI * 2) * r, Math.sin((i / 96) * Math.PI * 2) * r];
     for (let i = 0; i < 96; i++) paint.quad(RING.colour, [at(RING.outer, i), at(RING.outer, i + 1), at(RING.inner, i + 1), at(RING.inner, i)]);
@@ -66,6 +69,14 @@ export class Stage {
     graphics.shade(this.root);
     this.root.visible = false;
     scene.add(this.root);
+  }
+
+  /** Swaps the seated driver. Angle, camera and light stay put, and its idle loop starts afresh. */
+  setDriver(id: DriverId) {
+    if (id === this.kart.driverId) return;
+    this.kart.setDriver(id);
+    this.time = 0;
+    this.pose(0);
   }
 
   show() {
@@ -97,16 +108,16 @@ export class Stage {
     this.place();
   }
 
-  private pose(dt: number) {
+  private pose(dt: number, still = false) {
     this.still.yaw = this.yaw;
     const calm = this.calm.matches;
     // The engine shake, slowed until it reads as breathing. The wheels never move.
     this.kart.update(this.still, STILL, dt, calm ? 0 : this.time * 0.045);
-    if (calm) return this.kart.glance(0, 0);
+    if (calm || still) return this.kart.glance(0, 0);
     // A look to one side, then the other, with long rests between.
     const t = this.time % 9;
     const look = (from: number, length: number) => Math.sin(clamp((t - from) / length, 0, 1) * Math.PI) ** 2;
-    this.kart.glance(0.3 * look(3, 1.8) - 0.24 * look(6.6, 1.5), 0.05 * look(3, 1.8));
+    this.kart.glance(0.3 * look(3, 1.8) - 0.24 * look(6.6, 1.5), 0.05 * look(3, 1.8), t);
   }
 
   /** Fits the kart into `area` of a `width` by `height` page, whichever way it is turned. */
@@ -151,7 +162,7 @@ export class Stage {
     this.intro = intro;
     const b = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
     const p = new Vector3();
-    for (const { y, r } of this.envelope) for (let i = 0; i < SLICES; i++) {
+    for (const { y, r } of (this.envelope ??= this.measure())) for (let i = 0; i < SLICES; i++) {
       const a = (i / SLICES) * Math.PI * 2;
       p.set(Math.cos(a) * r, y, Math.sin(a) * r).project(this.camera);
       const [x, down] = [(p.x + 1) / 2 * width, (1 - p.y) / 2 * height];
@@ -161,6 +172,23 @@ export class Stage {
       b.bottom = Math.max(b.bottom, down);
     }
     return b;
+  }
+
+  /** Allows for the tallest driver, so the camera never moves when one is picked. */
+  private measure() {
+    const { kart } = this;
+    const now = kart.driverId;
+    const points: { y: number; r: number }[] = [];
+    this.root.updateMatrixWorld(true);
+    eachPoint(kart.root, (p) => points.push({ y: p.y, r: Math.hypot(p.x, p.z) }));
+    for (const { id } of DRIVERS) {
+      kart.setDriver(id);
+      if (!kart.riderRoot) continue;
+      kart.root.updateMatrixWorld(true);
+      eachPoint(kart.riderRoot, (p) => points.push({ y: p.y, r: Math.hypot(p.x, p.z) }));
+    }
+    kart.setDriver(now);
+    return envelope(points);
   }
 
   /** Page rectangle around the kart as it stands now. For tests. */
@@ -178,31 +206,37 @@ export class Stage {
     return b;
   }
 
-  /** One-time pictures of the real models for the selection tiles, on a clear background. */
-  portraits(): { kart: HTMLCanvasElement; driver: HTMLCanvasElement } {
-    const { kart, renderer, arena } = this;
+  /** A picture of the real model on a clear background: one driver, or the empty kart. */
+  portrait(driver: DriverId | null) {
+    const { kart, renderer, arena, yaw } = this;
     const others = [...arena.root.children.filter((o) => o !== arena.sun), ...this.root.children.filter((o) => o !== kart.root)]
       .filter((o) => o.visible);
     for (const o of others) o.visible = false;
-    const old = { clear: renderer.getClearColor(new Color()), alpha: renderer.getClearAlpha() };
-    this.pose(0);
-    const cam = new PerspectiveCamera(17.5, 4 / 3, 0.1, 50);
-    kart.reveal(false, true);
+    const old = { clear: renderer.getClearColor(new Color()), alpha: renderer.getClearAlpha(), driver: kart.driverId };
+    if (driver) kart.setDriver(driver);
+    this.yaw = MathUtils.degToRad(driver ? VIEW.portraitYaw : VIEW.yaw);
+    this.pose(0, true);
+    kart.reveal(!!driver, !driver);
     this.graphics.setInk(1.9);
-    cam.position.set(0, 3.3, 7.4);
-    cam.lookAt(0, 0.6, 0);
-    const body = this.capture(cam);
-    kart.reveal(true, false);
-    cam.position.set(0, 2, 5);
-    cam.lookAt(0.05, 1.04, 0);
-    cam.fov = 12.5;
-    cam.updateProjectionMatrix();
-    const driver = this.capture(cam);
+    const cam = new PerspectiveCamera(17.5, 4 / 3, 0.1, 50);
+    if (driver) {
+      cam.fov = 10.6;
+      cam.updateProjectionMatrix();
+      cam.position.set(0, 1.8, 5);
+      cam.lookAt(0, 1.345, 0);
+    } else {
+      cam.position.set(0, 3.3, 7.4);
+      cam.lookAt(0, 0.6, 0);
+    }
+    const picture = this.capture(cam);
+    kart.setDriver(old.driver);
     kart.reveal(true, true);
+    this.yaw = yaw;
+    this.pose(0);
     this.graphics.setInk(VIEW.ink);
     renderer.setClearColor(old.clear, old.alpha);
     for (const o of others) o.visible = true;
-    return { kart: body, driver };
+    return picture;
   }
 
   /** Draws over black and over white in the game's own canvas. The difference gives exact transparency. */
@@ -212,7 +246,7 @@ export class Stage {
     const w = Math.floor(Math.min(480, view.width, (view.height * 4) / 3));
     const h = Math.floor((w * 3) / 4);
     const ratio = renderer.getPixelRatio();
-    const out = document.createElement('canvas');
+    const out = this.easel;
     out.width = w;
     out.height = h;
     const g = out.getContext('2d', { willReadFrequently: true })!;
@@ -235,7 +269,7 @@ export class Stage {
       black.data[i + 3] = alpha;
     }
     g.putImageData(black, 0, 0);
-    return out;
+    return out.toDataURL();
   }
 }
 
@@ -249,10 +283,7 @@ function eachPoint(root: Object3D, visit: (p: Vector3) => void) {
   });
 }
 
-function envelope(root: Object3D) {
-  const points: { y: number; r: number }[] = [];
-  root.updateMatrixWorld(true);
-  eachPoint(root, (p) => points.push({ y: p.y, r: Math.hypot(p.x, p.z) }));
+function envelope(points: { y: number; r: number }[]) {
   const top = points.reduce((m, p) => Math.max(m, p.y), 0);
   const rings = Array.from({ length: LEVELS }, () => ({ low: top, high: 0, r: 0 }));
   for (const { y, r } of points) {

@@ -1,5 +1,7 @@
 import { BackSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type BufferGeometry } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Graphics } from '../cel';
+import { gesture } from './gestures';
 import { goldfish, raccoon } from './mascots';
 import { astronaut, cyberNinja, skullRider } from './helmets';
 import { capybara, frog, shark } from './animals';
@@ -29,7 +31,16 @@ const paint = new MeshStandardMaterial({ vertexColors: true });
 const water = new MeshBasicMaterial({ vertexColors: true, side: BackSide, toneMapped: false });
 
 function bake(model: Model) {
+  let loose = null;
+  if (model.loose) {
+    const { at, solid, marks } = model.loose;
+    const [x, y, z] = at;
+    const ink = solid.empty ? null : solid.build().translate(-x, -y, -z);
+    const marking = marks.empty ? null : marks.build().translate(-x, -y, -z);
+    loose = { at, ink, all: ink && marking ? mergeGeometries([ink, marking]) : (ink ?? marking)! };
+  }
   return {
+    loose,
     suit: model.suit.build(), head: model.head.build(), detail: model.detail.build(), water: model.water,
   };
 }
@@ -71,6 +82,29 @@ export function createDriver(id: string, graphics: Graphics) {
   attach(face, shape.head, true);
   attach(face, shape.detail, false);
   if (shape.water) attach(face, shape.water, true, water);
+  const part = new Group();
+  const at = shape.loose?.at ?? [0, 0, 0];
+  const rest = () => {
+    face.rotation.set(0,0,0);
+    part.position.set(at[0], at[1], at[2]).multiplyScalar(.01);
+    part.rotation.set(0,0,0);
+    part.scale.setScalar(1);
+    part.visible = true;
+  };
+  rest();
+  if (shape.loose) {
+    face.add(part);
+    attach(part, shape.loose.all, false);
+    if (shape.loose.ink) graphics.outline(skin[skin.length-1], shape.loose.ink);
+  }
   graphics.shade(root);
-  return { root, head, skin, release: () => root.removeFromParent() };
+  return {
+    root, head, skin,
+    /** Poses the driver `t` seconds into its idle loop. Null is the still pose. */
+    idle(t: number | null) {
+      rest();
+      if (t !== null) gesture(key, t, face, part);
+    },
+    release: () => root.removeFromParent(),
+  };
 }

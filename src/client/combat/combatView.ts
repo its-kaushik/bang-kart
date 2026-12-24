@@ -137,6 +137,15 @@ export class CombatView {
     scene.add(this.aim, this.dots);
   }
 
+  /** Looks only: the simulation has no idea who is driving. */
+  setDriver(f: Fighter, id: string) {
+    this.views.get(f.id)!.kart.setDriver(id);
+  }
+
+  driverOf(f: Fighter) {
+    return this.views.get(f.id)!.kart.driverId;
+  }
+
   shownKart(f: Fighter) {
     return this.shown.get(f.id)!;
   }

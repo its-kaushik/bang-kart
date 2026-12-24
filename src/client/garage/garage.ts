@@ -1,5 +1,6 @@
 import './garage.css';
 import { MathUtils } from 'three';
+import { DRIVERS, type DriverId } from '../drivers';
 import { MARKUP, TABS, type Tab } from './markup';
 import type { Stage } from './stage';
 
@@ -9,6 +10,8 @@ const SPEED = MathUtils.degToRad(90);
 const DRAG_TURN = 760;
 const TURN_KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 
+const nameOf = (id: DriverId) => DRIVERS.find((d) => d.id === id)!.name;
+
 /** The garage screen. While open it owns the keyboard, and the paused menu waits underneath. */
 export class Garage {
   open = false;
@@ -17,7 +20,14 @@ export class Garage {
   private frameBox: HTMLElement;
   private tabs: HTMLButtonElement[];
   private tab: Tab = 'kart';
-  private painted = false;
+  private tiles: HTMLButtonElement[];
+  /** Tile pictures still to be taken. One is drawn per frame, so opening never stalls. */
+  private unpainted: (DriverId | null)[] = [null, ...DRIVERS.map((d) => d.id)];
+  /** The driver in practice, for this page's lifetime only. */
+  private equipped: DriverId = 'rookie';
+  /** The driver on the preview kart. */
+  private picked: DriverId = 'rookie';
+  private scrolled: Partial<Record<Tab, number>> = {};
   private drag: { id: number; x: number } | null = null;
   /** What is holding the kart in a turn: a key code or a pointer. */
   private holds = new Map<string, number>();
@@ -25,7 +35,7 @@ export class Garage {
   private owed = 0;
   private said = NaN;
 
-  constructor(private stage: Stage, private on: { enter(): void; exit(): void }) {
+  constructor(private stage: Stage, private on: { enter(): void; exit(): void; tryDriver(id: DriverId): void }) {
     const { root } = this;
     root.id = 'garage';
     root.hidden = true;
@@ -38,7 +48,11 @@ export class Garage {
     this.frameBox = this.find('.g-frame');
     this.tabs = [...root.querySelectorAll<HTMLButtonElement>('[role=tab]')];
 
+    this.tiles = [...root.querySelectorAll<HTMLButtonElement>('[data-driver]')];
+    for (const t of this.tiles) t.onclick = () => this.pick(t.dataset.driver as DriverId);
+
     this.find('.g-back').onclick = () => this.exit();
+    this.find('.g-try').onclick = () => this.tryOut();
     for (const t of this.tabs) t.onclick = () => this.show(t.dataset.tab as Tab);
     this.bindDrag();
     this.bindTurnButtons();
@@ -64,18 +78,43 @@ export class Garage {
     // The game's own panels keep their state and are only covered. See garage.css.
     document.body.classList.add('in-garage');
     this.root.hidden = false;
+    this.pick(this.equipped);
     this.show('kart');
+    this.scrolled = {};
     this.find('.g-scroll').scrollTop = 0;
     this.stage.show();
-    if (!this.painted) {
-      this.painted = true;
-      const { kart, driver } = this.stage.portraits();
-      this.find('[data-art=kart]').append(kart);
-      this.find('[data-art=driver]').append(driver);
-    }
     this.resize();
     this.announce();
     this.view.focus({ preventScroll: true });
+  }
+
+  /** Seats a driver on the preview kart only. Leaving without trying it forgets the choice. */
+  private pick(id: DriverId) {
+    this.picked = id;
+    this.stage.setDriver(id);
+    for (const t of this.tiles) {
+      const on = t.dataset.driver === id;
+      t.setAttribute('aria-pressed', String(on));
+      t.tabIndex = on ? 0 : -1;
+    }
+    this.find('.g-name span').textContent = nameOf(id);
+  }
+
+  /** Takes the previewed driver straight back into the practice that was paused. */
+  private tryOut() {
+    this.equipped = this.picked;
+    this.exit();
+    this.on.tryDriver(this.equipped);
+  }
+
+  private paint() {
+    const id = this.unpainted.shift();
+    if (id === undefined) return;
+    const img = new Image();
+    img.alt = '';
+    img.draggable = false;
+    img.src = this.stage.portrait(id);
+    this.find(`[data-art=${id ?? 'kart'}]`).replaceChildren(img);
   }
 
   exit() {
@@ -96,6 +135,7 @@ export class Garage {
 
   /** Call once per drawn frame while open. */
   frame(dt: number) {
+    this.paint();
     let way = 0;
     for (const w of this.holds.values()) way += w;
     way = Math.sign(way);
@@ -112,10 +152,12 @@ export class Garage {
   }
 
   state() {
-    return { open: this.open, tab: this.tab, yaw: this.stage.yaw, dragging: !!this.drag, holds: this.holds.size, kart: this.stage.outline(innerWidth, innerHeight) };
+    return { open: this.open, tab: this.tab, driver: this.picked, equipped: this.equipped, painting: this.unpainted.length, yaw: this.stage.yaw, dragging: !!this.drag, holds: this.holds.size, kart: this.stage.outline(innerWidth, innerHeight) };
   }
 
   private show(tab: Tab, focus = false) {
+    const scroll = this.find('.g-scroll');
+    this.scrolled[this.tab] = scroll.scrollTop;
     this.tab = tab;
     for (const t of this.tabs) {
       const on = t.dataset.tab === tab;
@@ -126,6 +168,12 @@ export class Garage {
       if (focus) t.focus();
       t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
+    scroll.scrollTop = this.scrolled[tab] ?? 0;
+    const driving = tab === 'driver';
+    this.find('.g-try').hidden = !driving;
+    this.find('.g-save:not(.g-try)').hidden = driving;
+    this.find('#g-save-note').textContent = driving ? 'For this practice run only'
+      : this.equipped === 'rookie' ? 'Default look equipped' : `Trying ${nameOf(this.equipped)} this run`;
   }
 
   /** Tells screen readers the angle, once the kart has come to rest. 0 faces the camera. */
@@ -217,6 +265,7 @@ export class Garage {
       if (!e.repeat) this.exit();
     } else if (e.code === 'Tab') this.cycle(e);
     else if (this.tabs.includes(at as HTMLButtonElement)) this.tabKey(e);
+    else if (this.tiles.includes(at as HTMLButtonElement) && /^(Arrow|Home$|End$)/.test(e.code)) this.tileKey(e);
     else if (e.code in TURN_KEYS && (at === this.view || at?.closest('.g-turn'))) {
       e.preventDefault();
       if (!e.repeat) this.hold(e.code, TURN_KEYS[e.code]);
@@ -234,6 +283,18 @@ export class Garage {
     if (to === undefined) return;
     e.preventDefault();
     this.show(TABS[(to + TABS.length) % TABS.length], true);
+  }
+
+  /** Moves focus around the roster. Enter or Space picks, as on any button. */
+  private tileKey(e: KeyboardEvent) {
+    e.preventDefault();
+    const { tiles } = this;
+    const i = tiles.indexOf(document.activeElement as HTMLButtonElement);
+    const columns = tiles.filter((t) => t.offsetTop === tiles[0].offsetTop).length;
+    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - columns, ArrowDown: i + columns, Home: 0, End: tiles.length - 1 }[e.code];
+    if (to === undefined || !tiles[to]) return;
+    for (const t of tiles) t.tabIndex = t === tiles[to] ? 0 : -1;
+    tiles[to].focus();
   }
 
   /** Keeps Tab inside the garage. */

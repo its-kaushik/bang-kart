@@ -9,12 +9,27 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Milestone 2A, weapons and combat practice: complete, as reported by the user on 2026-12-24.**
 - **Phase 2B, Batch 2B.1 (Gully Cricket, Jaldi Wahan Se Hato, MKB Aag): complete, as reported by the user.** Batches 2B.2 to 2B.4 are not started.
 - **Phase 2C.1, audio: implemented and tested. Waiting for the user's listening test.**
-- **Phase 2C.1, garage: implemented and tested. Waiting for the user's review.** It shares its number with the audio phase above. 2C.2 is not started.
+- **Phase 2C.1, garage: implemented and tested. Waiting for the user's review.** It shares its number with the audio phase above.
+- **Phase 2C.2, twelve drivers: Task A (models) and Task B (garage and practice) implemented and tested. Waiting for the user's review.** 2C.3 is not started.
 - Milestones 3 to 5: not started. Do not start one until the user approves the one before it.
 
 ## Next action
 
+Review the drivers: **Escape**, **Garage**, **Driver**, pick one, **Try in practice**. Do not start 2C.3 before the user asks.
+
 Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
+
+## Phase 2C.2: drivers (2026-12-24)
+
+Models are described in `phase-2c2/TASK-A-HANDOFF.md`. Screenshots of the running game are in `phase-2c2/implemented/task-b/`.
+
+- `KartView.setDriver(id)` swaps the seated driver on any kart. The damage flash, knockout, spawn blink and garage portraits all follow it. Only the player's kart uses it so far. The simulation knows nothing about drivers.
+- The garage keeps two choices in memory: `picked` (on the preview) and `equipped` (in practice). **Try in practice** copies one to the other and resumes the same run. Leaving any other way drops the pick. Nothing is stored, so a reload brings back Rookie.
+- Tile pictures are taken from the real models, one per frame on the first visit, and kept as images. The preview camera allows for the tallest driver, so it never moves between picks. This makes the kart slightly smaller than in 2C.1.
+- `drivers/gestures.ts` holds the idle moves, garage only and off with reduced motion. Each model may have one loose piece (`Model.part`) such as an ear, tail or eyes. In play drivers use the still pose.
+- Changes to Task A's shapes: Shark's jaw is blue from behind and Skull Rider's lower crest is wider, both to match the rear reference.
+
+Known: the landmine and shield models on the kart touch the widest heads (Frog, Astronaut), as the landmine already did with Rookie. From straight behind, the beacon covers the middle of every head.
 
 ## Phase 2C.1: garage (2026-12-24)
 

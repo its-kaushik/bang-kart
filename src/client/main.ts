@@ -128,6 +128,10 @@ async function start() {
       keyboard.clear();
       ui.focusGarage();
     },
+    tryDriver: (id) => {
+      combat.setDriver(player, id);
+      ui.setMenu(false);
+    },
   });
   addEventListener('resize', resize);
   resize();
@@ -233,6 +237,8 @@ async function start() {
       combat: () => { const { arena: _, ...state } = world; return structuredClone({ ...state, me: player }); },
       practice,
       garage: () => garage.state(),
+      /** Who sits in each kart, the player first. */
+      drivers: () => world.fighters.map((f) => combat.driverOf(f)),
       audio,
       equip: (weapon: WeaponId | null) => equip(player, weapon),
       hurt: (id: number, amount: number, x: number, z: number) => {

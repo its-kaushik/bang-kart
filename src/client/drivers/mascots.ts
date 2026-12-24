@@ -5,14 +5,15 @@ export function raccoon() {
   const pink = 0xf02081, fur = 0x81717c, mask = 0x312735, cream = 0xffdcc0;
   const m = new Model(pink, white, mask, 0xb21058);
   const { head: h, detail: d, suit } = m;
+  const { solid, marks } = m.part(22,12,0);
   suit.oval(pink, 0,98,-31, 24,10,12);
   h.oval(fur, 0,0,0, 32,26,24);
   for (const s of sides) {
     // Swept cheek fur and ears stand proud of the cap on both sides.
     h.add(plate([[s*14,7],[s*30,5],[s*40,4],[s*34,-3],[s*41,-5],[s*30,-13],[s*16,-17]],9,1.5),
       fur, 0,-2,3, s*.08);
-    h.add(plate([[s*13,16],[s*32,34],[s*34,22],[s*31,9]],8,1.5), fur, 0,0,0);
-    d.add(plate([[s*19,17],[s*31,30],[s*30,13]],1), mask, 0,0,6);
+    (s > 0 ? solid : h).add(plate([[s*13,16],[s*32,34],[s*34,22],[s*31,9]],8,1.5), fur, 0,0,0);
+    (s > 0 ? marks : d).add(plate([[s*19,17],[s*31,30],[s*30,13]],1), mask, 0,0,6);
     h.oval(mask, s*14,0,17, 17,9.5,6, s*.32,s*.44);
     d.oval(white, s*12,-.5,23, 6.9,5.7,2, s*.35,s*.38);
     d.oval(ink, s*10,-.5,25, 3.7,4.4,1.1, 0,s*.35);
@@ -38,6 +39,7 @@ export function goldfish() {
   const blue = 0x245ad9, orange = 0xff6b09, fin = 0xffa012;
   const m = new Model(blue,white,blue);
   const { head: h, detail: d } = m;
+  const { solid, marks } = m.part(0,-5,-15);
   // Just the far wall supplies the blue water behind the fish from any view.
   const bowl = new SphereGeometry(1,28,18,0,2*Math.PI,.72,1.67).scale(36,33,32);
   const colors = [];
@@ -57,9 +59,9 @@ export function goldfish() {
   h.oval(fin,0,10,0, 3.8,10,12,0,0,-.4);
   for (const s of sides) {
     h.oval(fin,s*17,-9,0, 7,4,8,s*.42);
-    h.oval(fin,s*10,-5,-20, 13,10,3,s*.52,s*.3);
-    d.line(orange,.9,[s*3,-5,-22],[s*11,-3,-23.5],[s*18,0,-21]);
-    d.line(orange,.8,[s*4,-6,-22],[s*11,-8,-23.5],[s*15,-10,-22]);
+    solid.oval(fin,s*10,-5,-20, 13,10,3,s*.52,s*.3);
+    marks.line(orange,.9,[s*3,-5,-22],[s*11,-3,-23.5],[s*18,0,-21]);
+    marks.line(orange,.8,[s*4,-6,-22],[s*11,-8,-23.5],[s*15,-10,-22]);
     h.oval(white,s*9,-3,19, 6.4,6.8,3,0,s*.43);
     d.oval(ink,s*7,-2,22, 3.6,4.7,1.8,0,s*.35);
     d.oval(white,s*6,0,23.7,1,1,.6);

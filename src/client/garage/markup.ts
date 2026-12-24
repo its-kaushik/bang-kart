@@ -1,3 +1,4 @@
+import { DRIVERS } from '../drivers';
 import bunker from './bodies/bunker.svg';
 import checkout from './bodies/checkout.svg';
 import phantom from './bodies/phantom.svg';
@@ -30,12 +31,15 @@ const upcoming = (name: string, kind: string, src: string) =>
 const chosen = (name: string, kind: string, art: string) =>
   `<li><button class="g-tile" type="button" aria-pressed="true" aria-label="${name}, ${kind}. Equipped">
     <span class="g-art" data-art="${art}"></span>${CHECK}<b>${name}</b></button></li>`;
+const driver = ({ id, name }: (typeof DRIVERS)[number]) =>
+  `<li><button class="g-tile" type="button" data-driver="${id}" aria-pressed="false" tabindex="-1">
+    <span class="g-art" data-art="${id}"></span>${CHECK}<b>${name}</b></button></li>`;
 const slot = (name: string, art: string) =>
   `<li><button class="g-row" type="button" aria-disabled="true">${art}<b>${name}</b><span class="g-soon">Soon</span></button></li>`;
 const empty = (art: string, title: string, text: string) => `<div class="g-empty">${art}<h3>${title}</h3><p>${text}</p></div>`;
 
 const PANELS: Record<Tab, { title: string; body: string }> = {
-  driver: { title: 'Driver', body: `<ul class="g-grid">${chosen('Rookie', 'blue helmet', 'driver')}</ul>` },
+  driver: { title: 'Driver', body: `<ul class="g-grid g-roster" aria-label="Drivers">${DRIVERS.map(driver).join('')}</ul>` },
   kart: {
     title: 'Kart body',
     body: `<ul class="g-grid">${chosen('Apex', 'red kart', 'kart')}${upcoming('Viper', 'red sports kart', viper)}${upcoming('Ruckus', 'yellow off-roader', ruckus)}
@@ -66,5 +70,6 @@ export const MARKUP = `
   <section class="g-panel g-card">
     <div class="g-scroll">${TABS.map((t) =>
       `<div role="tabpanel" id="g-panel-${t}" aria-labelledby="g-tab-${t}"><h2>${PANELS[t].title}</h2>${PANELS[t].body}</div>`).join('')}</div>
-    <footer><p id="g-save-note">Default look equipped</p><button class="g-save" type="button" disabled aria-describedby="g-save-note">Save look</button></footer>
+    <footer><p id="g-save-note">Default look equipped</p><button class="g-save" type="button" disabled aria-describedby="g-save-note">Save look</button>
+      <button class="g-save g-try" type="button" aria-describedby="g-save-note" hidden>Try in practice</button></footer>
   </section>`;

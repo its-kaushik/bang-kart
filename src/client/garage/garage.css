@@ -85,7 +85,7 @@
   border: calc(5 * var(--u)) solid transparent; background-clip: border-box;
 }
 .g-tile > :is(img, .g-art) { position: absolute; left: 50%; top: calc(2 * var(--u)); width: calc(188 * var(--u)); height: calc(141 * var(--u)); transform: translateX(-50%); }
-.g-art canvas { display: block; width: 100%; height: 100%; }
+.g-art img { display: block; width: 100%; height: 100%; }
 .g-tile b { position: absolute; inset: auto 0 calc(5 * var(--u)); font-size: calc(30 * var(--u)); line-height: 1; }
 .g-tile[aria-pressed=true] { border-color: #5a14c8; background: #f1eadc; }
 #garage [aria-disabled=true] { cursor: not-allowed; }
@@ -114,6 +114,17 @@
 }
 #garage .g-save:disabled { color: #14172e99; cursor: not-allowed; }
 
+.g-roster { grid-template-columns: repeat(3, 1fr); }
+.g-roster .g-tile { height: calc(136 * var(--u)); border-width: calc(4 * var(--u)); }
+.g-roster .g-tile:hover { background: #efe8da; }
+.g-roster .g-art { top: 0; width: calc(134 * var(--u)); height: calc(100.5 * var(--u)); }
+.g-roster .g-tile b { font-size: calc(23.5 * var(--u)); bottom: calc(3 * var(--u)); white-space: nowrap; }
+.g-roster .g-check { width: calc(33 * var(--u)); height: calc(33 * var(--u)); right: calc(3 * var(--u)); top: calc(3 * var(--u)); border-width: calc(3 * var(--u)); }
+.g-tile[aria-pressed=false] .g-check { display: none; }
+#garage .g-try { background: #fccb1a; border-color: var(--line); box-shadow: 0 calc(6 * var(--u)) 0 var(--line); }
+#garage .g-try:hover { background: #ffd84a; }
+#garage .g-try:active { transform: translateY(calc(3 * var(--u))); box-shadow: 0 calc(3 * var(--u)) 0 var(--line); }
+
 /* Narrow screens: kart above, a compact scrolling panel below. */
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
   #garage { --u: clamp(.6px, 100vw / 620, 1.1px); --stage: calc(43vh + 12px); }
@@ -132,6 +143,11 @@
   .g-panel { left: 10px; right: 10px; top: calc(var(--stage) + 46px); bottom: 14px; width: auto; max-height: none; }
   .g-scroll { padding: 8px 10px 4px; }
   #garage h2 { font-size: 24px; line-height: 28px; margin-bottom: 4px; padding: 2px 3px 0; }
+  .g-roster { grid-template-columns: 1fr 1fr; }
+  .g-roster .g-tile { height: 122px; }
+  .g-roster .g-art { width: 124px; height: 93px; }
+  .g-roster .g-tile b { font-size: 17px; }
+  .g-roster .g-check { width: 26px; height: 26px; }
   .g-save { height: 44px; font-size: 20px; }
   .g-panel footer { padding: 0 10px 12px; }
   .g-panel footer p { line-height: 24px; }

@@ -7,6 +7,8 @@ import { forwardSpeed, sideSpeed, type KartInput, type KartState } from '../shar
 import { clamp, damp } from '../shared/math';
 import { contactShadowMaterial } from './arenaView';
 import type { Graphics } from './cel';
+import { createDriver } from './drivers';
+import { rookieNod } from './drivers/gestures';
 import { Batch } from './geometry';
 import { contactPatch, sign } from './textures';
 
@@ -58,6 +60,8 @@ export class KartView {
   private chassis = new Group();
   private head = new Group();
   private driver: Mesh;
+  /** Replaces the built-in Rookie while set. */
+  private rider: ReturnType<typeof createDriver> = null;
   private steering = new Group();
   private front: { pivot: Group; spin: Mesh }[] = [];
   private rear: Mesh[] = [];
@@ -76,7 +80,7 @@ export class KartView {
   static readonly MOUNT = { x: -0.66, y: 1.05, z: -0.42 } as const;
 
   /** `accent` colours the wider rear fairings. */
-  constructor(paint: number, graphics: Graphics, accent = paint) {
+  constructor(paint: number, private graphics: Graphics, accent = paint) {
     const matt = mattPaint();
     const gloss = glossPaint();
 
@@ -212,6 +216,26 @@ export class KartView {
     graphics.shade(this.root);
   }
 
+  /** Swaps only the seated driver. The kart, its pose and its weapon stay as they are. */
+  setDriver(id: string) {
+    if (id === this.driverId) return;
+    this.unflash();
+    this.rider?.release();
+    this.rider = createDriver(id, this.graphics);
+    this.driver.visible = this.head.visible = !this.rider;
+    if (!this.rider) return;
+    this.rider.head.rotation.copy(this.head.rotation);
+    this.chassis.add(this.rider.root);
+  }
+
+  get riderRoot() {
+    return this.rider?.root;
+  }
+
+  get driverId() {
+    return this.rider?.root.name ?? 'rookie';
+  }
+
   hit(speed: number) {
     this.bumpSpeed += Math.min(speed, 14) * 0.13;
   }
@@ -221,7 +245,7 @@ export class KartView {
     if (this.flashLeft > 0 || this.flashWait > 0) return;
     this.flashLeft = FLASH_TIME;
     this.flashWait = FLASH_TIME * 2.2;
-    for (const mesh of this.skin) {
+    for (const mesh of [...this.skin, ...(this.rider?.skin ?? [])]) {
       this.flashed.push({ mesh, material: mesh.material });
       mesh.material = FLASH;
     }
@@ -273,17 +297,25 @@ export class KartView {
     for (const w of this.rear) w.rotation.x += (fwd / 0.38) * dt * locked;
     this.steering.rotation.z = this.turn * 1.1;
     this.head.rotation.set(0, -this.turn * 0.35, this.roll * 1.4);
+    this.rider?.head.rotation.copy(this.head.rotation);
   }
 
-  /** Turns the helmet on top of the last update, for a parked driver looking around. */
-  glance(yaw: number, pitch: number) {
-    this.head.rotation.set(pitch, yaw, 0);
+  /**
+   * Turns the head on top of the last update, for a parked driver looking around.
+   * `t` is the time in the driver's own idle loop. Null keeps still.
+   */
+  glance(yaw: number, pitch: number, t: number | null = null) {
+    this.head.rotation.set(pitch + (this.rider || t === null ? 0 : rookieNod(t)), yaw, 0);
+    this.rider?.head.rotation.copy(this.head.rotation);
+    this.rider?.idle(t);
   }
 
   /** Shows the driver, the kart or both. For portraits. */
   reveal(driver: boolean, kart: boolean) {
     for (const o of [...this.root.children, ...this.chassis.children]) {
-      if (o !== this.chassis) o.visible = o === this.driver || o === this.head ? driver : kart;
+      if (o === this.chassis) continue;
+      if (o === this.driver || o === this.head) o.visible = driver && !this.rider;
+      else o.visible = o === this.rider?.root ? driver : kart;
     }
   }
 }

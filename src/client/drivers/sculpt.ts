@@ -99,6 +99,12 @@ export class Model {
   readonly head = new Sculpt();
   readonly detail = new Sculpt();
   water?: BufferGeometry;
+  /** One piece that can move on its own about `at`, in head space. Ink goes round `solid` only. */
+  loose?: { at: Position; solid: Sculpt; marks: Sculpt };
+
+  part(...at: Position) {
+    return (this.loose = { at, solid: new Sculpt(), marks: new Sculpt() });
+  }
 
   constructor(coat: number, stripe: number, glove: number, collar = stripe) {
     const b = this.suit;

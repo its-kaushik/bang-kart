@@ -4,6 +4,7 @@ export function cyberNinja() {
   const violet = 0x9130dc, edge = 0xd154ff, steel = 0x42394e;
   const m = new Model(ink, violet, steel, violet);
   const { head: h, detail: d, suit } = m;
+  const { marks: glow } = m.part(0,0,0);
   suit.oval(violet,0,99,-30, 25,12,13);
   suit.add(ring(22,2).scale(1,1,.76),edge,0,105,-22);
   h.add(loft([[-27,8,11],[-20,22,22],[-6,31,27],[12,31,26],[24,23,21],[30,13,13]],10,.81),steel);
@@ -16,7 +17,7 @@ export function cyberNinja() {
     for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i)-6.5+visor(p.getX(i),p.getY(i)));
     panel.computeVertexNormals();
     h.add(panel,0x0c1020);
-    d.add(marking([[0,0],[20*s,9],[5*s,-3],[17*s,-15],[0,-6]],(x,y) => visor(x,y)+.32),cyan);
+    glow.add(marking([[0,0],[20*s,9],[5*s,-3],[17*s,-15],[0,-6]],(x,y) => visor(x,y)+.32),cyan);
     h.add(plate([[s*20,17],[s*24,8],[s*33,17],[s*38,39]],7,1),violet,0,0,-3);
     d.add(plate([[s*21,17],[s*36,36],[s*28,17]],1,.1),edge,0,0,1.8);
     h.add(plate([[s*27,-14],[s*37,5],[s*28,9]],9),violet,0,0,-4);
@@ -48,9 +49,10 @@ export function astronaut() {
     h.add(disc(8,3).rotateZ(quarter),blue,s*36,0,0);
     suit.oval(blue,s*21,88,-11, 9,9,9);
   }
-  h.line(shell,2.3,[-26,5,-6],[-29,21,-7],[-32,34,-7]);
-  h.oval(0xff2638,-32,35,-7, 5.6,5.6,5.6);
-  d.oval(white,-34,37,-3, 1.5,1.5,1.5);
+  const { solid, marks } = m.part(-26,5,-6);
+  solid.line(shell,2.3,[-26,5,-6],[-29,21,-7],[-32,34,-7]);
+  solid.oval(0xff2638,-32,35,-7, 5.6,5.6,5.6);
+  marks.oval(white,-34,37,-3, 1.5,1.5,1.5);
   suit.add(disc(7,4).rotateX(quarter),blue,0,89,-7);
   return m;
 }
@@ -72,7 +74,7 @@ export function skullRider() {
     suit.add(disc(4,9,.35).rotateZ(-s*.94),white,s*28,92,-10);
   }
   // A short crest, swept towards the beacon and staggered down the nape.
-  for (const [y,z,a,w] of [[30,13,.45,8],[33,-1,-.08,8],[27,-14,-.55,7],[15,-22,-1,6],[1,-27,-1.48,5]]) {
+  for (const [y,z,a,w] of [[30,13,.45,8],[33,-1,-.08,8],[27,-14,-.55,7],[15,-22,-1,8],[1,-27,-1.48,8]]) {
     h.add(loft([[-8,w*.55,4],[6,w,7],[9,w*.94,6,-1]],8,.48),red,0,y,z,0,a);
   }
   return m;
