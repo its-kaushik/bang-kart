@@ -128,8 +128,8 @@ async function start() {
       keyboard.clear();
       ui.focusGarage();
     },
-    tryLook: ({ driver, body }) => {
-      combat.setLook(player, driver, body);
+    tryLook: (look) => {
+      combat.setLook(player, look);
       ui.setMenu(false);
     },
   });
@@ -239,6 +239,8 @@ async function start() {
       garage: () => garage.state(),
       /** Who sits in each kart, the player first. */
       drivers: () => world.fighters.map((f) => combat.driverOf(f)),
+      /** Headgear, wheels, paint and colours on each kart. */
+      styles: () => world.fighters.map((f) => ({ ...combat.styleOf(f) })),
       bodies: () => world.fighters.map((f) => combat.bodyOf(f)),
       audio,
       equip: (weapon: WeaponId | null) => equip(player, weapon),
@@ -254,7 +256,7 @@ async function start() {
         d.fighter.home = { x, z, yaw };
         combat.snap(d.fighter);
       },
-      info: () => ({ ...renderer.info.render, ...renderer.info.memory, built: builtGeometries() }),
+      info: () => ({ ...renderer.info.render, ...renderer.info.memory, programs: renderer.info.programs?.length, built: builtGeometries() }),
     },
   });
 }

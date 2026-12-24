@@ -119,7 +119,8 @@ test('tabs have their own panel and arrows, and keep the angle', async ({ page }
   await page.getByRole('tab', { name: 'Driver' }).click();
   for (const name of ['Driver', 'Kart', 'Style', 'Trail', 'KO', 'Victory']) {
     await expect(page.getByRole('tab', { name, exact: true })).toBeFocused();
-    await expect(page.getByRole('tabpanel')).toHaveCount(1);
+    // Style holds one more panel, for its open category.
+    await expect(page.getByRole('tabpanel')).toHaveCount(name === 'Style' ? 2 : 1);
     await expect(page.getByRole('tabpanel', { name, exact: true })).toBeVisible();
     await page.keyboard.press('ArrowRight');
   }
@@ -128,23 +129,18 @@ test('tabs have their own panel and arrows, and keep the angle', async ({ page }
   await expect(page.getByRole('button', { name: /^Rookie/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('upcoming styles and Save change nothing', async ({ page }) => {
+test('empty tabs and Save change nothing', async ({ page }) => {
   await load(page);
   await enter(page);
   const stored = await page.evaluate(() => JSON.stringify(localStorage));
   await page.waitForFunction(() => !kartDev.garage().painting);
-  await page.getByRole('tab', { name: 'Style' }).click();
-  const built = await page.evaluate(() => kartDev.info().built);
-  for (const name of ['Headgear', 'Wheels', 'Paint']) {
-    const tile = page.getByRole('button', { name: new RegExp(`^${name}.*Soon`) });
-    await expect(tile).toHaveAttribute('aria-disabled', 'true');
-    await tile.click({ force: true });
+  for (const name of ['Trail', 'KO', 'Victory']) {
+    await page.getByRole('tab', { name, exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save look' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Try in practice' })).toBeHidden();
+    await expect(page.getByText('Default look equipped')).toBeVisible();
   }
-  await expect(page.locator('[data-body=apex]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.g-name')).toHaveText('ApexRookie');
-  await expect(page.getByRole('button', { name: 'Save look' })).toBeDisabled();
-  await expect(page.getByText('Default look equipped')).toBeVisible();
-  expect(await page.evaluate(() => kartDev.info().built)).toBe(built);
   expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(stored);
 });
 

@@ -238,28 +238,35 @@ const PROP_IDLE = 5, PROP_CAP = 17;
 /** Decaying swing from 1 to 0. */
 const settle = (t: number, seconds: number, swings: number) =>
   t < seconds ? Math.cos(t / seconds * Math.PI * 2 * swings) * (1 - t / seconds) ** 2 : 0;
+const KNOCK = .8;
 const ease = (w: number) => w * w * (3 - 2 * w);
 
-function move(id: HeadgearId, part: Object3D, pivot: readonly number[], t: number, spin: number, m: HeadgearMotion) {
+function move(id: HeadgearId, part: Object3D, pivot: readonly number[], t: number, spin: number, m: HeadgearMotion, knock = KNOCK) {
   part.position.set(pivot[0], pivot[1], pivot[2]);
   part.rotation.set(0, 0, 0);
   if (m.still) return;
+  // 1 just after a hit, swinging back to 0.
+  const shaken = settle(knock, KNOCK, 2.5);
   if (id === 'turbo-prop') part.rotation.y = spin;
   else if (id === 'glitch-halo') {
     // Slides out along its own direction and back, never quickly.
-    const out = 1.6 + 1.6 * Math.sin(t * 1.7);
+    const out = 1.6 + 1.6 * Math.sin(t * 1.7) + 4 * Math.abs(shaken);
     part.position.set(Math.cos(4.19) * out, .6 * Math.sin(t * 1.1), Math.sin(4.19) * out);
   } else if (id === 'duck-pilot') {
     const rush = Math.min(1, Math.abs(m.speed ?? 0) / 20);
     part.rotation.x = .3 * rush + .05 * Math.sin(t * (2 + 7 * rush));
-    part.rotation.z = .05 * Math.sin(t * 1.6);
+    part.rotation.z = .05 * Math.sin(t * 1.6) + .3 * shaken;
   } else if (id === 'crooked-crown') {
-    part.rotation.z = .16 * settle(t, .8, 1.5);
+    part.rotation.z = .16 * settle(t, .8, 1.5) + .14 * shaken;
   } else if (id === 'wind-up') {
     // A quick quarter turn, held for a moment, then unwinding.
     const w = t % 6 - 1;
+    part.rotation.z = .14 * shaken;
     part.rotation.y = quarter * (w < 0 ? 0 : w < .3 ? ease(w / .3) : w < .6 ? 1 : w < 3.4 ? 1 - ease((w - .6) / 2.8) : 0);
-  } else if (id === 'periscope' && m.garage) {
+  } else if (id === 'periscope') {
+    // Ducks after a hit.
+    part.position.y = -4 * Math.abs(shaken);
+    if (!m.garage) return;
     const w = t % 7;
     part.rotation.y = w > 1 && w < 5 ? .55 * Math.sin((w - 1) / 4 * Math.PI * 2) * Math.sin((w - 1) / 4 * Math.PI) : 0;
   }
@@ -319,7 +326,7 @@ export function mountHeadgear(id: string, driverId: string, head: Object3D, grap
     : [];
   for (const { object } of hidden) object.visible = false;
 
-  let time = 0, spin = 0, released = false;
+  let time = 0, spin = 0, knock = KNOCK, released = false;
   move(key, part, shape.pivot, 0, 0, { still: true });
   const { pivot } = shape;
   return {
@@ -327,9 +334,12 @@ export function mountHeadgear(id: string, driverId: string, head: Object3D, grap
     /** Advances the hat's own motion by `dt` seconds. */
     update(dt: number, motion: HeadgearMotion = {}) {
       time += dt;
+      knock += dt;
       spin = (spin + dt * Math.min(PROP_CAP, PROP_IDLE + Math.abs(motion.speed ?? 0) * .7)) % (Math.PI * 2);
-      move(key, part, pivot, time, spin, motion);
+      move(key, part, pivot, time, spin, motion, knock);
     },
+    /** Rattles the hat after a hit. */
+    jolt() { knock = 0; },
     /** Takes the hat off and puts back anything it hid. Safe to call twice. */
     release() {
       if (released) return;

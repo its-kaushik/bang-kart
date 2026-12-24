@@ -7,9 +7,13 @@ import { clamp } from '../../shared/math';
 import type { ArenaView } from '../arenaView';
 import { BODIES, type BodyId } from '../bodies';
 import type { Graphics } from '../cel';
+import { createWheel, PLAIN, type Style } from '../cosmetics';
 import { DRIVERS, type DriverId } from '../drivers';
 import { FloorPaint } from '../geometry';
 import { KartView } from '../kartView';
+
+/** Metres above the floor, and out from the kart's centre. */
+export const HAT = { top: 2.2, reach: 0.75 } as const;
 
 /** Every framing number for the preview. Angles are in degrees. */
 const VIEW = {
@@ -24,15 +28,19 @@ const VIEW = {
   lookHeight: 0.8,
   ink: 1.35,
   introSeconds: 0.3,
+  /** The tallest hats on the tallest drivers. `cosmetics.test.ts` checks that every pair stays inside. */
+  hat: { top: HAT.top, reach: HAT.reach },
 } as const;
 const RING = { inner: 1.45, outer: 1.54, colour: 0xf6b820 } as const;
 const STILL = { throttle: false, brake: false, steer: 0, handbrake: false };
 const LEVELS = 10;
 const SLICES = 24;
 
-export interface Look { driver: DriverId; body: BodyId }
-export type Portrait = { driver: DriverId } | { body: BodyId };
-export interface Area { left: number; top: number; width: number; height: number }
+export interface Look extends Style { driver: DriverId; body: BodyId }
+/** One tile picture. Hats are shown on a driver and paint on a kart, so those need a host as well. */
+export type Portrait = { driver: DriverId; headgear?: string } | { body: BodyId; paint?: string } | { wheels: string };
+/** `above` is clear space over the area that a tall hat may use. */
+export interface Area { left: number; top: number; width: number; height: number; above: number }
 
 /**
  * The parked kart, shown in the live arena scene with a camera of its own.
@@ -43,6 +51,8 @@ export class Stage {
   /** Kart angle in radians. */
   yaw = MathUtils.degToRad(VIEW.yaw);
   private kart: KartView;
+  /** Sits for the tile pictures, so the kart on show is never disturbed. */
+  private sitter: KartView;
   private root = new Group();
   private still = createKart(0, 0, 0);
   private hidden: Object3D[] = [];
@@ -60,6 +70,9 @@ export class Stage {
     livery: { paint: number; accent: number },
   ) {
     this.kart = new KartView(livery.paint, graphics, livery.accent);
+    this.kart.showroom = true;
+    this.sitter = new KartView(livery.paint, graphics, livery.accent);
+    this.sitter.root.visible = false;
     const paint = new FloorPaint();
     const at = (r: number, i: number): [number, number] => [Math.cos((i / 96) * Math.PI * 2) * r, Math.sin((i / 96) * Math.PI * 2) * r];
     for (let i = 0; i < 96; i++) paint.quad(RING.colour, [at(RING.outer, i), at(RING.outer, i + 1), at(RING.inner, i + 1), at(RING.inner, i)]);
@@ -68,19 +81,20 @@ export class Stage {
     }));
     ring.position.y = 0.012;
     ring.receiveShadow = true;
-    this.root.add(this.kart.root, ring);
+    this.root.add(this.kart.root, this.sitter.root, ring);
     graphics.shade(this.root);
     this.root.visible = false;
     scene.add(this.root);
   }
 
   get look() {
-    return { body: this.kart.bodyId, driver: this.kart.driverId };
+    return { body: this.kart.bodyId, driver: this.kart.driverId, ...this.kart.style };
   }
 
   /** A body change leaves the driver's idle loop and the orbit alone. */
-  setLook({ driver, body }: Look) {
+  setLook({ driver, body, ...style }: Look) {
     this.kart.setBody(body);
+    this.kart.dress(style);
     if (driver === this.kart.driverId) return;
     this.kart.setDriver(driver);
     this.time = 0;
@@ -116,12 +130,12 @@ export class Stage {
     this.place();
   }
 
-  private pose(dt: number, still = false) {
+  private pose(dt: number) {
     this.still.yaw = this.yaw;
-    const calm = this.calm.matches;
+    const calm = this.kart.calm = this.calm.matches;
     // The engine shake, slowed until it reads as breathing. The wheels never move.
     this.kart.update(this.still, STILL, dt, calm ? 0 : this.time * 0.045);
-    if (calm || still) return this.kart.glance(0, 0);
+    if (calm) return this.kart.glance(0, 0);
     // A look to one side, then the other, with long rests between.
     const t = this.time % 9;
     const look = (from: number, length: number) => Math.sin(clamp((t - from) / length, 0, 1) * Math.PI) ** 2;
@@ -139,14 +153,16 @@ export class Stage {
     for (let i = 0; i < 24; i++) {
       const mid = (near + far) / 2;
       const b = this.bounds(mid, width, height);
-      if (b.right - b.left > area.width || b.bottom - b.top > area.height) near = mid;
+      if (b.right - b.left > area.width || b.bottom - b.top > area.height || b.bottom - b.hat > area.height + area.above) near = mid;
       else far = mid;
     }
     this.distance = far;
     const b = this.bounds(far, width, height);
+    // Centred, but never so high that a hat would leave the space above.
+    const down = Math.max(area.top + area.height / 2 - (b.top + b.bottom) / 2, area.top - area.above - b.hat);
     // Slide the picture sideways instead of turning the camera, so the kart keeps its shape.
     cam.setViewOffset(width, height,
-      (b.left + b.right) / 2 - (area.left + area.width / 2), (b.top + b.bottom) / 2 - (area.top + area.height / 2), width, height);
+      (b.left + b.right) / 2 - (area.left + area.width / 2), -down, width, height);
     this.place();
   }
 
@@ -168,8 +184,13 @@ export class Stage {
     this.intro = 1;
     this.place(distance);
     this.intro = intro;
-    const b = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    const b = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity, hat: Infinity };
     const p = new Vector3();
+    for (let i = 0; i < SLICES; i++) {
+      const a = (i / SLICES) * Math.PI * 2;
+      p.set(Math.cos(a) * VIEW.hat.reach, VIEW.hat.top, Math.sin(a) * VIEW.hat.reach).project(this.camera);
+      b.hat = Math.min(b.hat, (1 - p.y) / 2 * height);
+    }
     for (const { y, r } of (this.envelope ??= this.measure())) for (let i = 0; i < SLICES; i++) {
       const a = (i / SLICES) * Math.PI * 2;
       p.set(Math.cos(a) * r, y, Math.sin(a) * r).project(this.camera);
@@ -184,26 +205,25 @@ export class Stage {
 
   /** One fit for every orbit. Bodies and drivers share a seat, so measure each just once. */
   private measure() {
-    const { kart } = this;
-    const { driverId, bodyId } = kart;
+    const { sitter } = this;
     const points: { y: number; r: number }[] = [];
     const collect = (root: Object3D) => {
-      kart.root.updateMatrixWorld(true);
+      sitter.root.updateMatrixWorld(true);
       eachPoint(root, (p) => points.push({ y: p.y, r: Math.hypot(p.x, p.z) }));
     };
-    kart.setDriver('rookie');
+    sitter.dress(PLAIN);
+    sitter.setDriver('rookie');
+    sitter.root.visible = true;
     for (const { id } of BODIES) {
-      kart.setBody(id);
-      collect(kart.root);
-      kart.reveal(false, true);
+      sitter.setBody(id);
+      sitter.reveal(true, true);
+      collect(sitter.root);
     }
-    kart.reveal(true, true);
-    kart.setBody(bodyId);
     for (const { id } of DRIVERS) {
-      kart.setDriver(id);
-      if (kart.riderRoot) collect(kart.riderRoot);
+      sitter.setDriver(id);
+      if (sitter.riderRoot) collect(sitter.riderRoot);
     }
-    kart.setDriver(driverId);
+    sitter.root.visible = false;
     return envelope(points);
   }
 
@@ -222,36 +242,50 @@ export class Stage {
     return b;
   }
 
-  /** A picture of the real model on a clear background: one driver, or the empty kart. */
+  /** A picture of the real model on a clear background, before any colours of the player's own. */
   portrait(subject: Portrait) {
-    const { kart, renderer, arena, yaw } = this;
-    const others = [...arena.root.children.filter((o) => o !== arena.sun), ...this.root.children.filter((o) => o !== kart.root)]
-      .filter((o) => o.visible);
+    const { sitter, renderer, arena } = this;
+    const others = [...arena.root.children.filter((o) => o !== arena.sun), ...this.root.children].filter((o) => o.visible);
     for (const o of others) o.visible = false;
-    const old = { clear: renderer.getClearColor(new Color()), alpha: renderer.getClearAlpha(), driver: kart.driverId, body: kart.bodyId };
-    const driver = 'driver' in subject;
-    if (driver) kart.setDriver(subject.driver);
-    else kart.setBody(subject.body);
-    this.yaw = MathUtils.degToRad(driver ? VIEW.portraitYaw : VIEW.yaw);
-    this.pose(0, true);
-    kart.reveal(driver, !driver);
-    this.graphics.setInk(1.9);
+    const old = { clear: renderer.getClearColor(new Color()), alpha: renderer.getClearAlpha() };
     const cam = new PerspectiveCamera(17.5, 4 / 3, 0.1, 50);
-    if (driver) {
-      cam.fov = 10.6;
+    const aim = (fov: number, from: readonly [number, number, number], y: number) => {
+      cam.fov = fov;
       cam.updateProjectionMatrix();
-      cam.position.set(0, 1.8, 5);
-      cam.lookAt(0, 1.345, 0);
+      cam.position.set(...from);
+      cam.lookAt(0, y, 0);
+    };
+    let wheel: Object3D | null = null;
+    let width = 480;
+    if ('wheels' in subject) {
+      width = 320;
+      wheel = createWheel(subject.wheels, this.graphics)!;
+      // Turned to show the face and the tread together.
+      wheel.rotation.y = MathUtils.degToRad(-48);
+      wheel.position.y = 1;
+      this.root.add(wheel);
+      aim(12, [0, 1.75, 4.2], 1);
     } else {
-      cam.position.set(0, 3.3, 7.4);
-      cam.lookAt(0, 0.6, 0);
+      const driver = 'driver' in subject;
+      if (driver) sitter.setDriver(subject.driver);
+      else sitter.setBody(subject.body);
+      sitter.dress({ headgear: driver ? subject.headgear : undefined, paint: driver ? undefined : subject.paint });
+      this.still.yaw = MathUtils.degToRad(driver ? VIEW.portraitYaw : VIEW.yaw);
+      sitter.update(this.still, STILL, 0, 0);
+      sitter.glance(0, 0);
+      sitter.reveal(driver, !driver);
+      sitter.root.visible = true;
+      if (!driver) aim(17.5, [0, 3.3, 7.4], 0.6);
+      else if (subject.headgear) {
+        width = 320;
+        aim(12, [0, 2, 5.2], 1.62);
+      } else aim(10.6, [0, 1.8, 5], 1.345);
+      if (!driver && subject.paint) width = 320;
     }
-    const picture = this.capture(cam);
-    kart.setBody(old.body);
-    kart.setDriver(old.driver);
-    kart.reveal(true, true);
-    this.yaw = yaw;
-    this.pose(0);
+    this.graphics.setInk(1.9);
+    const picture = this.capture(cam, width);
+    wheel?.removeFromParent();
+    sitter.root.visible = false;
     this.graphics.setInk(VIEW.ink);
     renderer.setClearColor(old.clear, old.alpha);
     for (const o of others) o.visible = true;
@@ -259,10 +293,10 @@ export class Stage {
   }
 
   /** Draws over black and over white in the game's own canvas. The difference gives exact transparency. */
-  private capture(cam: PerspectiveCamera) {
+  private capture(cam: PerspectiveCamera, width: number) {
     const { renderer } = this;
     const view = renderer.domElement;
-    const w = Math.floor(Math.min(480, view.width, (view.height * 4) / 3));
+    const w = Math.floor(Math.min(width, view.width, (view.height * 4) / 3));
     const h = Math.floor((w * 3) / 4);
     const ratio = renderer.getPixelRatio();
     const out = this.easel;

@@ -1,4 +1,4 @@
-import { Mesh, Scene, Texture } from 'three';
+import { Mesh, MeshBasicMaterial, Scene, Texture } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { BODIES } from '../src/client/bodies';
 import { Graphics } from '../src/client/cel';
@@ -38,6 +38,31 @@ describe('body-specific effects', () => {
       seen.set(id, [...pieces]);
       wreck.update(2);
       expect(root.visible).toBe(false);
+    }
+  });
+
+  it('carries styled wheels and pads into a KO, then hands the factory pieces back', () => {
+    const graphics = new Graphics(), scene = new Scene();
+    const wreck = new Wreck(scene, 0xff3024, graphics);
+    const root = scene.children[0];
+    for (const { id } of BODIES) {
+      wreck.burst(createKart(0, 0, 0), 0, 0, id);
+      const look = () => (root.children as Mesh[]).map((m) => [m.geometry, m.material, ...m.children, m.scale.x]);
+      const plain = look();
+      const kart = new KartView(0xd9402b, graphics, 0xff3024, id);
+      kart.dress({ wheels: 'pole-position', primary: 'blue' });
+      const white = () => (root.children as Mesh[]).filter((m) => m.material instanceof MeshBasicMaterial).length;
+      // The hit that knocks a kart out also flashes it.
+      kart.flash();
+      wreck.burst(createKart(0, 0, 0), 0, 0, id, kart.debris());
+      expect(white(), id).toBe(0);
+      expect(look(), id).not.toEqual(plain);
+      expect(root.children).toHaveLength(plain.length);
+      wreck.update(0.1);
+      wreck.update(2);
+      wreck.burst(createKart(0, 0, 0), 0, 0, id);
+      look().forEach((piece, i) => piece.forEach((part, k) => expect(part).toBe(plain[i][k])));
+      kart.release();
     }
   });
 

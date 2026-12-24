@@ -332,7 +332,7 @@ function add(parent: Object3D, shape: Baked, style: WheelStyle, graphics: Graphi
 export function mountWheels(id: string, bodyId: string, body: KartParts, graphics: Graphics) {
   if (!Object.hasOwn(STYLES, id)) return null;
   const style = id as WheelStyle;
-  const skin: Mesh[] = [], added: Object3D[] = [];
+  const skin: Mesh[] = [], added: Object3D[] = [], pads: Group[] = [];
   const stock: { spin: Mesh; geometry: BufferGeometry; material: Material | Material[]; ink: Object3D[] }[] = [];
 
   for (const { spin } of body.wheels) {
@@ -372,6 +372,7 @@ export function mountWheels(id: string, bodyId: string, body: KartParts, graphic
       : e.kind === 'trim' ? trim(style, e.radius, e.width) : wheel(style, cover(style, e.radius), e.width, true));
     skin.push(...add(holder, shape, style, graphics));
     body[e.on].add(holder);
+    if (e.kind === 'pad') pads.push(holder);
     added.push(holder);
   }
 
@@ -380,6 +381,8 @@ export function mountWheels(id: string, bodyId: string, body: KartParts, graphic
     id: style,
     /** Extra meshes to include in a damage flash. The host's own wheel meshes are not repeated here. */
     skin,
+    /** Hover pad sleeves, on the one body that has pads instead of wheels. */
+    pads,
     /** Puts the original wheels back. Safe to call twice. */
     release() {
       if (released) return;

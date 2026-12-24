@@ -9,15 +9,31 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Milestone 2A, weapons and combat practice: complete, as reported by the user on 2026-12-24.**
 - **Phase 2B, Batch 2B.1 (Gully Cricket, Jaldi Wahan Se Hato, MKB Aag): complete, as reported by the user.** Batches 2B.2 to 2B.4 are not started.
 - **Phases 2C.1 (audio and garage) and 2C.2 (twelve drivers) are complete, as reported by the user.**
-- **Phase 2C.3, kart bodies** has all six bodies in the Garage and solo practice. Owner playtest pending.
-- **Phase 2C.4 Task A** is complete as reported by the user. The [cosmetic assets](phase-2c4/TASK-A-HANDOFF.md) remain isolated. Style integration has not started.
+- **Phase 2C.3** is complete, as reported by the user on 2026-12-24.
+- **Phase 2C.4, headgear, wheels and paint**: Tasks A and B are built and tested. Owner playtest pending. 2C.5 has not started.
 - Milestones 3 to 5: not started. Do not start one until the user approves the one before it.
 
 ## Next action
 
-Playtest the six karts in `npm run dev`. Press Escape, open Garage and try Capybara in Checkout. Rotate the basket, switch to Bunker, then select Goldfish. Try the pair in practice, reset, drift, fire and switch back to Apex. Stop at 2C.3 Task B.
+Playtest the Style tab in `npm run dev`. Press Escape, open Garage and pick Frog, Checkout, Duck Pilot, Donut Drift and Galaxy. Switch only the body to Phantom, then Bunker, then back. Press Original, try the rest in practice, then hit a wall. Stop at 2C.4 Task B.
 
 Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
+
+## Phase 2C.4 · Headgear, wheels and paint · Task B (2026-12-24)
+
+All 18 cosmetics can be chosen in the Garage's **Style** tab and worn in solo practice. Details and limits are in the [Task B handoff](phase-2c4/TASK-B-HANDOFF.md).
+
+- `KartView.dress({ headgear, wheels, paint, primary, secondary })` holds the look. Slots are independent, survive driver and body swaps, and an unknown ID clears only its own slot. The simulation knows nothing about them.
+- Two additions beyond the brief, requested by the user: **primary and secondary colours** for every paint including Original, and **moving paint**. Both live in `cosmetics/coat.ts`. Picking a finish starts it in its own colours, and Original clears colours too.
+- Hats rattle and paint flares after a knock. Paint moves faster with speed. All of it holds still with reduced motion.
+- Knockout debris keeps the styled wheels, pads and finish.
+- Tile pictures are cached renders of the current driver or kart, taken by a second, hidden kart. The Garage camera now leaves room for hats. Reload still restores the defaults and Save look stays disabled.
+
+[Six reference builds](phase-2c4/implemented/task-b/builds.png) · [Style tab](phase-2c4/implemented/task-b/style-headgear.png) · [Colours](phase-2c4/implemented/task-b/style-colours.png) · [Narrow screen](phase-2c4/implemented/task-b/style-paint-narrow.png) · [Weapons, shield, drift, knockout](phase-2c4/implemented/task-b/effects.png)
+
+Verified on `main` in headless Chrome on Apple M5: both type checks, the production build, 402 Vitest tests and 78 Playwright tests. All 90 rows of `QA.csv` were applied by a test and reviewed as pictures, front and rear. Six dressed builds matched plain Apex tick for tick over 150 ticks. Uncapped at 1080p, dressing a kart added about 0.1 to 0.25 ms to a mean frame of about 2 ms. Geometry, texture, shader and heap totals stayed flat over 4,200 rounds of switching. Not verified: owner review, real phones, integrated graphics, assistive technology, Safari and Firefox.
+
+Browser tests can run as separate groups at once, but only at normal frame pacing. Several uncapped runs together overload the GPU and time out.
 
 ## Phase 2C.3 · Kart bodies · Task B (2026-12-24)
 
