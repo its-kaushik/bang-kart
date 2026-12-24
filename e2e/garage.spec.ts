@@ -14,7 +14,7 @@ test.afterEach(({ page }) => expect(problems.get(page), 'console problems').toEq
 
 const STEP = Math.PI / 12;
 const load = async (page: Page, url = '/') => {
-  await page.goto(url);
+  await page.goto(url.includes('?') ? url.replace('?', '?practice&') : '/?practice');
   await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
 };
 const enter = async (page: Page) => {

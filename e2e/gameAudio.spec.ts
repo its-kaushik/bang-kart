@@ -10,7 +10,7 @@ test.beforeEach(({ page }) => {
   page.on('pageerror', (e) => problems.push(e.message));
 });
 const open = async (page: Page, url = '/?dummies=0') => {
-  await page.goto(url);
+  await page.goto(url.includes('?') ? url.replace('?', '?practice&') : '/?practice');
   await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5
     && Object.values(kartDev.audio.stats().files).length > 60 && Object.values(kartDev.audio.stats().files).every((s) => s === 'ready'));
   await page.keyboard.press('x');

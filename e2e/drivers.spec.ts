@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(({ page }) => expect(problems.get(page), 'console problems').toEqual([]));
 
 const load = async (page: Page, url = '/') => {
-  await page.goto(url);
+  await page.goto(url.includes('?') ? url.replace('?', '?practice&') : '/?practice');
   await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
 };
 const tile = (page: Page, name: string) => page.getByRole('button', { name, exact: true });

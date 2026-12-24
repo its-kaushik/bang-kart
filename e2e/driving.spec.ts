@@ -15,7 +15,7 @@ test.afterEach(({ page }) => expect(problems.get(page), 'console problems').toEq
 
 // These tests measure driving, so they run without practice dummies in the way.
 const open = async (page: Page, url = '/?dummies=0') => {
-  await page.goto(url);
+  await page.goto(url.includes('?') ? url.replace('?', '?practice&') : '/?practice');
   await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
 };
 const state = (page: Page) => page.evaluate(() => kartDev.state());

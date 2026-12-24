@@ -30,7 +30,7 @@ export class Cues {
   private flames = new Set<number>();
   private ignited = new Map<number, number>();
 
-  constructor(private world: World, private me: number) {}
+  constructor(private world: World, public me: number) {}
 
   listen(fn: (cue: Cue) => void) {
     this.listeners.add(fn);
@@ -44,6 +44,12 @@ export class Cues {
   /** Ends every loop at once, for pausing, resetting and leaving the page. */
   silence() {
     for (const id of [...this.flames]) this.flame(id, false);
+  }
+
+  /** A new match counts its ticks and pickups from the start again. */
+  reset() {
+    this.silence();
+    this.ignited.clear();
   }
 
   private send(kind: Cue['kind'], id: string, fighter: number, phase: Cue['phase'] = 'play', mine = fighter === this.me) {

@@ -3,6 +3,7 @@ import { MathUtils } from 'three';
 import { findBody } from '../bodies';
 import { DEFAULTS, FACTORY, nameOf as styleName, ownColours, PLAIN, STYLE_SLOTS } from '../cosmetics';
 import { DRIVERS, type DriverId } from '../drivers';
+import { DEFAULT_LOOK } from '../../shared/net/looks';
 import { MARKUP, SUBS, TABS, type Sub, type Tab } from './markup';
 import type { Look, Portrait, Stage } from './stage';
 
@@ -13,6 +14,10 @@ const DRAG_TURN = 760;
 const TURN_KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 
 const SLOTS = ['driver', 'body', ...STYLE_SLOTS] as const;
+/** Where the garage was opened from decides what its button does. */
+export interface Visit { action: string; note: string }
+const PRACTICE: Visit = { action: 'Try in practice', note: 'For this practice run only' };
+
 const nameOf = (id: DriverId) => DRIVERS.find((d) => d.id === id)!.name;
 
 /** The garage screen. While open it owns the keyboard, and the paused menu waits underneath. */
@@ -31,8 +36,9 @@ export class Garage {
   private unpainted: { art: HTMLElement; subject: Portrait; key: string }[] = [];
   /** Finished pictures, one per tile and host. */
   private pictures = new Map<string, HTMLImageElement>();
-  /** The practice look lasts until reload. Preview changes replace only picked. */
-  private equipped: Look = { driver: 'rookie', body: 'apex', ...PLAIN };
+  private visit = PRACTICE;
+  /** The look in use, until reload. Preview changes replace only picked. */
+  equipped: Look = { ...DEFAULT_LOOK };
   private picked = this.equipped;
   private scrolled: Partial<Record<Tab, number>> = {};
   private drag: { id: number; x: number } | null = null;
@@ -60,7 +66,7 @@ export class Garage {
     this.tiles = SLOTS.flatMap((slot) => [...root.querySelectorAll<HTMLButtonElement>(`button[data-${slot}]`)].map((button) => {
       const id = button.dataset[slot]!;
       // A finish always starts in its own colours, so it matches its picture, and Original is the exact factory paint.
-      const fresh = slot === 'paint' ? { primary: FACTORY, secondary: FACTORY } : {};
+      const fresh = slot === 'paint' ? { primary: FACTORY, secondary: FACTORY } as const : {};
       button.onclick = () => {
         this.pick({ ...this.picked, [slot]: id, ...fresh });
         this.on.picked?.(slot, id);
@@ -88,9 +94,11 @@ export class Garage {
     return this.root.querySelector<T>(selector)!;
   }
 
-  enter() {
+  enter(visit = PRACTICE) {
     if (this.open) return;
     this.open = true;
+    this.visit = visit;
+    this.find('.g-try').textContent = visit.action;
     this.on.enter();
     // The game's own panels keep their state and are only covered. See garage.css.
     document.body.classList.add('in-garage');
@@ -233,7 +241,7 @@ export class Garage {
     const driving = tab === 'driver' || tab === 'kart' || tab === 'style';
     this.find('.g-try').hidden = !driving;
     this.find('.g-save:not(.g-try)').hidden = driving;
-    this.find('#g-save-note').textContent = driving ? 'For this practice run only'
+    this.find('#g-save-note').textContent = driving ? this.visit.note
       : this.equipped.driver === 'rookie' && this.equipped.body === 'apex' && !this.styled ? 'Default look equipped'
       : `Trying ${nameOf(this.equipped.driver)} in ${findBody(this.equipped.body).name}${this.styled ? ', styled' : ''}`;
   }

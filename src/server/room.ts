@@ -1,0 +1,378 @@
+import { randomBytes, randomInt } from 'node:crypto';
+import { COMBAT } from '../shared/combat/config';
+import { clearBurn, clearWeapon, fighterById } from '../shared/combat/damage';
+import type { CombatEvent, CombatInput, Fighter, World } from '../shared/combat/types';
+import { addFighter, chooseSpawn, createWorld, equip, revealCrates, spawnFighter, stepWorld } from '../shared/combat/world';
+import { DEPOT_07 } from '../shared/map';
+import { MATCH, NET, ROOM } from '../shared/net/config';
+import { encodeWorld } from '../shared/net/codec';
+import type { Look } from '../shared/net/looks';
+import { uniqueName } from '../shared/net/names';
+import type { DevCommand, LeftReason, MemberView, Notice, Phase, ResultRow, RoomView, ServerToClient } from '../shared/net/protocol';
+import { endTick, FIRE_BIT, inputAt, rank } from '../shared/net/rules';
+import { createKart } from '../shared/kart';
+import { SIM } from '../shared/tuning';
+
+/** How a room talks to one browser. A socket in production, an array in tests. */
+export interface Link {
+  emit<K extends keyof ServerToClient>(event: K, ...args: Parameters<ServerToClient[K]>): void;
+}
+
+export interface Member {
+  id: number;
+  slot: number;
+  name: string;
+  look: Look;
+  token: string;
+  link: Link | null;
+  droppedAt: number;
+  fighter: number;
+  ping: number;
+  /** Controls received but not yet used, by the tick they are for. */
+  inputs: Map<number, number>;
+  newest: number;
+  /** Controls in use, repeated while nothing newer has arrived. */
+  bits: number;
+  /** Ticks since anything arrived in time. */
+  quiet: number;
+  /** Fire was tapped on a tick that arrived too late. It counts on the next one. */
+  tap: boolean;
+  missed: number;
+}
+
+const TICK_MS = 1000 / SIM.tickRate;
+/** Ticks run in one go after a stall. Anything beyond is dropped, so a hiccup cannot snowball. */
+const MAX_BURST = 15;
+const round = (v: number) => Math.round(v * 100) / 100;
+
+/** One private room: who is in it, and the match they are playing. Knows nothing about sockets or other rooms. */
+export class Room {
+  readonly members: Member[] = [];
+  host = 0;
+  phase: Phase = 'lobby';
+  match = 0;
+  seconds: number = MATCH.duration;
+  world: World | null = null;
+  results: ResultRow[] | null = null;
+  /** Milliseconds spent on each recent tick is reported here. */
+  onTick: (ms: number) => void = () => undefined;
+  private solo = false;
+  private nextMember = 1;
+  private clock = 0;
+  private sentAt = 0;
+  private events: CombatEvent[] = [];
+  private nextEvent = 1;
+  private bits = new Map<number, number>();
+  private controls = new Map<number, CombatInput>();
+
+  constructor(readonly code: string, readonly dev = false) {}
+
+  get empty() {
+    return this.members.length === 0;
+  }
+  get connected() {
+    return this.members.filter((m) => m.link).length;
+  }
+  get full() {
+    return this.members.length >= ROOM.maxPlayers;
+  }
+
+  view(): RoomView {
+    const members: MemberView[] = this.members.map(({ id, slot, name, look, link, fighter }) => ({ id, slot, name, look, connected: !!link, fighter }));
+    return {
+      code: this.code, host: this.host, phase: this.phase, match: this.match, seconds: this.seconds, max: ROOM.maxPlayers,
+      members, results: this.results, dev: this.dev,
+    };
+  }
+
+  private all<K extends keyof ServerToClient>(event: K, ...args: Parameters<ServerToClient[K]>) {
+    for (const m of this.members) m.link?.emit(event, ...args);
+  }
+  share() {
+    this.all('room', this.view());
+  }
+  private tell(n: Notice, name?: string) {
+    this.all('notice', n, name);
+  }
+
+  // People
+
+  join(name: string, look: Look, link: Link): Member {
+    const slots = new Set(this.members.map((m) => m.slot));
+    let slot = 0;
+    while (slots.has(slot)) slot++;
+    const m: Member = {
+      id: this.nextMember++, slot, name: uniqueName(name, this.members.map((o) => o.name)), look, token: randomBytes(24).toString('base64url'),
+      link, droppedAt: 0, fighter: 0, ping: 0, inputs: new Map(), newest: 0, bits: 0, quiet: 0, tap: false, missed: 0,
+    };
+    this.members.push(m);
+    if (!this.members.some((o) => o.id === this.host)) this.host = m.id;
+    if (this.phase === 'playing') this.enter(m);
+    return m;
+  }
+
+  /** Gives a member back their place. Their old connection, if any, is told it was replaced. */
+  resume(m: Member, link: Link) {
+    if (m.link && m.link !== link) m.link.emit('left', 'replaced');
+    m.link = link;
+    this.freshInputs(m);
+    const f = this.fighterOf(m);
+    if (this.world && f?.away) spawnFighter(this.world, f, chooseSpawn(this.world, f), COMBAT.protection);
+  }
+
+  drop(m: Member, now: number) {
+    m.link = null;
+    m.droppedAt = now;
+    this.freshInputs(m);
+    this.share();
+  }
+
+  /** Takes someone out for good. */
+  remove(m: Member, reason?: LeftReason) {
+    const i = this.members.indexOf(m);
+    if (i < 0) return;
+    if (reason) m.link?.emit('left', reason);
+    m.link = null;
+    this.members.splice(i, 1);
+    if (this.world) {
+      this.world.fighters = this.world.fighters.filter((f) => f.id !== m.fighter);
+      this.bits.delete(m.fighter);
+      this.controls.delete(m.fighter);
+    }
+    if (this.host === m.id && this.members.length) {
+      const next = this.members.find((o) => o.link) ?? this.members[0];
+      this.host = next.id;
+      this.tell('host-changed', next.name);
+    }
+    if (this.phase === 'playing' && this.members.length < ROOM.minPlayers && !this.solo) {
+      this.toLobby();
+      this.tell('alone');
+    } else this.share();
+  }
+
+  setLook(m: Member, look: Look) {
+    // Mid-match the kart keeps the look it started with.
+    if (this.phase === 'playing') return;
+    m.look = look;
+    this.share();
+  }
+
+  // Match
+
+  canStart(m: Member) {
+    return m.id === this.host && (this.connected >= ROOM.minPlayers || (this.dev && this.solo && this.connected > 0));
+  }
+
+  /** Starts a match, or restarts the current one. Everything from before is thrown away with the old world. */
+  start(now: number) {
+    const again = this.phase === 'playing';
+    this.match++;
+    this.phase = 'playing';
+    this.results = null;
+    this.world = createWorld(DEPOT_07, randomInt(2 ** 32));
+    this.events = [];
+    this.nextEvent = 1;
+    this.bits.clear();
+    this.controls.clear();
+    this.clock = now;
+    this.sentAt = 0;
+    const spawns = [...DEPOT_07.spawns];
+    for (let i = spawns.length - 1; i > 0; i--) {
+      const j = randomInt(i + 1);
+      [spawns[i], spawns[j]] = [spawns[j], spawns[i]];
+    }
+    this.members.forEach((m, i) => {
+      const f = addFighter(this.world!, { name: m.name, at: spawns[i] });
+      m.fighter = f.id;
+      this.freshInputs(m);
+      if (!m.link) this.park(f);
+    });
+    this.share();
+    if (again) this.tell('match-restarted');
+  }
+
+  toLobby() {
+    this.phase = 'lobby';
+    this.world = null;
+    this.results = null;
+    this.solo = false;
+    for (const m of this.members) m.fighter = 0;
+    this.share();
+  }
+
+  private finish() {
+    const rows = this.members.map((m) => {
+      const f = this.fighterOf(m);
+      return { id: m.id, slot: m.slot, name: m.name, look: m.look, kos: f?.kos ?? 0, deaths: f?.deaths ?? 0 };
+    });
+    this.results = rank(rows);
+    this.phase = 'results';
+    this.world = null;
+    for (const m of this.members) m.fighter = 0;
+    this.share();
+  }
+
+  private fighterOf(m: Member): Fighter | undefined {
+    return this.world ? fighterById(this.world, m.fighter) : undefined;
+  }
+
+  private enter(m: Member) {
+    const { world } = this;
+    if (!world) return;
+    const f = addFighter(world, { name: m.name, at: DEPOT_07.spawns[0] });
+    m.fighter = f.id;
+    spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
+  }
+
+  /** Off the track: nothing can hit it, and it blocks nobody. Its score stays. */
+  private park(f: Fighter) {
+    f.alive = false;
+    f.away = true;
+    f.kart.vx = f.kart.vz = f.kart.yawRate = 0;
+    clearWeapon(f);
+    clearBurn(f);
+  }
+
+  // Controls
+
+  private freshInputs(m: Member) {
+    m.inputs.clear();
+    m.newest = m.bits = m.quiet = m.missed = 0;
+    m.tap = false;
+  }
+
+  /** `first` is the tick the first byte is for. The caller has checked the types. */
+  input(m: Member, match: number, first: number, bits: readonly number[]) {
+    const { world } = this;
+    if (!world || match !== this.match) return;
+    bits.forEach((b, i) => {
+      const tick = first + i;
+      if (tick > world.tick + NET.maxAheadTicks) return;
+      if (tick <= world.tick) {
+        // Too late to steer with, but a tap of the fire button is never lost.
+        if (b & FIRE_BIT && !(m.bits & FIRE_BIT)) m.tap = true;
+        return;
+      }
+      // The first answer for a tick stands.
+      if (!m.inputs.has(tick)) m.inputs.set(tick, b);
+      m.newest = Math.max(m.newest, tick);
+    });
+  }
+
+  private take(m: Member, tick: number): number {
+    const b = m.inputs.get(tick);
+    if (b === undefined) {
+      m.quiet++;
+      if (m.link) m.missed++;
+      if (m.quiet > NET.inputTimeout * SIM.tickRate) m.bits = 0;
+    } else {
+      m.inputs.delete(tick);
+      m.quiet = 0;
+      m.bits = b;
+    }
+    if (!m.tap) return m.bits;
+    m.tap = false;
+    return m.bits | FIRE_BIT;
+  }
+
+  // Time
+
+  /** Call often. Runs whatever ticks are due, then sends a snapshot if it is time. `now` is in ms. */
+  advance(now: number) {
+    for (const m of [...this.members]) {
+      if (m.link) continue;
+      if (now - m.droppedAt >= ROOM.grace * 1000) this.remove(m);
+      else if (now - m.droppedAt >= ROOM.parkAfter * 1000) {
+        const f = this.fighterOf(m);
+        if (f && !f.away) this.park(f);
+      }
+    }
+    // With nobody watching, the match waits.
+    if (!this.world || !this.connected) {
+      this.clock = now;
+      return;
+    }
+    let due = Math.floor((now - this.clock) / TICK_MS + 1e-6);
+    if (due > MAX_BURST) {
+      this.clock = now - MAX_BURST * TICK_MS;
+      due = MAX_BURST;
+    }
+    for (; due > 0 && this.world; due--) {
+      this.clock += TICK_MS;
+      this.tick();
+    }
+    if (this.world && this.world.tick - this.sentAt >= NET.snapshotTicks) this.send();
+  }
+
+  private tick() {
+    const world = this.world!;
+    const began = performance.now();
+    const tick = world.tick + 1;
+    for (const m of this.members) {
+      const b = this.take(m, tick);
+      this.bits.set(m.fighter, b);
+      this.controls.set(m.fighter, inputAt(tick, b));
+    }
+    stepWorld(world, this.controls);
+    for (const e of world.events) this.record(e);
+    if (tick >= endTick(this.seconds)) {
+      this.send();
+      this.finish();
+    }
+    this.onTick(performance.now() - began);
+  }
+
+  /** Queues an event for the next snapshot, joining streams of tiny ones into one. */
+  private record(e: CombatEvent) {
+    // Every client works these out for itself, from motion it already has.
+    if (e.type === 'bounce' || e.type === 'bump' || e.type === 'flameStart' || e.type === 'flameStop') return;
+    if (e.type === 'damage' || e.type === 'blocked') {
+      const same = this.events.find((o) => o.type === e.type && o.target === e.target && o.attacker === e.attacker && o.weapon === e.weapon
+        && (o.type !== 'damage' || e.type !== 'damage' || o.burn === e.burn));
+      if (same) {
+        if (same.type === 'damage' && e.type === 'damage') same.amount = round(same.amount + e.amount);
+        return;
+      }
+    }
+    const copy: Record<string, unknown> = { ...e };
+    for (const [k, v] of Object.entries(copy)) if (typeof v === 'number') copy[k] = round(v);
+    this.events.push(copy as CombatEvent);
+  }
+
+  private send() {
+    const world = this.world!;
+    this.sentAt = world.tick;
+    revealCrates(world);
+    const data = encodeWorld(world, this.bits);
+    for (const m of this.members) {
+      m.link?.emit('s', this.match, m.newest - world.tick, m.missed, data, this.nextEvent, this.events);
+      m.missed = 0;
+    }
+    this.nextEvent += this.events.length;
+    this.events = [];
+  }
+
+  sharePings() {
+    this.all('pings', this.members.map((m) => [m.id, m.link ? Math.round(m.ping) : -1]));
+  }
+
+  /** Test commands, for development servers only. */
+  command(c: DevCommand) {
+    if (!this.dev) return;
+    if (c.do === 'solo') this.solo = true;
+    else if (c.do === 'seconds') {
+      this.seconds = Math.min(600, Math.max(1, Number(c.seconds) || MATCH.duration));
+      this.share();
+    } else {
+      const m = this.members.find((o) => o.id === c.member);
+      const f = m && this.fighterOf(m);
+      if (!f) return;
+      if (c.do === 'equip') equip(f, c.weapon);
+      else if (c.do === 'hp') f.hp = c.hp;
+      else {
+        Object.assign(f.kart, createKart(c.x, c.z, c.yaw));
+        f.protection = 0;
+      }
+    }
+  }
+}

@@ -128,9 +128,32 @@ export class GameAudio {
     if (body in ENGINES) this.preview = { body: body as BodyId, age: 0 };
   }
 
+  /** Ends every sound that goes on by itself, and forgets the match. For leaving play, or starting again. */
+  silence() {
+    for (const id of this.rigs.keys()) this.stop(id);
+    for (const id of this.rockets) this.audio.stopStream(`rocket${id}`);
+    this.audio.stopStream('wind');
+    this.stopEngine('preview');
+    this.rigs.clear();
+    this.rockets.clear();
+    this.last.clear();
+    this.preview = null;
+    this.alarm = 0;
+  }
+
+  private stop(id: number) {
+    this.stopEngine(`kart${id}`);
+    for (const part of ['skid', 'scrape', 'brake', 'reverse', 'shield']) this.audio.stopStream(`kart${id}.${part}`);
+  }
+
   /** Call once per drawn frame, after the listener has moved. */
   frame(dt: number, paused: boolean) {
     this.showOff(dt);
+    // Someone may have left the match.
+    for (const id of this.rigs.keys()) if (!this.world.fighters.some((f) => f.id === id)) {
+      this.stop(id);
+      this.rigs.delete(id);
+    }
     for (const f of this.world.fighters) this.kart(f, dt, paused || !f.alive);
     this.flights(paused);
     this.alarm = Math.max(0, this.alarm - dt);
@@ -148,7 +171,11 @@ export class GameAudio {
       this.audio.stream(`${id}.${i}`, layer.key, { gain: gain * layer.share, rate: layer.rate, cutoff, at, bus: 'engine' });
     }
     // Karts have different numbers of recordings, so a swap can leave one behind.
-    for (let i = blend(body, 0).length; i < MOST_LAYERS; i++) this.audio.stopStream(`${id}.${i}`);
+    this.stopEngine(id, blend(body, 0).length);
+  }
+
+  private stopEngine(id: string, from = 0) {
+    for (let i = from; i < MOST_LAYERS; i++) this.audio.stopStream(`${id}.${i}`);
   }
 
   private kart(f: Fighter, dt: number, silent: boolean) {

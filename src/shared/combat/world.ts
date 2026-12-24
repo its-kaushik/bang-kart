@@ -26,7 +26,7 @@ export function createWorld(map: ArenaMap, seed = 1): World {
     projectiles: [],
     mines: [],
     fires: [],
-    pickups: map.pickups.map((p, id) => ({ id, x: p.x, z: p.z, wait: 0 })),
+    pickups: map.pickups.map((p, id) => ({ id, x: p.x, z: p.z, wait: 0, holds: null })),
     pending: [],
     events: [],
   };
@@ -37,7 +37,7 @@ export interface FighterOptions { name: string; at: Spawn; collects?: boolean; h
 export function addFighter(world: World, o: FighterOptions): Fighter {
   const f: Fighter = {
     id: world.nextId++, name: o.name, kart: createKart(o.at.x, o.at.z, o.at.yaw), contact: createEvents(),
-    hp: COMBAT.maxHp, alive: true, respawn: 0, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
+    hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
     flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false,
     burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
   };
@@ -61,6 +61,7 @@ export function spawnFighter(world: World, f: Fighter, at: Spawn, protection = 0
   clearBurn(f);
   f.hp = COMBAT.maxHp;
   f.alive = true;
+  f.away = false;
   f.respawn = 0;
   f.protection = ticks(protection);
   world.events.push({ type: 'respawn', fighter: f.id });
@@ -94,10 +95,27 @@ function randomWeapon(world: World): WeaponId {
   return WEAPON_IDS[0];
 }
 
-function stepPickups(world: World) {
+/** Online, a kart this close to a crate is about to take it, so its browser may know what it holds. */
+const REVEAL = 14;
+
+/**
+ * Draws the contents of crates that an empty-handed kart is about to reach, so collecting can be shown at once.
+ * The rest stay undrawn, and nobody can look ahead.
+ */
+export function revealCrates(world: World) {
+  for (const p of world.pickups) {
+    if (p.wait || p.holds) continue;
+    if (world.fighters.some((f) => f.alive && f.collects && !f.weapon && Math.hypot(f.kart.x - p.x, f.kart.z - p.z) < REVEAL)) p.holds = randomWeapon(world);
+  }
+}
+
+/** With `guess`, only that fighter collects, and only when the contents are already known. */
+function stepPickups(world: World, guess?: Fighter) {
   for (const p of world.pickups) {
     if (p.wait > 0) {
-      if (--p.wait === 0) world.events.push({ type: 'pickupReady', pickup: p.id });
+      // Only the server says when a crate is back.
+      if (guess) p.wait = Math.max(1, p.wait - 1);
+      else if (--p.wait === 0) world.events.push({ type: 'pickupReady', pickup: p.id });
       continue;
     }
     // The closest empty-handed kart gets it. Exactly one ever does.
@@ -110,8 +128,9 @@ function stepPickups(world: World) {
       nearest = d;
       taker = f;
     }
-    if (!taker) continue;
-    const weapon = randomWeapon(world);
+    if (!taker || (guess && (taker !== guess || !p.holds))) continue;
+    const weapon = p.holds ?? randomWeapon(world);
+    p.holds = null;
     equip(taker, weapon);
     p.wait = ticks(PICKUPS.respawn);
     world.events.push({ type: 'pickup', pickup: p.id, fighter: taker.id, weapon });
@@ -121,8 +140,11 @@ function stepPickups(world: World) {
 /**
  * Advances everything by one tick. The same world and inputs always give the same result.
  * Read `world.events` before the next call; it is emptied each time.
+ *
+ * An online client guesses ahead with `authority` off. Everything still moves and fires the same way, but
+ * nobody is hurt or respawns until the server says so. Only `guess`, the local player, may collect a crate.
  */
-export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>) {
+export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>, authority = true, guess?: Fighter) {
   world.tick++;
   world.events.length = 0;
 
@@ -131,7 +153,9 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
       if (f.cooldown > 0) f.cooldown--;
       if (f.protection > 0) f.protection--;
       stepKart(f.kart, inputs.get(f.id) ?? NO_COMBAT_INPUT, world.arena.solids, SIM.dt, f.contact);
-    } else if (--f.respawn <= 0) spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
+    } else if (f.away) continue;
+    else if (!authority) f.respawn = Math.max(1, f.respawn - 1);
+    else if (--f.respawn <= 0) spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
   }
   stepContacts(world);
 
@@ -145,7 +169,8 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
   stepBurns(world);
   stepProjectiles(world);
   stepMines(world);
-  settleDamage(world);
+  if (authority) settleDamage(world);
+  else world.pending.length = 0;
   // After damage, so a knockout or reset also ends the flames.
   for (const f of world.fighters) {
     if (f.flaming === f.flameOn) continue;
@@ -153,5 +178,6 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
     world.events.push({ type: f.flaming ? 'flameStart' : 'flameStop', fighter: f.id });
   }
   // Last, so a crate cannot be used on the tick it is collected.
-  stepPickups(world);
+  if (authority) stepPickups(world);
+  else if (guess) stepPickups(world, guess);
 }

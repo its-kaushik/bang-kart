@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><title>Depot 07 | Victory animations</title>
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:,">
+<style>
+  :root { font: 700 16px "Baloo 2", sans-serif; color: #191632; --cream: #fff4d9; --ink: #191632; }
+  body { margin: 0; background: #12182d; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 1fr 300px; }
+  main { position: relative; min-width: 0; touch-action: none; }
+  main canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  aside { background: var(--cream); border-left: 4px solid var(--ink); padding: 16px; overflow: auto; display: grid; gap: 14px; align-content: start; }
+  h1 { font: 800 24px/1.1 "Baloo 2"; margin: 0; }
+  button, select { font: inherit; color: inherit; background: #fff; border: 3px solid var(--ink); border-radius: 10px; padding: 6px 10px; cursor: pointer; }
+  button:hover { background: #ffe58a; } button[aria-pressed=true] { background: #f6b820; }
+  :focus-visible { outline: 3px solid #8133c8; outline-offset: 2px; }
+  #acts, .row { display: grid; gap: 8px; } .row { grid-template-columns: 1fr 1fr; }
+  label { display: grid; gap: 2px; font-size: 14px; } label.tick { display: flex; gap: 8px; align-items: center; font-size: 16px; }
+  select, input[type=range] { width: 100%; box-sizing: border-box; accent-color: #8133c8; }
+  output { font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) { body { grid-template: 55vh 1fr / 1fr; } aside { border-left: 0; border-top: 4px solid var(--ink); } #acts { grid-template-columns: 1fr 1fr; } }
+</style>
+<main><canvas id="view"></canvas></main>
+<aside>
+  <h1>Victory animations</h1>
+  <div id="acts"></div>
+  <div class="row"><button id="play">Pause</button><button id="replay">Replay</button></div>
+  <label><span>Time <output id="clock"></output></span><input id="scrub" type="range" min="0" max="1000" value="0"></label>
+  <label>Speed<select id="speed"><option value="1">Normal</option><option value=".5">Half</option><option value=".25">Quarter</option></select></label>
+  <div class="row" id="looks"></div>
+  <button id="shuffle">Random look</button>
+  <label class="tick"><input type="checkbox" id="loop" checked> Repeat</label>
+  <label class="tick"><input type="checkbox" id="sound"> Sound</label>
+  <label class="tick"><input type="checkbox" id="still"> Reduced motion</label>
+</aside>
+<script type="module">
+import '@fontsource/baloo-2/700.css';
+import '@fontsource/baloo-2/800.css';
+import { NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { Graphics } from '../../src/client/cel';
+import { buildArena } from '../../src/client/arenaView';
+import { KartView } from '../../src/client/kartView';
+import { DEPOT_07 } from '../../src/shared/map';
+import { createKart, NO_INPUT } from '../../src/shared/kart';
+import { DRIVERS } from '../../src/client/drivers';
+import { BODIES } from '../../src/client/bodies';
+import { DEFAULTS, HEADGEAR, PAINTS, WHEELS } from '../../src/client/cosmetics';
+import { playVictory, VICTORIES } from '../../src/client/victory';
+
+const $ = id => document.getElementById(id);
+await document.fonts.load('800 24px "Baloo 2"');
+const scene = new Scene(), graphics = new Graphics();
+buildArena(scene, DEPOT_07, graphics).centre.visible = false;
+const renderer = new WebGLRenderer({ canvas: $('view'), antialias: true, preserveDrawingBuffer: true });
+renderer.toneMapping = NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = PCFShadowMap;
+graphics.setInk(1.2);
+const state = createKart(0, 0, 0);
+const VIEW = .6;
+const camera = new PerspectiveCamera(31, 1, .1, 420);
+/** Fits kart, props and lettering. `spin` orbits, for checking other sides. */
+function frame(w, h, spin = 0, zoom = 1) {
+  camera.aspect = w / h;
+  const far = Math.max(6.9, 9.2 / Math.min(camera.aspect, 1.6)) / zoom, a = VIEW + spin;
+  const [cx, cz] = [.42, .1];
+  camera.position.set(cx + Math.sin(a) * far * .96, 1.25 + far * .235, cz + Math.cos(a) * far * .96);
+  camera.lookAt(cx, 1.12, cz);
+  camera.updateProjectionMatrix();
+}
+/** A finished look on a new kart, with the act drawn at `t`. */
+function build(id, look = {}, t = 0, still = false) {
+  const kart = new KartView(0xd9402b, graphics, 0xff3024, look.body);
+  scene.add(kart.root);
+  kart.setDriver(look.driver ?? 'rookie');
+  kart.dress(look);
+  kart.showroom = true;
+  kart.update(state, NO_INPUT, 1 / 60, 0);
+  const act = playVictory(id, kart, graphics, { view: VIEW, still });
+  act?.seek(t);
+  return { kart, act };
+}
+window.kit = { scene, renderer, graphics, camera, frame, build, state, NO_INPUT, KartView, playVictory, VICTORIES, DRIVERS, BODIES, HEADGEAR, WHEELS, PAINTS };
+
+if (new URLSearchParams(location.search).has('capture')) {
+  document.body.style.display = 'block';
+  document.body.replaceChildren($('view'));
+} else {
+  const lists = { driver: DRIVERS, body: BODIES, headgear: [DEFAULTS.headgear, ...HEADGEAR], wheels: [DEFAULTS.wheels, ...WHEELS], paint: [DEFAULTS.paint, ...PAINTS] };
+  const LOOKS = { 'trophy-flex': ['raccoon', 'viper', 'crooked-crown', 'jelly-pop', 'galaxy'], 'deal-with-it': ['frog', 'ruckus', 'duck-pilot', 'road-spikes', 'molten-core'],
+    'money-rain': ['capybara', 'checkout', 'wind-up', 'donut-drift', 'liquid-chrome'], gigachad: ['shark', 'bunker', 'none', 'lava-flow', 'carbon-phantom'],
+    'grave-dancing': ['skull-rider', 'phantom', 'glitch-halo', 'neon-circuit', 'neon-tokyo'], 'accidental-launch': ['rookie', 'apex', 'turbo-prop', 'pole-position', 'comic-chaos'] };
+  const picks = {};
+  for (const [slot, list] of Object.entries(lists)) {
+    const label = document.createElement('label'), select = document.createElement('select');
+    label.append(slot[0].toUpperCase() + slot.slice(1), select);
+    for (const { id, name } of list) select.add(new Option(name, id));
+    select.onchange = () => start();
+    $('looks').append(label);
+    picks[slot] = select;
+  }
+  const wear = values => Object.values(picks).forEach((s, i) => { s.value = values[i]; });
+  let id = VICTORIES.find(v => v.id === location.hash.slice(1))?.id ?? VICTORIES[0].id, now = null, playing = true, spin = 0, zoom = 1;
+  // One context and one file per act. Nothing loads until sound is switched on.
+  let speakers = null, voice = null;
+  const files = new Map();
+  const hush = () => { voice?.stop(); voice = null; };
+  async function sing(from = 0) {
+    hush();
+    if (!$('sound').checked || !playing || $('speed').value !== '1' || $('still').checked) return;
+    speakers ??= new AudioContext();
+    const { sound } = VICTORIES.find(v => v.id === id), ticket = now;
+    if (!files.has(sound)) files.set(sound, fetch('/' + sound).then(r => r.arrayBuffer()).then(b => speakers.decodeAudioData(b)));
+    const buffer = await files.get(sound);
+    if (ticket !== now || !playing) return;
+    hush();
+    voice = new AudioBufferSourceNode(speakers, { buffer });
+    const level = new GainNode(speakers, { gain: .5 });
+    voice.connect(level).connect(speakers.destination);
+    voice.start(0, now.act?.running ? now.act.time : from);
+  }
+  function start() {
+    now?.act?.release();
+    now?.kart.release();
+    now = build(id, Object.fromEntries(Object.entries(picks).map(([k, s]) => [k, s.value])), 0, $('still').checked);
+    for (const b of $('acts').children) b.setAttribute('aria-pressed', b.value === id);
+    playing = true;
+    $('play').textContent = 'Pause';
+    void sing();
+  }
+  for (const v of VICTORIES) {
+    const b = document.createElement('button');
+    b.value = v.id; b.textContent = v.name;
+    b.onclick = () => { id = v.id; history.replaceState(null, '', '#' + id); wear(LOOKS[id]); start(); };
+    $('acts').append(b);
+  }
+  $('replay').onclick = $('sound').onchange = $('still').onchange = start;
+  $('speed').onchange = () => void sing();
+  $('play').onclick = () => {
+    if (!now.act?.running) return start();
+    playing = !playing;
+    $('play').textContent = playing ? 'Pause' : 'Play';
+    playing ? void sing() : hush();
+  };
+  $('shuffle').onclick = () => { for (const s of Object.values(picks)) s.selectedIndex = Math.floor(Math.random() * s.length); start(); };
+  $('scrub').oninput = () => {
+    if (!now.act?.running) start();
+    playing = false; hush();
+    $('play').textContent = 'Play';
+    now.act.seek($('scrub').value / 1000 * now.act.seconds * .9999);
+  };
+  const stage = $('view').parentElement;
+  stage.onpointermove = e => { if (e.buttons) spin -= e.movementX * .008; };
+  stage.ondblclick = () => { spin = 0; zoom = 1; };
+  stage.onwheel = e => { zoom = Math.min(2.5, Math.max(.6, zoom * Math.exp(-e.deltaY * .001))); };
+  wear(LOOKS[id]);
+  start();
+  let last = performance.now(), wait = 0;
+  requestAnimationFrame(function tick(time) {
+    requestAnimationFrame(tick);
+    const dt = Math.min(.05, (time - last) / 1000) * $('speed').value;
+    last = time;
+    const w = stage.clientWidth, h = stage.clientHeight, ratio = Math.min(devicePixelRatio, 1.5);
+    if (renderer.domElement.width !== Math.floor(w * ratio) || renderer.domElement.height !== Math.floor(h * ratio)) { renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); }
+    frame(w, h, spin, zoom);
+    now.kart.update(state, NO_INPUT, playing ? dt : 0, time / 1000);
+    if (playing && now.act.running) { now.act.update(dt); wait = 0; }
+    else if (now.act.running) now.act.seek(now.act.time);
+    else if ((wait += dt) > .6 && $('loop').checked) start();
+    const at = now.act.running ? now.act.time : now.act.seconds;
+    if (playing) $('scrub').value = at / now.act.seconds * 1000;
+    $('clock').textContent = `${at.toFixed(2)} / ${now.act.seconds.toFixed(1)} s`;
+    renderer.render(scene, camera);
+  });
+}
+window.READY = true;
+</script>
+</html>

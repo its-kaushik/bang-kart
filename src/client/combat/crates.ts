@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, Group, Mesh, PlaneGeometry, Scene, ShaderMaterial } from 'three';
+import { AdditiveBlending, Color, Group, Mesh, PlaneGeometry, Object3D, ShaderMaterial } from 'three';
 import { PICKUPS, ticks } from '../../shared/combat/config';
 import type { Pickup } from '../../shared/combat/types';
 import type { Graphics } from '../cel';
@@ -55,7 +55,7 @@ interface CrateView { root: Group; box: Mesh; mark: ShaderMaterial; light: Mesh;
 export class Crates {
   private views: CrateView[];
 
-  constructor(scene: Scene, pickups: readonly Pickup[], graphics: Graphics) {
+  constructor(scene: Object3D, pickups: readonly Pickup[], graphics: Graphics) {
     const make = crateModel(graphics);
     const floor = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     const column = new PlaneGeometry(1.24, 4.2).translate(0, 2.1, 0);

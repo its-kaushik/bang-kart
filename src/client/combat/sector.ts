@@ -1,4 +1,4 @@
-import { CylinderGeometry, DoubleSide, Group, Mesh, PlaneGeometry, Scene, ShaderMaterial } from 'three';
+import { CylinderGeometry, DoubleSide, Group, Mesh, PlaneGeometry, Object3D, ShaderMaterial } from 'three';
 import { BAT, HORN } from '../../shared/combat/config';
 
 /** Flat shape in kart space: +Z is ahead. `angle` is measured from there. */
@@ -97,7 +97,7 @@ export class Shockwaves {
   private waves: Wave[];
   private next = 0;
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     // A cylinder's own angle also starts at +Z, so the arc is centred by starting half of it early.
     const curve = new CylinderGeometry(1, 1, 1, 28, 1, true, -HORN.halfAngle, HORN.halfAngle * 2).translate(0, 0.5, 0);
     this.waves = Array.from({ length: 3 }, () => {

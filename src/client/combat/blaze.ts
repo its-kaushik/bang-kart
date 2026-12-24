@@ -1,4 +1,4 @@
-import { Color, ConeGeometry, DynamicDrawUsage, Float32BufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, Scene } from 'three';
+import { Color, ConeGeometry, DynamicDrawUsage, Float32BufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, Object3D } from 'three';
 import { FLAMETHROWER, ticks } from '../../shared/combat/config';
 import type { Fire } from '../../shared/combat/types';
 
@@ -25,7 +25,7 @@ export class Blaze {
   private mesh = new InstancedMesh(tongue(), new MeshBasicMaterial({ vertexColors: true, toneMapped: false }), COUNT);
   private m = new Matrix4();
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;

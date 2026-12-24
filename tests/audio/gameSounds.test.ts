@@ -124,6 +124,19 @@ describe('game sounds', () => {
     game.frame(1 / 60, true);
     expect([...streams.values()].every((g) => g === 0)).toBe(true);
   });
+  it('leaving a match, or another kart leaving it, stops every sound', () => {
+    const { w, me, other, streams, game, run } = setup();
+    run(20, { ...NO_COMBAT_INPUT, throttle: true });
+    expect([...streams.keys()].some((k) => k.startsWith(`kart${other.id}.`))).toBe(true);
+    w.fighters = w.fighters.filter((f) => f !== other);
+    game.frame(1 / 60, false);
+    expect([...streams.keys()].some((k) => k.startsWith(`kart${other.id}.`))).toBe(false);
+    expect([...streams.keys()].some((k) => k.startsWith(`kart${me.id}.`))).toBe(true);
+    game.rev('viper');
+    game.frame(1 / 60, false);
+    game.silence();
+    expect([...streams.keys()]).toEqual([]);
+  });
   it('warns on low health at a steady pace, not every frame', () => {
     const { me, run, count } = setup();
     me.hp = 20;
