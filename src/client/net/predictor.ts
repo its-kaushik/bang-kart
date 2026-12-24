@@ -60,6 +60,9 @@ export class Predictor {
   private outFirst = 0;
   private margins: number[] = [];
   private lateRuns = 0;
+  /** After a jump of the clock, the server's reports up to this tick are about the time before it. */
+  private settledAt = 0;
+  private jumped = false;
   private targetAt = 0;
   private lastEvent = 0;
   private incoming: CombatEvent[] = [];
@@ -93,7 +96,7 @@ export class Predictor {
     this.mine.clear();
     this.outbox.length = this.margins.length = 0;
     this.offsets.clear();
-    this.lateRuns = 0;
+    this.lateRuns = this.settledAt = 0;
     this.pace = 1;
   }
 
@@ -125,7 +128,10 @@ export class Predictor {
       if (wasStarted) stats.resyncs++;
       this.started = true;
       this.margins.length = this.lateRuns = 0;
-    } else goal += this.steerClock(waiting, missed, now);
+      this.settledAt = goal;
+      this.pace = 1;
+      this.jumped = true;
+    } else goal += this.steerClock(goal, waiting, missed, now);
 
     while (world.tick < goal) this.step(this.mine.get(world.tick + 1) ?? this.current);
     world.events.length = 0;
@@ -157,8 +163,10 @@ export class Predictor {
   }
 
   /** Keeps a few of our inputs waiting at the server: enough to hide jitter, no more. Returns ticks to skip. */
-  private steerClock(waiting: number, missed: number, now: number): number {
-    const { stats } = this;
+  private steerClock(goal: number, waiting: number, missed: number, now: number): number {
+    const { stats, world } = this;
+    // A page that froze gets a pile of old reports at once. Acting on each would throw the clock far ahead.
+    if (world.tick < this.settledAt) return 0;
     if (missed > 0 && now - this.targetAt > 500) {
       stats.target = Math.min(NET.maxLead, stats.target + 1);
       this.targetAt = now;
@@ -169,13 +177,17 @@ export class Predictor {
     this.margins.push(waiting);
     if (this.margins.length > 12) this.margins.shift();
     this.lateRuns = waiting < 0 ? this.lateRuns + 1 : 0;
-    if (this.lateRuns >= 4) {
+    if (this.lateRuns >= NET.lateRuns) {
       this.lateRuns = this.margins.length = 0;
       stats.resyncs++;
-      return Math.min(20, stats.target - waiting);
+      const skip = Math.min(20, stats.target - waiting);
+      this.settledAt = goal + skip;
+      this.pace = 1;
+      this.jumped = true;
+      return skip;
     }
     const spare = Math.min(...this.margins) - stats.target;
-    this.pace = 1 - clamp(spare * 0.012, -NET.maxDrift, NET.maxDrift);
+    this.pace = 1 - clamp(spare * 0.012, -NET.maxDrift, NET.maxBrake);
     return 0;
   }
 
@@ -196,6 +208,14 @@ export class Predictor {
   /** The server has gone quiet for too long to keep guessing. */
   get stalled() {
     return this.started && this.world.tick - this.serverTick > STALL + this.stats.target;
+  }
+
+  /** Seconds the local clock should move for a frame that took `dt`. */
+  elapsed(dt: number): number {
+    // A jump has already made up for the time the page lost, so that time must not run a second time.
+    if (this.jumped) dt = Math.min(dt, SIM.dt);
+    this.jumped = false;
+    return dt * this.pace;
   }
 
   /** One local tick. Afterwards `world.events` holds everything to show and hear, each thing once. */

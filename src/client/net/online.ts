@@ -175,7 +175,7 @@ export class Online {
     let alpha = 1;
     if (!predictor.stalled) {
       this.input = p.keyboard.read();
-      alpha = this.loop.advance(dt * predictor.pace, this.tick);
+      alpha = this.loop.advance(predictor.elapsed(dt), this.tick);
       const out = predictor.collect();
       if (out) p.connection.send('i', this.match, out.first, out.bits);
     }

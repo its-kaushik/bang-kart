@@ -15,6 +15,10 @@ export const NET = {
   maxLead: 12,
   /** Most the client may speed up or slow down its clock to keep that many waiting. */
   maxDrift: 0.06,
+  /** The same, when it is far too early: other players' shots would show late until it slows down. */
+  maxBrake: 0.15,
+  /** Late reports in a row before the clock jumps. One resent packet delays about eight, and is better waited out. */
+  lateRuns: 12,
   /** Inputs further ahead of the server than this are refused. */
   maxAheadTicks: 60,
   /** With no input for this long, the controls are let go. */
