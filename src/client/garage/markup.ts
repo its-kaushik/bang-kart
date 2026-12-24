@@ -1,5 +1,7 @@
 import { BODIES } from '../bodies';
+import { DEFAULTS, HEADGEAR, PAINTS, WHEELS } from '../cosmetics';
 import { DRIVERS } from '../drivers';
+import type { LookSlot } from '../../shared/net/looks';
 
 export const TABS = ['driver', 'kart', 'style', 'trail', 'ko', 'victory'] as const;
 export type Tab = (typeof TABS)[number];
@@ -20,11 +22,12 @@ const ART = {
   victory: svg('<path d="M18 10h28v14c0 10-6 17-14 17s-14-7-14-17z" fill="#f6b820"/><path d="M18 15H8c0 9 4 14 11 14M46 15h10c0 9-4 14-11 14M32 41v9M21 55h22"/>'),
 };
 
-const tile = (kind: 'driver' | 'body', id: string, name: string) =>
+const tile = (kind: LookSlot, id: string, name: string) =>
   `<li><button class="g-tile" type="button" data-${kind}="${id}" aria-pressed="false" tabindex="-1">
     <span class="g-art"></span>${CHECK}<b>${name}</b></button></li>`;
-const slot = (name: string, art: string) =>
-  `<li><button class="g-row" type="button" aria-disabled="true">${art}<b>${name}</b><span class="g-soon">Soon</span></button></li>`;
+export const STYLES = ['headgear', 'wheels', 'paint'] as const;
+const STYLE_ART = { headgear: 'Headgear', wheels: 'Wheels', paint: 'Paint' } as const;
+const OPTIONS = { headgear: [DEFAULTS.headgear, ...HEADGEAR], wheels: [DEFAULTS.wheels, ...WHEELS], paint: [DEFAULTS.paint, ...PAINTS] };
 const empty = (art: string, title: string, text: string) => `<div class="g-empty">${art}<h3>${title}</h3><p>${text}</p></div>`;
 
 const PANELS: Record<Tab, { title: string; body: string }> = {
@@ -33,7 +36,8 @@ const PANELS: Record<Tab, { title: string; body: string }> = {
     title: 'Kart body',
     body: `<ul class="g-grid" aria-label="Kart bodies">${BODIES.map(({ id, name }) => tile('body', id, name)).join('')}</ul>`,
   },
-  style: { title: 'Style', body: `<ul class="g-rows">${slot('Headgear', ART.headgear)}${slot('Wheels', ART.wheels)}${slot('Paint', ART.paint)}</ul>` },
+  style: { title: 'Style', body: `<div class="g-parts" role="group" aria-label="Style">${STYLES.map((s) => `<button type="button" data-part="${s}" aria-pressed="false">${ART[s]}${STYLE_ART[s]}</button>`).join('')}</div>
+      ${STYLES.map((s) => `<ul class="g-grid g-roster" data-options="${s}" aria-label="${STYLE_ART[s]}" hidden>${OPTIONS[s].map(({ id, name }) => tile(s, id, name)).join('')}</ul>`).join('')}` },
   trail: { title: 'Trail', body: empty(ART.trail, 'No trails yet', 'Marks your kart leaves behind will go here.') },
   ko: { title: 'KO effect', body: empty(ART.ko, 'No KO effects yet', 'How a rival goes out when you knock them out will go here.') },
   victory: { title: 'Victory', body: empty(ART.victory, 'No victory moves yet', 'How you celebrate a win will go here.') },

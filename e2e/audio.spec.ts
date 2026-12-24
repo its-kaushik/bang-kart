@@ -14,7 +14,7 @@ test.beforeEach(({ page }) => {
   page.on('request', (r) => { if (/\.(wav|mp3)/.test(r.url())) requests.push(r.url().replace(/.*\/audio\//, '')); });
 });
 const open = async (page: Page, files = 8) => {
-  await page.goto('/');
+  await page.goto('/?practice');
   await page.waitForFunction((n) => 'kartDev' in window && kartDev.info().frame > 5
     && Object.values(kartDev.audio.stats().files).filter((s) => s !== 'loading').length >= n, files);
 };

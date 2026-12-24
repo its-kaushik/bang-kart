@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
   problems.set(page, list);
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') list.push(m.text()); });
   page.on('pageerror', (e) => list.push(e.message));
-  await page.goto('/?dummies=0');
+  await page.goto('/?practice&dummies=0');
   await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
 });
 test.afterEach(({ page }) => expect(problems.get(page), 'console problems').toEqual([]));

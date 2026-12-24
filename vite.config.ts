@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitest/config';
+import { multiplayer, precompress } from './src/server/vitePlugin.ts';
 
-export default defineConfig({
-  server: { port: 5173, strictPort: true },
-  // Lets a Cloudflare quick tunnel serve the production build for remote playtests.
-  preview: { host: '127.0.0.1', port: 4173, strictPort: true, allowedHosts: ['.trycloudflare.com'] },
-  build: { chunkSizeWarningLimit: 800 },
+export default defineConfig(({ isSsrBuild }) => ({
+  // The dev server also runs the multiplayer rooms, and other devices on the same Wi-Fi can open it.
+  server: { host: true, port: 5173, strictPort: true },
+  plugins: isSsrBuild ? [] : [multiplayer(), precompress()],
+  build: isSsrBuild ? { outDir: 'dist-server', target: 'node22', copyPublicDir: false } : { chunkSizeWarningLimit: 900 },
   test: { include: ['tests/**/*.test.ts'] },
-});
+}));

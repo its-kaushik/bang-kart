@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(({ page }) => expect(problems.get(page), 'console problems').toEqual([]));
 
 const load = async (page: Page, url = '/') => {
-  await page.goto(url);
+  await page.goto(url.includes('?') ? url.replace('?', '?practice&') : '/?practice');
   await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
 };
 const tile = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -36,7 +36,7 @@ for (const [width, height, columns] of [[1440, 810, 3], [390, 844, 2]]) {
     await page.setViewportSize({ width, height });
     await load(page);
     await enter(page);
-    const tiles = page.locator('.g-roster .g-tile');
+    const tiles = page.locator('#g-panel-driver .g-tile');
     await expect(tiles).toHaveText(NAMES);
     const facts = await tiles.evaluateAll((all) => all.map((t) => {
       const b = t.querySelector('b')!;
@@ -49,10 +49,12 @@ for (const [width, height, columns] of [[1440, 810, 3], [390, 844, 2]]) {
     expect(facts.every((f) => f.fits && f.wide > 100)).toBe(true);
     expect(new Set(facts.map((f) => f.src)).size).toBe(12);
     await expect(page.getByRole('button', { name: 'Try in practice' })).toBeInViewport({ ratio: 1 });
-    // Only Driver and Kart can start a trial.
+    // The tabs with something to pick can start a trial.
     await page.getByRole('tab', { name: 'Kart', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Try in practice' })).toBeVisible();
     await page.getByRole('tab', { name: 'Style' }).click();
+    await expect(page.getByRole('button', { name: 'Try in practice' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Trail' }).click();
     await expect(page.getByRole('button', { name: 'Save look' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Try in practice' })).toBeHidden();
   });
@@ -70,7 +72,7 @@ test('picking swaps only the driver, at once, and survives a change of tab', asy
     // The new driver is seated before the click returns.
     const now = await tile(page, name).evaluate((t: HTMLElement) => { t.click(); return kartDev.garage(); });
     expect(now).toMatchObject({ driver: idOf(name), equipped: 'rookie', yaw });
-    await expect(page.locator('.g-roster [aria-pressed=true]')).toHaveText([name]);
+    await expect(page.locator('#g-panel-driver [aria-pressed=true]')).toHaveText([name]);
     await expect(page.locator('.g-name')).toHaveText(`Apex${name}`);
     expect(now.kart.top).toBeGreaterThan(70);
   }
@@ -172,7 +174,7 @@ test('trying a driver resumes the same practice, and it stays through reset, a k
   await page.getByRole('tab', { name: 'Kart', exact: true }).click();
   await expect(tile(page, 'Bunker')).toHaveAttribute('aria-pressed', 'true');
   await tile(page, 'Phantom').click();
-  await page.getByRole('tab', { name: 'Style' }).click();
+  await page.getByRole('tab', { name: 'Trail' }).click();
   await expect(page.getByText('Trying Goldfish in Bunker')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await seated();
@@ -235,7 +237,7 @@ test('rapid switching and repeated visits leave nothing behind', async ({ page }
     });
     await tile(page, last).click();
     expect((await garage(page)).driver).toBe(idOf(last));
-    await expect(page.locator('.g-roster [aria-pressed=true]')).toHaveText([last]);
+    await expect(page.locator('#g-panel-driver [aria-pressed=true]')).toHaveText([last]);
     await tryOut(page);
     await page.waitForTimeout(150);
     expect((await riders(page))[0]).toBe(idOf(last));

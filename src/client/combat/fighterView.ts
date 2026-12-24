@@ -1,4 +1,4 @@
-import { IcosahedronGeometry, Mesh, PlaneGeometry, Scene, ShaderMaterial } from 'three';
+import { IcosahedronGeometry, Mesh, PlaneGeometry, Object3D, ShaderMaterial } from 'three';
 import { BAT, COMBAT, SHIELD, ticks, type WeaponId } from '../../shared/combat/config';
 import type { CombatInput, Fighter } from '../../shared/combat/types';
 import { ITEM_IDS } from '../../shared/combat/weapons';
@@ -90,7 +90,9 @@ export class FighterView {
   private shown: WeaponId | null = null;
   private pop = 1;
   private bubble: Mesh<IcosahedronGeometry, ShaderMaterial>;
-  private bar: Mesh<PlaneGeometry, ShaderMaterial> | null = null;
+  /** Everyone else gets a health bar over their kart. */
+  showBar = true;
+  private bar: Mesh<PlaneGeometry, ShaderMaterial>;
   private barTime = 0;
   private ghost = 1;
   private hit = 0;
@@ -99,7 +101,7 @@ export class FighterView {
   private swung = 9;
   private arc = new SwingArc();
 
-  constructor(scene: Scene, graphics: Graphics, models: WeaponModels, paint: number, accent: number, showBar: boolean) {
+  constructor(scene: Object3D, graphics: Graphics, models: WeaponModels, paint: number, accent: number) {
     this.kart = new KartView(paint, graphics, accent);
     scene.add(this.kart.root);
     this.wreck = new Wreck(scene, accent, graphics);
@@ -118,12 +120,10 @@ export class FighterView {
     this.bubble.visible = false;
     this.bubble.renderOrder = 3;
     this.kart.root.add(this.bubble);
-    if (showBar) {
-      this.bar = new Mesh(barShape, new ShaderMaterial({ ...barShader, uniforms: { hp: { value: 1 }, ghost: { value: 1 } } }));
-      this.bar.position.y = 2.25;
-      this.bar.visible = false;
-      this.kart.root.add(this.bar);
-    }
+    this.bar = new Mesh(barShape, new ShaderMaterial({ ...barShader, uniforms: { hp: { value: 1 }, ghost: { value: 1 } } }));
+    this.bar.position.y = 2.25;
+    this.bar.visible = false;
+    this.kart.root.add(this.bar);
   }
 
   /** Shows the health bar without the white hit flash. */
@@ -152,6 +152,12 @@ export class FighterView {
 
   struck(perfect: boolean) {
     this.arc.struck(perfect);
+  }
+
+  /** Off the track, with nothing left behind. The view can be used again. */
+  hide() {
+    this.wreck.clear();
+    this.kart.root.visible = false;
   }
 
   destroy(k: KartState, vx: number, vz: number) {
@@ -234,13 +240,11 @@ export class FighterView {
       this.bubble.scale.setScalar(age < 1 ? 0.3 + 0.7 * age * (2.3 - 1.3 * age) : 1 + 0.04 * this.hit);
     }
 
-    if (this.bar) {
-      this.barTime -= dt;
-      const hp = f.hp / COMBAT.maxHp;
-      this.ghost = Math.max(hp, this.ghost - dt * 0.7);
-      this.bar.visible = hp < 1 && this.barTime > 0;
-      this.bar.material.uniforms.hp.value = hp;
-      this.bar.material.uniforms.ghost.value = this.ghost;
-    }
+    this.barTime -= dt;
+    const hp = f.hp / COMBAT.maxHp;
+    this.ghost = Math.max(hp, this.ghost - dt * 0.7);
+    this.bar.visible = this.showBar && hp < 1 && this.barTime > 0;
+    this.bar.material.uniforms.hp.value = hp;
+    this.bar.material.uniforms.ghost.value = this.ghost;
   }
 }

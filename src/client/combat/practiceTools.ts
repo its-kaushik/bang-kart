@@ -1,5 +1,5 @@
 import './practiceTools.css';
-import { Mesh, PlaneGeometry, Scene, ShaderMaterial } from 'three';
+import { Mesh, PlaneGeometry, Object3D, ShaderMaterial } from 'three';
 import { segmentHitsBox } from '../../shared/collision';
 import { LANDMINE, type WeaponId } from '../../shared/combat/config';
 import { DRILLS, endDrill, orderDummy, parkMine, startDrill, TELEGRAPH, type Dummy } from '../../shared/combat/practice';
@@ -11,7 +11,7 @@ import { SIM } from '../../shared/tuning';
 import type { Cue, Cues } from './cues';
 
 interface Setup {
-  scene: Scene;
+  scene: Object3D;
   world: World;
   player: Fighter;
   dummies: Dummy[];

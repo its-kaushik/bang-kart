@@ -1,4 +1,4 @@
-import { CapsuleGeometry, CylinderGeometry, Group, Mesh, Vector3, type BufferGeometry, type Scene } from 'three';
+import { CapsuleGeometry, CylinderGeometry, Group, Mesh, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { KartState } from '../../shared/kart';
 import { findBody, type BodyId } from '../bodies';
@@ -43,7 +43,7 @@ export class Wreck {
   private age = LIFE;
   private kits = new Map<BodyId, Piece[]>();
 
-  constructor(scene: Scene, private paint: number, private graphics: Graphics) {
+  constructor(scene: Object3D, private paint: number, private graphics: Graphics) {
     this.select('apex');
     this.root.visible = false;
     scene.add(this.root);

@@ -1,15 +1,20 @@
 import './garage.css';
 import { MathUtils } from 'three';
-import { BODIES, findBody } from '../bodies';
+import { findBody } from '../bodies';
 import { DRIVERS, type DriverId } from '../drivers';
-import { MARKUP, TABS, type Tab } from './markup';
-import type { Look, Portrait, Stage } from './stage';
+import { cleanLook, DEFAULT_LOOK, LOOK_IDS, LOOK_SLOTS, sameLook, type Look } from '../../shared/net/looks';
+import { MARKUP, STYLES, TABS, type Tab } from './markup';
+import type { Portrait, Stage } from './stage';
 
 const STEP = MathUtils.degToRad(15);
 const SPEED = MathUtils.degToRad(90);
 /** Dragging this many pixels turns the kart once around. */
 const DRAG_TURN = 760;
 const TURN_KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
+
+/** Where the garage was opened from decides what its button does. */
+export interface Visit { action: string; note: string }
+const PRACTICE: Visit = { action: 'Try in practice', note: 'For this practice run only' };
 
 const nameOf = (id: DriverId) => DRIVERS.find((d) => d.id === id)!.name;
 
@@ -24,8 +29,10 @@ export class Garage {
   private tiles: HTMLButtonElement[];
   /** Tile pictures still to be taken. One is drawn per frame, so opening never stalls. */
   private unpainted: { tile: HTMLButtonElement; subject: Portrait }[] = [];
-  /** The practice pair lasts until reload. Preview changes replace only picked. */
-  private equipped: Look = { driver: 'rookie', body: 'apex' };
+  private visit = PRACTICE;
+  private part: (typeof STYLES)[number] = 'headgear';
+  /** The look in use, until reload. Preview changes replace only picked. */
+  equipped: Look = { ...DEFAULT_LOOK };
   private picked = this.equipped;
   private scrolled: Partial<Record<Tab, number>> = {};
   private drag: { id: number; x: number } | null = null;
@@ -54,10 +61,11 @@ export class Garage {
       this.unpainted.push({ tile, subject });
       return tile;
     };
-    this.tiles = [
-      ...BODIES.map(({ id }) => bind(`[data-body="${id}"]`, { body: id })),
-      ...DRIVERS.map(({ id }) => bind(`[data-driver="${id}"]`, { driver: id })),
-    ];
+    // Karts first: that tab opens first.
+    this.tiles = (['body', 'driver', ...STYLES] as const)
+      .flatMap((slot) => LOOK_IDS[slot].map((id) => bind(`[data-${slot}="${id}"]`, { [slot]: id })));
+    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-part]')) b.onclick = () => this.showPart(b.dataset.part as typeof this.part);
+    this.showPart(this.part);
 
     this.find('.g-back').onclick = () => this.exit();
     this.find('.g-try').onclick = () => this.tryOut();
@@ -79,9 +87,11 @@ export class Garage {
     return this.root.querySelector<T>(selector)!;
   }
 
-  enter() {
+  enter(visit = PRACTICE) {
     if (this.open) return;
     this.open = true;
+    this.visit = visit;
+    this.find('.g-try').textContent = visit.action;
     this.on.enter();
     // The game's own panels keep their state and are only covered. See garage.css.
     document.body.classList.add('in-garage');
@@ -101,12 +111,18 @@ export class Garage {
     this.picked = look;
     this.stage.setLook(look);
     for (const t of this.tiles) {
-      const on = t.dataset.driver === look.driver || t.dataset.body === look.body;
+      const on = LOOK_SLOTS.some((slot) => t.dataset[slot] === look[slot]);
       t.setAttribute('aria-pressed', String(on));
       t.tabIndex = on ? 0 : -1;
     }
     this.find('.g-name b').textContent = findBody(look.body).name;
     this.find('.g-name span').textContent = nameOf(look.driver);
+  }
+
+  private showPart(part: (typeof STYLES)[number]) {
+    this.part = part;
+    for (const b of this.root.querySelectorAll<HTMLElement>('[data-part]')) b.setAttribute('aria-pressed', String(b.dataset.part === part));
+    for (const list of this.root.querySelectorAll<HTMLElement>('[data-options]')) list.hidden = list.dataset.options !== part;
   }
 
   private tryOut() {
@@ -161,7 +177,7 @@ export class Garage {
 
   state() {
     return {
-      open: this.open, tab: this.tab, ...this.stage.look,
+      open: this.open, tab: this.tab, ...this.stage.look, look: cleanLook(this.equipped),
       equipped: this.equipped.driver, equippedBody: this.equipped.body,
       painting: this.unpainted.length, yaw: this.stage.yaw, dragging: !!this.drag, holds: this.holds.size,
       kart: this.stage.outline(innerWidth, innerHeight),
@@ -182,11 +198,11 @@ export class Garage {
       t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     scroll.scrollTop = this.scrolled[tab] ?? 0;
-    const driving = tab === 'driver' || tab === 'kart';
+    const driving = tab === 'driver' || tab === 'kart' || tab === 'style';
     this.find('.g-try').hidden = !driving;
     this.find('.g-save:not(.g-try)').hidden = driving;
-    this.find('#g-save-note').textContent = driving ? 'For this practice run only'
-      : this.equipped.driver === 'rookie' && this.equipped.body === 'apex' ? 'Default look equipped'
+    this.find('#g-save-note').textContent = driving ? this.visit.note
+      : sameLook(this.equipped, DEFAULT_LOOK) ? 'Default look equipped'
       : `Trying ${nameOf(this.equipped.driver)} in ${findBody(this.equipped.body).name}`;
   }
 

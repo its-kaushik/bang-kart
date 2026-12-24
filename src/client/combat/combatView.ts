@@ -1,4 +1,4 @@
-import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, Color } from 'three';
+import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Object3D, ShaderMaterial, SphereGeometry, Color } from 'three';
 import { BAT, FLAMETHROWER, GRENADE, HORN, LANDMINE, ticks } from '../../shared/combat/config';
 import { fighterById } from '../../shared/combat/damage';
 import { predictGrenade } from '../../shared/combat/projectiles';
@@ -7,6 +7,7 @@ import type { CombatEvent, CombatInput, Fighter, World } from '../../shared/comb
 import { WEAPONS } from '../../shared/combat/weapons';
 import { flameAngle } from '../../shared/combat/weapons/flamethrower';
 import type { KartState } from '../../shared/kart';
+import type { Look } from '../../shared/net/looks';
 import { lerp } from '../../shared/math';
 import { SIM } from '../../shared/tuning';
 import type { Graphics } from '../cel';
@@ -79,18 +80,20 @@ export class CombatView {
   private matrix = new Matrix4();
   private hit = createHit();
   private time = 0;
+  private calm = matchMedia('(prefers-reduced-motion: reduce)');
+  private models: WeaponModels;
+  /** Views of karts that have left, kept by colour for whoever comes next. */
+  private spare = new Map<number, FighterView>();
+  private colours = new Map<number, number>();
+  /** Online corrections: how far from the simulation a kart is drawn. */
+  offset: (id: number) => { x: number; z: number; yaw: number } | undefined = () => undefined;
 
   constructor(
-    scene: Scene, graphics: Graphics, private world: World, private me: Fighter,
-    private chase: ChaseCamera, private hud: CombatHud, livery: (f: Fighter, index: number) => Livery,
+    private scene: Object3D, private graphics: Graphics, private world: World, private me: Fighter,
+    private chase: ChaseCamera, private hud: CombatHud, private livery: (f: Fighter, index: number) => Livery,
   ) {
-    const models = new WeaponModels(graphics);
-    world.fighters.forEach((f, i) => {
-      const { paint, accent } = livery(f, i);
-      this.views.set(f.id, new FighterView(scene, graphics, models, paint, accent, f !== me));
-      this.previous.set(f.id, { ...f.kart });
-      this.shown.set(f.id, { ...f.kart });
-    });
+    const models = this.models = new WeaponModels(graphics);
+    this.sync();
     this.crates = new Crates(scene, world.pickups, graphics);
     const mesh = (make: () => Mesh) => () => {
       const m = make();
@@ -137,11 +140,46 @@ export class CombatView {
     scene.add(this.aim, this.dots);
   }
 
+  /** Matches the views to whoever is in the world now. */
+  sync() {
+    const { world, views } = this;
+    for (const [id, view] of views) {
+      if (world.fighters.some((f) => f.id === id)) continue;
+      view.hide();
+      this.spare.set(this.colours.get(id)!, view);
+      for (const map of [views, this.previous, this.shown, this.colours]) map.delete(id);
+    }
+    world.fighters.forEach((f, i) => {
+      if (views.has(f.id)) return;
+      const { paint, accent } = this.livery(f, i);
+      const view = this.spare.get(paint) ?? new FighterView(this.scene, this.graphics, this.models, paint, accent);
+      this.spare.delete(paint);
+      view.showBar = f !== this.me;
+      view.kart.still = this.calm.matches;
+      views.set(f.id, view);
+      this.colours.set(f.id, paint);
+      this.previous.set(f.id, { ...f.kart });
+      this.shown.set(f.id, { ...f.kart });
+      view.respawn(f.kart);
+    });
+  }
+
+  /** The simulation moved a kart between ticks. Blending carries on from the new place. */
+  shift(f: Fighter, dx: number, dz: number, dyaw: number) {
+    const from = this.previous.get(f.id);
+    if (!from) return;
+    from.x += dx;
+    from.z += dz;
+    from.yaw += dyaw;
+  }
+
   /** Looks only: the simulation has no idea who is driving. */
-  setLook(f: Fighter, driver: string, body: string) {
-    const { kart } = this.views.get(f.id)!;
-    kart.setBody(body);
-    kart.setDriver(driver);
+  setLook(f: Fighter, look: Look) {
+    this.views.get(f.id)?.kart.setLook(look);
+  }
+
+  lookOf(f: Fighter) {
+    return this.views.get(f.id)!.kart.look;
   }
 
   driverOf(f: Fighter) {
@@ -150,6 +188,10 @@ export class CombatView {
 
   bodyOf(f: Fighter) {
     return this.views.get(f.id)!.kart.bodyId;
+  }
+
+  has(f: Fighter) {
+    return this.views.has(f.id);
   }
 
   shownKart(f: Fighter) {
@@ -256,6 +298,9 @@ export class CombatView {
     const { fx, me, world } = this;
     const view = (id: number) => this.views.get(id)!;
     const fighter = (id: number) => fighterById(world, id)!;
+    // Someone may have left while their last events were on the way.
+    const about = 'fighter' in e ? [e.fighter] : 'target' in e ? [e.target] : e.type === 'bump' ? [e.a, e.b] : [];
+    if (about.some((id) => !this.views.has(id as number))) return;
     switch (e.type) {
       case 'pickup': {
         const k = fighter(e.fighter).kart;
@@ -371,7 +416,7 @@ export class CombatView {
         this.rumble(f.kart.x, f.kart.z, 0.6);
         const self = e.attacker === e.target;
         const weapon = WEAPONS[e.weapon].noun ?? WEAPONS[e.weapon].name;
-        if (e.target === me.id) this.hud.knockedOut(self ? `Caught by your own ${weapon.toLowerCase()}.` : `${fighter(e.attacker).name} got you with a ${weapon.toLowerCase()}.`);
+        if (e.target === me.id) this.hud.knockedOut(self ? `Caught by your own ${weapon.toLowerCase()}.` : `${fighterById(world, e.attacker)?.name ?? 'Someone'} got you with a ${weapon.toLowerCase()}.`);
         else if (e.attacker === me.id) this.hud.say(`You knocked out ${f.name}`);
         break;
       }
@@ -405,6 +450,12 @@ export class CombatView {
       const from = this.previous.get(f.id)!;
       const shown = this.shown.get(f.id)!;
       for (const key of Object.keys(shown) as (keyof KartState)[]) shown[key] = lerp(from[key], f.kart[key], alpha);
+      const o = this.offset(f.id);
+      if (o) {
+        shown.x += o.x;
+        shown.z += o.z;
+        shown.yaw += o.yaw;
+      }
       this.views.get(f.id)!.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time);
     }
     this.crates.update(world.pickups, dt, time);

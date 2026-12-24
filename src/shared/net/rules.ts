@@ -1,0 +1,38 @@
+import type { CombatInput } from '../combat/types';
+import { SIM } from '../tuning';
+import { MATCH } from './config';
+import { NO_COMBAT_INPUT } from '../combat/world';
+
+/** One tick of controls in one byte. */
+export function packInput(i: CombatInput): number {
+  return Number(i.throttle) | Number(i.brake) << 1 | Number(i.steer < 0) << 2 | Number(i.steer > 0) << 3 | Number(i.handbrake) << 4 | Number(i.fire) << 5;
+}
+export const FIRE_BIT = 32;
+/** Left and right. */
+export const STEER_BITS = 0b1100;
+export const INPUT_LIMIT = 64;
+
+export const unpackInput = (b: number): CombatInput => ({
+  throttle: (b & 1) > 0, brake: (b & 2) > 0, steer: Number((b & 8) > 0) - Number((b & 4) > 0), handbrake: (b & 16) > 0, fire: (b & 32) > 0,
+});
+
+/** The whole match clock follows from the world's tick, so everyone agrees on it. */
+export const GO_TICK = MATCH.countdown * SIM.tickRate;
+export const endTick = (seconds: number) => GO_TICK + Math.round(seconds * SIM.tickRate);
+
+/** Nobody can move or fire until the countdown ends. `tick` is the one about to run. */
+export const held = (tick: number) => tick <= GO_TICK;
+export const inputAt = (tick: number, bits: number) => (held(tick) ? { ...NO_COMBAT_INPUT } : unpackInput(bits));
+
+export interface Score { kos: number; deaths: number }
+
+/** Most knockouts first, then fewest deaths. Equal on both shares the place. */
+export function rank<T extends Score>(rows: readonly T[]): (T & { rank: number })[] {
+  const sorted = [...rows].sort((a, b) => b.kos - a.kos || a.deaths - b.deaths);
+  const out: (T & { rank: number })[] = [];
+  sorted.forEach((row, i) => {
+    const above = out[i - 1];
+    out.push({ ...row, rank: above && above.kos === row.kos && above.deaths === row.deaths ? above.rank : i + 1 });
+  });
+  return out;
+}

@@ -14,7 +14,7 @@ test.afterEach(({ page }) => expect(problems.get(page), 'console problems').toEq
 
 /** Player on the north straight, facing a still dummy `ahead` metres away. */
 const setUp = async (page: Page, ahead: number, url = '/') => {
-  await page.goto(url);
+  await page.goto(url.includes('?') ? url.replace('?', '?practice&') : '/?practice');
   await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
   await page.evaluate((d) => {
     kartDev.pose(0, -22 + d, 31);

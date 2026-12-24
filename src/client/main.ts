@@ -3,7 +3,7 @@ import '@fontsource/baloo-2/latin-700.css';
 import '@fontsource/baloo-2/latin-800.css';
 import '@fontsource/baloo-2/devanagari-800.css';
 import './style.css';
-import { NeutralToneMapping, PCFShadowMap, Scene, WebGLRenderer } from 'three';
+import { Group, NeutralToneMapping, PCFShadowMap, Scene, WebGLRenderer } from 'three';
 import { FixedLoop } from '../shared/fixedLoop';
 import type { WeaponId } from '../shared/combat/config';
 import { fighterById, hurt } from '../shared/combat/damage';
@@ -14,6 +14,8 @@ import { addFighter, createWorld, equip, NO_COMBAT_INPUT, spawnFighter, stepWorl
 import { createKart, forwardSpeed, sideSpeed, type KartInput } from '../shared/kart';
 import { DEPOT_07, PAINT } from '../shared/map';
 import { lerp } from '../shared/math';
+import { cleanCode } from '../shared/net/names';
+import type { Notice, RoomView } from '../shared/net/protocol';
 import { SIM } from '../shared/tuning';
 import { CombatAudio } from './audio/combatAudio';
 import { AudioManager } from './audio/manager';
@@ -28,14 +30,30 @@ import { CombatView } from './combat/combatView';
 import { Cues } from './combat/cues';
 import { PracticeTools } from './combat/practiceTools';
 import { Effects } from './effects';
-import { Garage } from './garage/garage';
+import { Garage, type Visit } from './garage/garage';
 import { Stage } from './garage/stage';
 import { Keyboard } from './input';
+import { Connection } from './net/connection';
+import { NetStats } from './net/netStats';
+import { Online } from './net/online';
+import { seatColour } from './screens/colours';
+import { crown, h } from './screens/dom';
+import { Lineup } from './screens/lineup';
+import { explain, Screens } from './screens/screens';
 import { softDisc } from './textures';
 import { DebugReadout, fail, Ui } from './ui';
 
 const MAX_PIXEL_RATIO = 1.5;
 const RED = { paint: 0xd9402b, accent: 0xff3024 };
+/** `menu` covers everything outside play, including the lobby and results. */
+type Mode = 'menu' | 'practice' | 'online';
+const EQUIP: Visit = { action: 'Use this look', note: 'Your friends will see this look' };
+const NOTICE: Record<Notice, (name: string) => string> = {
+  alone: () => 'Everyone else left, so the match ended',
+  'host-changed': (name) => `${name} is the host now`,
+  'match-restarted': () => 'The host restarted the match',
+  'to-lobby': () => 'Back to the lobby',
+};
 const DUMMY_COLOURS = [PAINT.teal, PAINT.orange, PAINT.pink, PAINT.green, PAINT.yellow];
 
 async function start() {
@@ -70,7 +88,12 @@ async function start() {
   const { kart } = player;
   // ?dummies=0 empties the arena for driving tests.
   const dummies = query.get('dummies') === '0' ? [] : addDummies(world);
-  const combat = new CombatView(scene, graphics, world, player, chase, new CombatHud(), (f, i) => {
+  // Practice keeps its own corner of the scene, so it can be put away whole during online play.
+  const practiceRoot = new Group();
+  scene.add(practiceRoot);
+  const combatHud = new CombatHud();
+  let mode: Mode = 'menu';
+  const combat = new CombatView(practiceRoot, graphics, world, player, chase, combatHud, (f, i) => {
     const colour = DUMMY_COLOURS[(i - 1) % DUMMY_COLOURS.length];
     return f === player ? RED : { paint: colour, accent: colour };
   });
@@ -105,8 +128,19 @@ async function start() {
       cues.silence();
     },
     garage: () => garage.enter(),
+    home: () => {
+      ui.setMenu(false);
+      goHome();
+    },
   });
-  const keyboard = new Keyboard({ reset, menu: () => ui.setMenu(!ui.menuOpen) });
+  const keyboard = new Keyboard({
+    reset: () => { if (mode === 'practice') reset(); },
+    menu: () => {
+      if (mode === 'practice') ui.setMenu(!ui.menuOpen);
+      else if (mode === 'online') pauseOnline(screens.current === 'none');
+      else screens.escape();
+    },
+  });
 
   const resize = () => {
     const ratio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
@@ -126,13 +160,159 @@ async function start() {
     },
     exit: () => {
       keyboard.clear();
-      ui.focusGarage();
+      if (mode === 'practice') ui.focusGarage();
+      else refresh();
     },
-    tryLook: ({ driver, body }) => {
-      combat.setLook(player, driver, body);
-      ui.setMenu(false);
+    tryLook: (look) => {
+      combat.setLook(player, look);
+      if (mode === 'practice') return ui.setMenu(false);
+      connection.send('look', look);
+      refresh();
     },
   });
+
+  // Online
+
+  const lineup = new Lineup(scene, arena, graphics);
+  let online: Online | null = null;
+  const play = () => (online ??= new Online({ scene, graphics, chase, hud: combatHud, effects, audio, keyboard, connection }));
+  const connection: Connection = new Connection({
+    state: (s) => {
+      if (s === 'reconnecting') online?.hold();
+      else screens.warn('');
+    },
+    seated: (w, again) => {
+      history.replaceState(null, '', `/?room=${w.room.code}`);
+      const mine = connection.me;
+      // Coming back after a refresh: the room remembers what we were wearing.
+      if (mine && again) garage.equipped = mine.look;
+      follow(w.room);
+    },
+    room: (view) => follow(view),
+    out: (reason) => {
+      leaveRoom();
+      screens.home(explain(reason));
+    },
+    notice: (n, name) => screens.say(NOTICE[n](name ?? '')),
+    snapshot: (...args) => online?.receive(...args),
+  });
+  let phase: RoomView['phase'] | null = null;
+  let playedMatch = 0;
+
+  /** Shows whatever the room is doing. The server decides, and every browser follows. */
+  const follow = (room: RoomView) => {
+    const changed = room.phase !== phase || room.match !== playedMatch;
+    phase = room.phase;
+    playedMatch = room.match;
+    if (changed && garage.open) garage.exit();
+    if (room.phase === 'playing') {
+      play().follow(room);
+      if (changed || mode !== 'online') {
+        setMode('online');
+        screens.hide();
+        // Shaders for whatever this match shows first, before the countdown rather than during it.
+        renderer.compile(scene, chase.camera);
+      } else if (screens.current === 'pause') pauseOnline(true);
+      return;
+    }
+    online?.stop();
+    if (mode !== 'menu') setMode('menu');
+    if (!garage.open) refresh();
+  };
+
+  /** Redraws the current menu and the karts beside it. */
+  const refresh = () => {
+    const { room, you } = connection;
+    screens.labels.replaceChildren();
+    if (!room || !phase) {
+      lineup.show([{ slot: 0, look: garage.equipped }]);
+      return;
+    }
+    if (phase === 'playing') return;
+    if (phase === 'lobby') screens.lobby(room, you, connection.lan);
+    else screens.results(room, you);
+    const label = (name: string, slot: number, host: boolean) => {
+      const el = h('span', { style: `--seat:${seatColour(slot)}` }, host && h('em', { class: 's-crown' }, crown()), h('b', {}, name));
+      screens.labels.append(el);
+      return el;
+    };
+    lineup.show(phase === 'lobby'
+      ? room.members.map((m) => ({ slot: m.slot, look: m.look, faded: !m.connected, label: label(m.name, m.slot, m.id === room.host) }))
+      : (room.results ?? []).filter((r) => r.rank === 1).map((r) => ({ slot: r.slot, look: r.look, label: label(r.name, r.slot, true) })));
+  };
+
+  const setMode = (next: Mode) => {
+    mode = next;
+    document.body.dataset.mode = next;
+    practiceRoot.visible = next === 'practice';
+    lineup.visible = next === 'menu';
+    keyboard.enabled = next !== 'menu';
+    keyboard.clear();
+    cues.silence();
+    loop.reset();
+    effects.clear();
+    combatHud.reset();
+    if (next === 'practice') chase.snap(kart);
+  };
+  const goHome = (message = '') => {
+    setMode('menu');
+    screens.home(message);
+    refresh();
+  };
+  const goPractice = () => {
+    screens.hide();
+    pauseMenu.append(volumes);
+    combat.setLook(player, garage.equipped);
+    setMode('practice');
+  };
+  const leaveRoom = () => {
+    if (garage.open) garage.exit();
+    online?.stop();
+    phase = null;
+    history.replaceState(null, '', '/');
+    screens.code = '';
+    screens.warn('');
+    setMode('menu');
+    refresh();
+  };
+  const pauseOnline = (open: boolean) => {
+    // Your hands are off the wheel, but the match does not wait.
+    keyboard.enabled = !open;
+    keyboard.clear();
+    if (open) screens.pause(connection.host);
+    else if (!screens.escape()) screens.hide();
+    if (screens.current !== 'none') keyboard.enabled = false;
+  };
+  // One set of volume controls, moved to whichever menu is open.
+  const volumes = document.getElementById('menu-sound')!;
+  const pauseMenu = volumes.parentElement!;
+  const screens = new Screens({
+    create: (name) => connection.create(name, garage.equipped),
+    join: (code, name) => connection.join(code, name, garage.equipped),
+    practice: goPractice,
+    garage: () => garage.enter(EQUIP),
+    leave: () => {
+      connection.leave();
+      leaveRoom();
+      screens.home();
+    },
+    start: () => {
+      const { room } = connection;
+      // Only a development server offers, or accepts, a match alone.
+      if (room?.dev && room.members.filter((m) => m.connected).length < 2) connection.send('dev', { do: 'solo' });
+      connection.send('start');
+    },
+    lobby: () => connection.send('lobby'),
+    kick: (id) => connection.send('kick', id),
+    resume: () => pauseOnline(false),
+  }, volumes);
+  addEventListener('keydown', (e) => {
+    if (mode !== 'online' || e.code !== 'Tab' || screens.current !== 'none') return;
+    e.preventDefault();
+    online?.hud.scoreboard(true);
+  });
+  addEventListener('keyup', (e) => { if (e.code === 'Tab') online?.hud.scoreboard(false); });
+  addEventListener('blur', () => online?.hud.scoreboard(false));
   addEventListener('resize', resize);
   resize();
   reset();
@@ -157,8 +337,8 @@ async function start() {
 
   // Item picker, drills and dummy shots. Every build has them, so shared links play the same as a local one.
   const practice = new PracticeTools({
-    scene, world, player, dummies, cues,
-    busy: () => ui.menuOpen,
+    scene: practiceRoot, world, player, dummies, cues,
+    busy: () => ui.menuOpen || mode !== 'practice',
     moved: () => {
       for (const f of world.fighters) combat.settle(f);
       loop.reset();
@@ -176,6 +356,15 @@ async function start() {
   };
   const audioTest = new AudioTestPanel(audio, () => ({ x: kart.x, z: kart.z, yaw: cameraYaw() }));
 
+  // F9 shows network numbers in development. `?netstats` allows it anywhere.
+  let netStats: NetStats | null = null;
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'F9' || !(import.meta.env.DEV || connection.room?.dev || query.has('netstats'))) return;
+    e.preventDefault();
+    netStats ??= new NetStats(connection, play().predictor);
+    netStats.toggle();
+  });
+
   const debug = new DebugReadout();
   // ?fps=30 caps rendering to compare feel at lower frame rates.
   const cap = Number(query.get('fps')) || 0;
@@ -190,7 +379,7 @@ async function start() {
     const dt = Math.min(elapsed / 1000, SIM.maxCatchUp);
     const begin = performance.now();
 
-    if (!ui.menuOpen) {
+    if (mode === 'practice' && !ui.menuOpen) {
       if (!script) input = keyboard.read();
       const alpha = loop.advance(dt, tick);
       combat.update(alpha, dt);
@@ -199,21 +388,40 @@ async function start() {
       combat.afterCamera(dt);
       practice.frame(dt);
     }
-    sound.frame(cameraYaw());
+    if (mode === 'online') online?.frame(dt, now, cameraYaw);
+    else sound.frame(cameraYaw());
+    if (connection.state === 'reconnecting') screens.warn(`Connection lost. Reconnecting for another ${Math.max(0, Math.ceil(30 - (now - connection.lostAt) / 1000))} s`);
+    if (netStats?.open) netStats.frame(elapsed);
     audioTest.frame(dt);
     if (garage.open) garage.frame(dt);
-    renderer.render(scene, garage.open ? garage.camera : chase.camera);
+    else if (mode === 'menu') {
+      lineup.area = screens.area();
+      lineup.frame(dt, innerWidth, innerHeight);
+    }
+    renderer.render(scene, garage.open ? garage.camera : mode === 'menu' ? lineup.camera : chase.camera);
     cpu = lerp(cpu, performance.now() - begin, 0.1);
     debug.frame(elapsed, cpu, () =>
       `speed  ${forwardSpeed(kart).toFixed(1)} m/s\nslide  ${sideSpeed(kart).toFixed(1)} m/s\ndraws  ${renderer.info.render.calls}  tris ${(renderer.info.render.triangles / 1000).toFixed(0)}k`);
   };
+
+  // Straight into practice, back into a room after a refresh, into an invitation, or the menu.
+  const invited = cleanCode(query.get('room'));
+  if (query.has('practice') || query.has('dummies')) goPractice();
+  else {
+    goHome();
+    const again = connection.hasSeat(invited) && await connection.resume();
+    if (!again && invited) {
+      screens.code = invited;
+      screens.friends('join');
+    }
+  }
   requestAnimationFrame(frame);
 
   // 1 to 8 equip an item, 0 empties the slot.
   addEventListener('keydown', (event) => {
     const n = /^Digit([0-8])$/.exec(event.code)?.[1];
     if (!n || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.target instanceof HTMLInputElement || ui.menuOpen || !player.alive) return;
+    if (event.target instanceof HTMLInputElement || ui.menuOpen || mode !== 'practice' || !player.alive) return;
     equip(player, n === '0' ? null : ITEM_IDS[Number(n) - 1]);
   });
   /** Every distinct geometry in the scene, seen yet or not. Constant unless something leaks. */
@@ -241,6 +449,20 @@ async function start() {
       drivers: () => world.fighters.map((f) => combat.driverOf(f)),
       bodies: () => world.fighters.map((f) => combat.bodyOf(f)),
       audio,
+      mode: () => mode,
+      /** Online play: read-only, apart from scripted controls and commands that only a development server obeys. */
+      online: {
+        room: () => structuredClone(connection.room),
+        you: () => connection.you,
+        state: () => online?.state() ?? null,
+        heard: () => online?.heard ?? [],
+        looks: () => lineup.looks(),
+        script: (fn: ((tick: number) => Partial<CombatInput>) | null) => { play().script = fn; },
+        dev: (command: Parameters<typeof connection.send<'dev'>>[1]) => connection.send('dev', command),
+        cut: () => connection.cut(),
+        ping: () => connection.ping,
+        traffic: () => ({ ...connection.traffic }),
+      },
       equip: (weapon: WeaponId | null) => equip(player, weapon),
       hurt: (id: number, amount: number, x: number, z: number) => {
         const f = fighterById(world, id);

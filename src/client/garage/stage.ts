@@ -4,10 +4,12 @@ import {
 } from 'three';
 import { createKart } from '../../shared/kart';
 import { clamp } from '../../shared/math';
+import { DEFAULT_LOOK, type Look } from '../../shared/net/looks';
 import type { ArenaView } from '../arenaView';
-import { BODIES, type BodyId } from '../bodies';
+import { BODIES } from '../bodies';
 import type { Graphics } from '../cel';
-import { DRIVERS, type DriverId } from '../drivers';
+import { HEADGEAR } from '../cosmetics';
+import { DRIVERS } from '../drivers';
 import { FloorPaint } from '../geometry';
 import { KartView } from '../kartView';
 
@@ -30,8 +32,8 @@ const STILL = { throttle: false, brake: false, steer: 0, handbrake: false };
 const LEVELS = 10;
 const SLICES = 24;
 
-export interface Look { driver: DriverId; body: BodyId }
-export type Portrait = { driver: DriverId } | { body: BodyId };
+/** One option, shown on the default look. */
+export type Portrait = Partial<Look>;
 export interface Area { left: number; top: number; width: number; height: number }
 
 /**
@@ -60,6 +62,7 @@ export class Stage {
     livery: { paint: number; accent: number },
   ) {
     this.kart = new KartView(livery.paint, graphics, livery.accent);
+    this.kart.parked = true;
     const paint = new FloorPaint();
     const at = (r: number, i: number): [number, number] => [Math.cos((i / 96) * Math.PI * 2) * r, Math.sin((i / 96) * Math.PI * 2) * r];
     for (let i = 0; i < 96; i++) paint.quad(RING.colour, [at(RING.outer, i), at(RING.outer, i + 1), at(RING.inner, i + 1), at(RING.inner, i)]);
@@ -75,14 +78,14 @@ export class Stage {
   }
 
   get look() {
-    return { body: this.kart.bodyId, driver: this.kart.driverId };
+    return this.kart.look;
   }
 
   /** A body change leaves the driver's idle loop and the orbit alone. */
-  setLook({ driver, body }: Look) {
-    this.kart.setBody(body);
-    if (driver === this.kart.driverId) return;
-    this.kart.setDriver(driver);
+  setLook(look: Look) {
+    const same = look.driver === this.kart.driverId;
+    this.kart.setLook(look);
+    if (same) return;
     this.time = 0;
     this.pose(0);
   }
@@ -119,6 +122,7 @@ export class Stage {
   private pose(dt: number, still = false) {
     this.still.yaw = this.yaw;
     const calm = this.calm.matches;
+    this.kart.still = calm || still;
     // The engine shake, slowed until it reads as breathing. The wheels never move.
     this.kart.update(this.still, STILL, dt, calm ? 0 : this.time * 0.045);
     if (calm || still) return this.kart.glance(0, 0);
@@ -185,25 +189,30 @@ export class Stage {
   /** One fit for every orbit. Bodies and drivers share a seat, so measure each just once. */
   private measure() {
     const { kart } = this;
-    const { driverId, bodyId } = kart;
+    const { look } = kart;
+    kart.setLook(DEFAULT_LOOK);
     const points: { y: number; r: number }[] = [];
     const collect = (root: Object3D) => {
       kart.root.updateMatrixWorld(true);
       eachPoint(root, (p) => points.push({ y: p.y, r: Math.hypot(p.x, p.z) }));
     };
-    kart.setDriver('rookie');
     for (const { id } of BODIES) {
       kart.setBody(id);
       collect(kart.root);
       kart.reveal(false, true);
     }
     kart.reveal(true, true);
-    kart.setBody(bodyId);
+    kart.setBody(DEFAULT_LOOK.body);
     for (const { id } of DRIVERS) {
       kart.setDriver(id);
       if (kart.riderRoot) collect(kart.riderRoot);
+      for (const hat of HEADGEAR) {
+        kart.setHeadgear(hat.id);
+        if (kart.hatRoot) collect(kart.hatRoot);
+      }
+      kart.setHeadgear(DEFAULT_LOOK.headgear);
     }
-    kart.setDriver(driverId);
+    kart.setLook(look);
     return envelope(points);
   }
 
@@ -228,11 +237,11 @@ export class Stage {
     const others = [...arena.root.children.filter((o) => o !== arena.sun), ...this.root.children.filter((o) => o !== kart.root)]
       .filter((o) => o.visible);
     for (const o of others) o.visible = false;
-    const old = { clear: renderer.getClearColor(new Color()), alpha: renderer.getClearAlpha(), driver: kart.driverId, body: kart.bodyId };
-    const driver = 'driver' in subject;
-    if (driver) kart.setDriver(subject.driver);
-    else kart.setBody(subject.body);
-    this.yaw = MathUtils.degToRad(driver ? VIEW.portraitYaw : VIEW.yaw);
+    const old = { clear: renderer.getClearColor(new Color()), alpha: renderer.getClearAlpha(), look: kart.look };
+    const driver = 'driver' in subject || 'headgear' in subject;
+    const wheels = 'wheels' in subject;
+    kart.setLook({ ...DEFAULT_LOOK, ...subject });
+    this.yaw = MathUtils.degToRad(driver ? VIEW.portraitYaw : wheels ? 62 : VIEW.yaw);
     this.pose(0, true);
     kart.reveal(driver, !driver);
     this.graphics.setInk(1.9);
@@ -242,13 +251,26 @@ export class Stage {
       cam.updateProjectionMatrix();
       cam.position.set(0, 1.8, 5);
       cam.lookAt(0, 1.345, 0);
+      if ('headgear' in subject) {
+        // Room for the tallest hat.
+        cam.fov = 13.6;
+        cam.updateProjectionMatrix();
+        cam.lookAt(0, 1.5, 0);
+      }
+    } else if (wheels) {
+      // Close on the near rear wheel.
+      const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+      const at = { x: -0.66 * c - 0.64 * s, z: 0.66 * s - 0.64 * c };
+      cam.fov = 13;
+      cam.updateProjectionMatrix();
+      cam.position.set(at.x, 1.1, at.z + 5);
+      cam.lookAt(at.x, 0.42, at.z);
     } else {
       cam.position.set(0, 3.3, 7.4);
       cam.lookAt(0, 0.6, 0);
     }
     const picture = this.capture(cam);
-    kart.setBody(old.body);
-    kart.setDriver(old.driver);
+    kart.setLook(old.look);
     kart.reveal(true, true);
     this.yaw = yaw;
     this.pose(0);

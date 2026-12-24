@@ -1,0 +1,262 @@
+import type { CombatEvent, CombatInput, Fighter, World } from '../../shared/combat/types';
+import { addFighter, createWorld, stepWorld } from '../../shared/combat/world';
+import { DEPOT_07 } from '../../shared/map';
+import { clamp } from '../../shared/math';
+import { decodeWorld } from '../../shared/net/codec';
+import { NET } from '../../shared/net/config';
+import { inputAt, STEER_BITS } from '../../shared/net/rules';
+import { SIM } from '../../shared/tuning';
+
+export interface Offset { x: number; z: number; yaw: number }
+
+/** How long a guessed event waits for the server to confirm it, in ms. */
+const CLAIM = 1500;
+/** Ticks without a snapshot before the clock stops and waits. */
+const STALL = SIM.tickRate;
+/** Shown on a guess, and then not again when the server confirms it. */
+const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'batHit', 'hornPush']);
+/** A correction can make the same moment come round a second time. These happen once, whatever the replay says. */
+const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'batHit', 'hornPush']);
+const REPLAY = 500;
+
+/** Whether two reports are of the same moment, allowing for a slightly different place. */
+function same(a: CombatEvent, b: CombatEvent) {
+  if (a.type !== b.type) return false;
+  if (a.type === 'pickup') return a.pickup === (b as typeof a).pickup && a.fighter === (b as typeof a).fighter;
+  if ('weapon' in a && a.weapon !== (b as typeof a).weapon) return false;
+  if (a.type === 'batHit' || a.type === 'hornPush') if (a.target !== (b as typeof a).target) return false;
+  if (a.type !== 'explosion' && a.type !== 'batHit' && a.type !== 'hornPush') return true;
+  return Math.hypot(a.x - (b as typeof a).x, a.z - (b as typeof a).z) < 4;
+}
+
+/**
+ * Keeps a copy of the match running slightly ahead of the server, on the same rules.
+ *
+ * Your own controls act at once. Every snapshot rewinds the copy to the server's state and replays the
+ * controls it has not used yet, so the server always wins. Other karts are carried forward to the same moment
+ * with the controls they last used, which keeps bumps and aim honest: what you see is what the server checks.
+ * Differences are never shown as jumps. They become an offset that is blended away.
+ */
+export class Predictor {
+  readonly world: World = createWorld(DEPOT_07);
+  /** The same object for the life of the page, so views can hold on to it. */
+  readonly me: Fighter;
+  readonly inputs = new Map<number, CombatInput>();
+  /** Where each kart is drawn, relative to the simulation. */
+  readonly offsets = new Map<number, Offset>();
+  readonly stats = { corrections: 0, largest: 0, snapshots: 0, lead: 0, target: NET.minLead as number, missed: 0, resyncs: 0 };
+  /** Multiplier for the local clock. */
+  pace = 1;
+  /** Called when a kart is moved by a correction, before anything is drawn. */
+  onShift: (f: Fighter, dx: number, dz: number, dyaw: number) => void = () => undefined;
+
+  private started = false;
+  /** The newest tick the server has told us about. */
+  serverTick = 0;
+  private mine = new Map<number, number>();
+  private bits = new Map<number, number>();
+  private current = 0;
+  private outbox: number[] = [];
+  private outFirst = 0;
+  private margins: number[] = [];
+  private lateRuns = 0;
+  private targetAt = 0;
+  private lastEvent = 0;
+  private incoming: CombatEvent[] = [];
+  private claims: { e: CombatEvent; at: number; met: boolean }[] = [];
+  private burning = new Set<number>();
+
+  constructor() {
+    this.me = addFighter(this.world, { name: 'You', at: DEPOT_07.spawns[0] });
+    this.world.fighters.length = 0;
+  }
+
+  get ready() {
+    return this.started;
+  }
+
+  /** Forget everything about the last match. `fighter` is your kart's id in the new one. */
+  begin(fighter: number) {
+    this.rejoin();
+    this.world.fighters.length = this.world.projectiles.length = this.world.mines.length = this.world.fires.length = 0;
+    this.world.events.length = 0;
+    this.me.id = fighter;
+    this.me.alive = false;
+    this.lastEvent = 0;
+    this.incoming.length = this.claims.length = 0;
+    this.burning.clear();
+  }
+
+  /** After a dropped connection: keep the match, but line the clocks up again. */
+  rejoin() {
+    this.started = false;
+    this.mine.clear();
+    this.outbox.length = this.margins.length = 0;
+    this.offsets.clear();
+    this.lateRuns = 0;
+    this.pace = 1;
+  }
+
+  /** The page is hidden or back again: let go of the controls. */
+  pause() {
+    this.current = 0;
+  }
+
+  /** Drops the oldest effects nobody was there to see. */
+  trim(most: number) {
+    if (this.incoming.length > most) this.incoming.splice(0, this.incoming.length - most);
+  }
+
+  /** `rtt` in ms. `waiting` and `missed` are the server's view of our inputs. */
+  receive(data: ArrayBuffer, waiting: number, missed: number, firstEvent: number, events: readonly CombatEvent[], rtt: number, now: number) {
+    const { world, stats } = this;
+    const before = new Map(world.fighters.map((f) => [f.id, { x: f.kart.x, z: f.kart.z, yaw: f.kart.yaw, alive: f.alive }]));
+    let goal = world.tick;
+    decodeWorld(data, world, this.bits, (id) => (id === this.me.id ? this.me : { ...structuredClone(this.me), id }));
+    this.serverTick = world.tick;
+    stats.snapshots++;
+    stats.missed += missed;
+    for (const tick of this.mine.keys()) if (tick <= world.tick) this.mine.delete(tick);
+
+    const wasStarted = this.started;
+    if (!this.started || goal <= world.tick || goal > world.tick + NET.maxAheadTicks) {
+      // First snapshot, or the page was asleep. Start from where our controls can reach the server in time.
+      goal = world.tick + Math.min(NET.maxAheadTicks - 5, Math.ceil((rtt / 1000) * SIM.tickRate) + stats.target + 2);
+      if (wasStarted) stats.resyncs++;
+      this.started = true;
+      this.margins.length = this.lateRuns = 0;
+    } else goal += this.steerClock(waiting, missed, now);
+
+    while (world.tick < goal) this.step(this.mine.get(world.tick + 1) ?? this.current);
+    world.events.length = 0;
+    stats.lead = goal - this.serverTick;
+
+    for (const f of world.fighters) {
+      const old = before.get(f.id);
+      if (!old) continue;
+      const [dx, dz, dyaw] = [f.kart.x - old.x, f.kart.z - old.z, f.kart.yaw - old.yaw];
+      const size = Math.hypot(dx, dz);
+      const o = this.offsets.get(f.id) ?? { x: 0, z: 0, yaw: 0 };
+      this.onShift(f, dx, dz, dyaw);
+      if (!wasStarted || !old.alive || !f.alive || size > (f === this.me ? NET.snapDistance : NET.otherSnapDistance) || Math.abs(dyaw) > 2) this.offsets.delete(f.id);
+      else this.offsets.set(f.id, { x: o.x - dx, z: o.z - dz, yaw: o.yaw - dyaw });
+      if (f === this.me && f.alive && old.alive && wasStarted && size > NET.noticeable) {
+        stats.corrections++;
+        stats.largest = Math.max(stats.largest, size);
+      }
+    }
+    for (const id of this.offsets.keys()) if (!world.fighters.some((f) => f.id === id)) this.offsets.delete(id);
+
+    this.claims = this.claims.filter((c) => now - c.at < CLAIM);
+    events.forEach((e, i) => {
+      // Numbered, so nothing is ever played twice.
+      if (firstEvent + i <= this.lastEvent) return;
+      this.lastEvent = firstEvent + i;
+      if (!this.alreadyShown(e)) this.incoming.push(e);
+    });
+  }
+
+  /** Keeps a few of our inputs waiting at the server: enough to hide jitter, no more. Returns ticks to skip. */
+  private steerClock(waiting: number, missed: number, now: number): number {
+    const { stats } = this;
+    if (missed > 0 && now - this.targetAt > 500) {
+      stats.target = Math.min(NET.maxLead, stats.target + 1);
+      this.targetAt = now;
+    } else if (now - this.targetAt > 6000) {
+      stats.target = Math.max(NET.minLead, stats.target - 1);
+      this.targetAt = now;
+    }
+    this.margins.push(waiting);
+    if (this.margins.length > 12) this.margins.shift();
+    this.lateRuns = waiting < 0 ? this.lateRuns + 1 : 0;
+    if (this.lateRuns >= 4) {
+      this.lateRuns = this.margins.length = 0;
+      stats.resyncs++;
+      return Math.min(20, stats.target - waiting);
+    }
+    const spare = Math.min(...this.margins) - stats.target;
+    this.pace = 1 - clamp(spare * 0.012, -NET.maxDrift, NET.maxDrift);
+    return 0;
+  }
+
+  private step(mine: number) {
+    const { world, inputs } = this;
+    const tick = world.tick + 1;
+    const known = tick - this.serverTick <= NET.maxProjection * SIM.tickRate;
+    inputs.clear();
+    for (const f of world.fighters) {
+      let b = f === this.me ? mine : known ? this.bits.get(f.id) ?? 0 : 0;
+      // People steer in taps. Holding their last turn for long throws them far off the line they really take.
+      if (f !== this.me && tick - this.serverTick > NET.steerHold) b &= ~STEER_BITS;
+      inputs.set(f.id, inputAt(tick, b));
+    }
+    stepWorld(world, inputs, false, this.me);
+  }
+
+  /** The server has gone quiet for too long to keep guessing. */
+  get stalled() {
+    return this.started && this.world.tick - this.serverTick > STALL + this.stats.target;
+  }
+
+  /** One local tick. Afterwards `world.events` holds everything to show and hear, each thing once. */
+  tick(bits: number, now: number) {
+    const { world, me } = this;
+    this.current = bits;
+    this.step(bits);
+    this.mine.set(world.tick, bits);
+    if (!this.outbox.length) this.outFirst = world.tick;
+    this.outbox.push(bits);
+
+    const shown = world.events.filter((e) => {
+      switch (e.type) {
+        case 'bounce': case 'bump': return true;
+        case 'fire': case 'shot': case 'activate': case 'pickup': case 'batHit': case 'hornPush':
+          if (e.fighter !== me.id) return false;
+          break;
+        // The bang is shown at once. Who it hurt is for the server to say.
+        case 'explosion': break;
+        default: return false;
+      }
+      return !ONCE.has(e.type) || !this.claims.some((c) => now - c.at < REPLAY && same(c.e, e));
+    });
+    for (const e of shown) if (GUESSED.has(e.type)) this.claims.push({ e: { ...e }, at: now, met: false });
+
+    for (const f of world.fighters) this.flame(f.id, f.alive && f.flameOn, shown);
+    for (const id of [...this.burning]) if (!world.fighters.some((f) => f.id === id)) this.flame(id, false, shown);
+
+    world.events.length = 0;
+    world.events.push(...this.incoming.splice(0), ...shown);
+  }
+
+  /** Flames follow the state, so every start has its stop even when a guess was wrong. */
+  private flame(id: number, on: boolean, out: CombatEvent[]) {
+    if (on === this.burning.has(id)) return;
+    if (on) this.burning.add(id);
+    else this.burning.delete(id);
+    out.push({ type: on ? 'flameStart' : 'flameStop', fighter: id });
+  }
+
+  private alreadyShown(e: CombatEvent): boolean {
+    if (!GUESSED.has(e.type) || ('fighter' in e && e.fighter !== this.me.id)) return false;
+    const claim = this.claims.find((c) => !c.met && same(c.e, e));
+    if (claim) claim.met = true;
+    return !!claim;
+  }
+
+  /** Controls to send, once enough have gathered. */
+  collect(force = false): { first: number; bits: number[] } | null {
+    if (this.outbox.length < (force ? 1 : NET.sendTicks)) return null;
+    return { first: this.outFirst, bits: this.outbox.splice(0) };
+  }
+
+  /** Blends corrections away. Call once per drawn frame. */
+  smooth(dt: number) {
+    for (const [id, o] of this.offsets) {
+      const keep = Math.exp(-(id === this.me.id ? NET.ownSmoothing : NET.otherSmoothing) * dt);
+      o.x *= keep;
+      o.z *= keep;
+      o.yaw *= keep;
+      if (Math.abs(o.x) + Math.abs(o.z) + Math.abs(o.yaw) < 1e-4) this.offsets.delete(id);
+    }
+  }
+}
