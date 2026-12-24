@@ -1,0 +1,89 @@
+/**
+ * Every number that affects how the game feels lives here.
+ * Units are metres, seconds and radians. Edit, save, and the page reloads.
+ */
+
+export const SIM = {
+  tickRate: 60,
+  dt: 1 / 60,
+  /** Longest stall that is caught up. Anything beyond this is dropped. */
+  maxCatchUp: 0.1,
+} as const;
+
+export const HANDLING = {
+  // Straight line
+  topSpeed: 22,
+  reverseSpeed: 8,
+  /** Acceleration at standstill, fading linearly to accelAtTop. Gives ~1.8 s to top speed. */
+  accelAtRest: 16,
+  accelAtTop: 9,
+  reverseAccel: 14,
+  /** 22 m/s to zero in 0.7 s. */
+  brakeDecel: 31.5,
+  coastDecel: 7,
+  /** Below this forward speed, the brake key starts reversing. */
+  reverseThreshold: 0.4,
+
+  // Steering
+  /** Seconds-ish for the steering to reach a pressed key: higher is snappier. */
+  steerRate: 18,
+  /** How quickly the kart's rotation follows the steering. */
+  yawResponse: 20,
+  /** Tightest turning circle at walking pace. */
+  minTurnRadius: 3,
+  /** Maximum turn rate at low speed and at top speed. */
+  yawRateSlow: 2.7,
+  yawRateFast: 1.95,
+
+  // Grip
+  /** Sideways speed removed per second (exponential). Higher is more planted. */
+  grip: 9.5,
+  /** Share of scrubbed sideways speed handed back as forward speed. */
+  gripCarry: 0.72,
+
+  // Handbrake
+  handbrakeGrip: 2.3,
+  handbrakeYaw: 1.6,
+  handbrakeDrag: 6,
+  /** Share of engine power available while sliding. */
+  handbrakePower: 0.65,
+  /** How fast grip returns after releasing Shift. */
+  gripRecovery: 5,
+  /** Slide angle at which the kart stops rotating further, so it cannot spin. */
+  slipSoft: 0.5,
+  slipMax: 0.95,
+
+  // Collision
+  radius: 1.05,
+  wallBounce: 0.22,
+  /** Impacts softer than this do not bounce, so wall slides stay smooth. */
+  bounceThreshold: 4,
+  wallFriction: 0.12,
+  /** Turn rate that points the nose along a wall when brushing it. */
+  wallAlign: 2.8,
+} as const;
+
+export const CAMERA = {
+  distance: 6,
+  height: 3.5,
+  /** Extra pull-back at top speed. */
+  speedDistance: 0.9,
+  /** Rotation smoothing. Higher follows the kart more tightly. */
+  yawFollow: 6.5,
+  /** How much the camera turns toward the direction of travel in a slide (0..1). */
+  driftFollow: 0.35,
+  /** Point the camera looks at: ahead of the kart, further at speed. */
+  lookAhead: 2.6,
+  lookAheadSpeed: 0.13,
+  lookHeight: 0.95,
+  lookSmooth: 8,
+  fov: 62,
+  fovSpeed: 8,
+  // Obstruction handling
+  minDistance: 1.3,
+  /** Camera height when squeezed all the way in. */
+  closeHeight: 5,
+  clearance: 0.35,
+  pullInRate: 20,
+  restoreRate: 2.6,
+} as const;

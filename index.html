@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kart Arena: Depot 07</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23f6b820'/><text x='16' y='23' font-family='Arial Black,Arial' font-weight='900' font-size='17' text-anchor='middle' fill='%231d2733'>07</text></svg>" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="Kart Arena game view"></canvas>
+    <aside id="hint" hidden>
+      <button id="hint-close" type="button" aria-label="Dismiss controls">×</button>
+      <dl class="keys">
+        <div><dt><kbd>W</kbd><kbd>↑</kbd></dt><dd>Accelerate</dd></div>
+        <div><dt><kbd>S</kbd><kbd>↓</kbd></dt><dd>Brake, reverse</dd></div>
+        <div><dt><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>Steer</dd></div>
+        <div><dt><kbd>Shift</kbd></dt><dd>Handbrake slide</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Reset kart</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Menu</dd></div>
+      </dl>
+    </aside>
+    <div id="menu" role="dialog" aria-modal="true" aria-labelledby="menu-title" hidden>
+      <div class="panel">
+        <h1 id="menu-title">Paused</h1>
+        <button id="menu-resume" type="button">Resume</button>
+        <button id="menu-reset" type="button">Reset kart</button>
+        <button id="menu-hint" type="button">Show controls</button>
+      </div>
+    </div>
+    <pre id="debug" hidden></pre>
+    <p id="error" role="alert" hidden></p>
+    <script type="module" src="/src/client/main.ts"></script>
+  </body>
+</html>

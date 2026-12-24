@@ -1,0 +1,52 @@
+:root {
+  --ink: #1d2733;
+  --paper: #fff6e3;
+  --yellow: #f6b820;
+  font-family: 'Baloo 2', system-ui, sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #a9d3e8; }
+#view { display: block; width: 100vw; height: 100vh; outline: none; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+button:focus-visible { outline: 3px solid #2b62c9; outline-offset: 2px; }
+
+#hint {
+  position: fixed; left: 20px; bottom: 20px; padding: 14px 44px 14px 16px;
+  background: var(--paper); border-radius: 14px; border-left: 8px solid var(--yellow);
+  box-shadow: 0 6px 20px #1d273340;
+}
+#hint-close {
+  position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; line-height: 1;
+  font-size: 22px; background: none; border-radius: 8px;
+}
+#hint-close:hover { background: #1d273318; }
+.keys { margin: 0; display: grid; gap: 5px; font-size: 15px; font-weight: 600; }
+.keys div { display: grid; grid-template-columns: 118px auto; align-items: center; }
+.keys dt { display: flex; gap: 4px; }
+.keys dd { margin: 0; }
+kbd {
+  font: inherit; font-size: 13px; line-height: 1; min-width: 24px; padding: 6px 6px 4px; text-align: center;
+  background: #fff; border-radius: 6px; box-shadow: 0 2px 0 #1d273355, 0 0 0 1px #1d273322;
+}
+
+#menu { position: fixed; inset: 0; display: grid; place-items: center; background: #1d273399; }
+.panel {
+  width: 300px; padding: 22px 24px 26px; display: grid; gap: 10px;
+  background: var(--paper); border-radius: 18px; border-top: 10px solid var(--yellow);
+}
+.panel h1 { margin: 0 0 6px; font-size: 32px; line-height: 1.1; font-weight: 800; }
+.panel button { padding: 11px 16px 9px; font-size: 18px; font-weight: 700; border-radius: 10px; background: #1d273314; }
+.panel button:hover { background: #1d273328; }
+#menu-resume { background: var(--yellow); }
+#menu-resume:hover { background: #ffc93f; }
+
+#debug {
+  position: fixed; top: 12px; right: 12px; margin: 0; padding: 8px 11px; border-radius: 8px;
+  font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; color: #e9f1f7; background: #1d2733cc; pointer-events: none;
+}
+#error {
+  position: fixed; inset: 0; margin: auto; width: min(420px, 90vw); height: fit-content; padding: 24px;
+  background: var(--paper); border-radius: 16px; font-size: 18px; font-weight: 600;
+}
