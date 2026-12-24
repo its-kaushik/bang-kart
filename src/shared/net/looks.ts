@@ -1,3 +1,5 @@
+import type { RoomView } from './protocol';
+
 const COLOUR_IDS = ['factory', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'white', 'black'] as const;
 
 /**
@@ -40,5 +42,12 @@ export function cleanLook(raw: unknown): Look {
   }
   return look as Look;
 }
+
+/** A room whose looks this build can draw, even when the server knows cosmetics that it does not. */
+export const cleanRoom = (room: RoomView): RoomView => ({
+  ...room,
+  members: room.members.map((m) => ({ ...m, look: cleanLook(m.look) })),
+  results: room.results?.map((r) => ({ ...r, look: cleanLook(r.look) })) ?? null,
+});
 
 export const sameLook = (a: Look, b: Look) => LOOK_SLOTS.every((slot) => a[slot] === b[slot]);

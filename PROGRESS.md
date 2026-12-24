@@ -11,7 +11,8 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phases 2C.1 (audio and garage) and 2C.2 (twelve drivers) are complete, as reported by the user.**
 - **Phase 2C.3** is complete, as reported by the user on 2026-12-24.
 - **Phase 2C.4, headgear, wheels and paint**: Tasks A and B are built and tested. Owner playtest pending.
-- **Phase 2C.5, trails, knockout effects and victory animations**: Tasks A1, A2 and B are built and tested. **Boost trails play only in the Garage, because the game has no boost.** Owner review of the look and sound pending. 2C.6 has not started.
+- **Phase 2C.5, trails, knockout effects and victory animations**: Tasks A1, A2 and B are built and tested. **Boost trails play only in the Garage, because the game has no boost.** Owner review of the look and sound pending.
+- **Phase 2C.6, saved looks and online looks**: built and tested. Owner playtest pending. This is the last milestone of the Garage.
 - **Milestone 3 / Phase 3A, private rooms and online deathmatches**: built, tested and merged to `main`. Owner playtest pending. Details are in `MULTIPLAYER_PROGRESS.md`.
 - Milestones 4 and 5: not started. Nothing is hosted publicly. `DEPLOYMENT.md` explains how.
 
@@ -23,7 +24,19 @@ Playtest the Style tab in `npm run dev`. Press Escape, open Garage and pick Frog
 
 Review the animated cosmetics: open Garage and try the Trail, KO and Victory tabs with sound on. Equip a KO effect and use the practice drills to get knocked out, then win a short online match with a victory animation equipped. Stop at 2C.5 Task B.
 
+Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
+
 Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
+
+## Phase 2C.6 · Saved looks (2026-12-24)
+
+Equipped looks are saved in the browser and restored everywhere. Details, pictures, recordings and limits are in the [handoff](phase-2c6/HANDOFF.md).
+
+- `src/client/loadout.ts` stores versioned IDs. Unknown ones reset only their own slot.
+- The Garage has **Equip**, Preview and Equipped marks, "Look saved" and **Reset to default**. **Try in practice** still equips, and now saves too.
+- Online looks were already shared by the room. Fixed: a look equipped while disconnected was lost, an unknown ID could break the lobby, and a late joiner's victory track was not fetched early.
+- **Still pending: trails in play** (no boost) and **victory in practice** (no win).
+- Notes below that say choices are lost on reload are out of date.
 
 ## Phase 2C.5 · Animated cosmetics · Task B (2026-12-24)
 

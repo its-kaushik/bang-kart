@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import type { Look } from '../../shared/net/looks';
+import { cleanRoom, type Look } from '../../shared/net/looks';
 import type { ClientToServer, JoinError, JoinReply, LeftReason, Notice, RoomView, ServerToClient, Welcome } from '../../shared/net/protocol';
 
 export type LinkState = 'idle' | 'connecting' | 'online' | 'reconnecting';
@@ -93,8 +93,8 @@ export class Connection {
     });
     s.on('room', (view) => {
       if (!this.room) return;
-      this.room = view;
-      this.on.room(view);
+      this.room = cleanRoom(view);
+      this.on.room(this.room);
     });
     s.on('notice', (n, name) => this.on.notice(n, name));
     s.on('left', (reason) => this.lose(reason));
@@ -147,7 +147,7 @@ export class Connection {
       return r === 'unreachable' ? r : r.error;
     }
     clearTimeout(this.giveUp);
-    const { welcome } = r;
+    const welcome = { ...r.welcome, room: cleanRoom(r.welcome.room) };
     this.you = welcome.you;
     this.room = welcome.room;
     this.lan = welcome.lan;

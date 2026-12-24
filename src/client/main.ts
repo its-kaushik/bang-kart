@@ -15,7 +15,7 @@ import { createKart, forwardSpeed, sideSpeed, type KartInput } from '../shared/k
 import { DEPOT_07, PAINT } from '../shared/map';
 import { lerp } from '../shared/math';
 import { cleanCode } from '../shared/net/names';
-import { cleanLook, type FlairSlot, type Look } from '../shared/net/looks';
+import { cleanLook, sameLook, type FlairSlot, type Look } from '../shared/net/looks';
 import type { Notice, RoomView } from '../shared/net/protocol';
 import { SIM } from '../shared/tuning';
 import { CombatAudio } from './audio/combatAudio';
@@ -42,6 +42,7 @@ import { Stage } from './garage/stage';
 import { Keyboard } from './input';
 import { Connection } from './net/connection';
 import { NetStats } from './net/netStats';
+import { loadLoadout, saveLoadout } from './loadout';
 import { Online } from './net/online';
 import { seatColour } from './screens/colours';
 import { crown, h } from './screens/dom';
@@ -54,7 +55,7 @@ const MAX_PIXEL_RATIO = 1.5;
 const RED = { paint: 0xd9402b, accent: 0xff3024 };
 /** `menu` covers everything outside play, including the lobby and results. */
 type Mode = 'menu' | 'practice' | 'online';
-const EQUIP: Visit = { action: 'Use this look', note: 'Your friends will see this look' };
+const EQUIP: Visit = { action: 'Use this look' };
 const NOTICE: Record<Notice, (name: string) => string> = {
   alone: () => 'Everyone else left, so the match ended',
   'host-changed': (name) => `${name} is the host now`,
@@ -174,8 +175,10 @@ async function start() {
     },
     exit: () => {
       keyboard.clear();
-      if (mode === 'practice') ui.focusGarage();
-      else refresh();
+      if (mode === 'practice') {
+        combat.prepare(renderer, scene, [garage.equipped]);
+        ui.focusGarage();
+      } else refresh();
       audio.effect('ui_back');
     },
     picked: (slot, id) => {
@@ -183,17 +186,21 @@ async function start() {
       // An animated cosmetic is heard in its preview instead.
       else if (!(slot in STOCK) || id === STOCK[slot as FlairSlot].id) audio.effect('ui_select');
     },
-    tryLook: (look) => {
+    equip: (look) => {
       combat.setLook(player, look);
       audio.effect('ui_confirm');
-      if (mode === 'practice') {
-        combat.prepare(renderer, scene, [look]);
-        return ui.setMenu(false);
+      if (connection.room) {
+        unsent = look;
+        offerLook();
       }
-      connection.send('look', look);
-      refresh();
+      return saveLoadout(look);
+    },
+    go: (changed, saved) => {
+      if (changed) screens.say(saved ? 'Look saved' : 'This browser cannot save your look, so it lasts until you close the page');
+      if (mode === 'practice') ui.setMenu(false);
     },
   });
+  garage.equipped = loadLoadout();
 
   // Online
 
@@ -209,9 +216,10 @@ async function start() {
     seated: (w, again) => {
       history.replaceState(null, '', `/?room=${w.room.code}`);
       const mine = connection.me;
-      // Coming back after a refresh: the room remembers what we were wearing.
-      if (mine && again) garage.equipped = mine.look;
+      // Coming back after a refresh: the room remembers what we were wearing. Another tab may have saved a different look since.
+      if (mine && again && !unsent) garage.equipped = mine.look;
       follow(w.room);
+      offerLook();
     },
     room: (view) => follow(view),
     out: (reason) => {
@@ -223,12 +231,19 @@ async function start() {
   });
   let phase: RoomView['phase'] | null = null;
   let playedMatch = 0;
+  /** Equipped here, but not yet confirmed by the room: the line was down, or a match had just begun. */
+  let unsent: Look | null = null;
+  const offerLook = () => {
+    if (unsent && connection.me && sameLook(connection.me.look, unsent)) unsent = null;
+    if (unsent && phase !== 'playing') connection.send('look', unsent);
+  };
 
   /** Shows whatever the room is doing. The server decides, and every browser follows. */
   const follow = (room: RoomView) => {
     const changed = room.phase !== phase || room.match !== playedMatch;
     phase = room.phase;
     playedMatch = room.match;
+    if (changed) offerLook();
     if (changed && garage.open) garage.exit();
     if (room.phase === 'playing') {
       play().follow(room);
@@ -238,8 +253,9 @@ async function start() {
         // Shaders for whatever this match shows first, before the countdown rather than during it.
         renderer.compile(scene, chase.camera);
         play().prepare(renderer, room);
-        fanfare.load(room.members.map((m) => m.look.victory));
       } else if (screens.current === 'pause') pauseOnline(true);
+      // Someone who joins late may bring a new one. Each is fetched once.
+      fanfare.load(room.members.map((m) => m.look.victory));
       return;
     }
     online?.stop();
@@ -300,6 +316,7 @@ async function start() {
     if (garage.open) garage.exit();
     online?.stop();
     phase = null;
+    unsent = null;
     history.replaceState(null, '', '/');
     screens.code = '';
     screens.warn('');
@@ -489,6 +506,8 @@ async function start() {
       /** Headgear, wheels, paint and colours on each kart. */
       styles: () => world.fighters.map((f) => ({ ...combat.styleOf(f) })),
       bodies: () => world.fighters.map((f) => combat.bodyOf(f)),
+      /** Everything the player's kart wears in practice, as IDs. */
+      look: () => combat.lookOf(player),
       /** Trails and knockout effects on screen in practice. */
       flair: () => combat.flair.stats(),
       /** Dresses any kart in practice, dummies included. */

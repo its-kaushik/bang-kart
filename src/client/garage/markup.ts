@@ -20,7 +20,7 @@ const arrow = (d: string) => svg(`<path stroke-width="8" d="${d}"/>`);
 const LEFT = arrow('M54 32H11M29 13 10 32l19 19');
 const RIGHT = arrow('M10 32h43M35 13l19 19-19 19');
 const CHECK = '<span class="g-check"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M17 33l11 11 20-23" fill="none" stroke="#14172e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
-/** Marks the choice in use, as opposed to the one being looked at. The word is drawn by the stylesheet, so it is not part of the tile's name. Screen readers get it from `aria-description`. */
+/** Says whether a tile is equipped or only being looked at. The word is drawn by the stylesheet, so it is not part of the tile's name. Screen readers get it from `aria-description`. */
 const WORN = '<span class="g-worn" aria-hidden="true"></span>';
 const AGAIN = svg('<path stroke-width="7" d="M50 42a22 22 0 1 1 3-16"/><path stroke-width="7" d="M52 11v15H37"/>');
 const SPEAKER = svg('<path stroke-width="5" fill="#14172e" d="M9 25h11l14-12v38L20 39H9z"/><path class="g-on" stroke-width="6" d="M43 23c5 5 5 13 0 18M50 15c10 9 10 25 0 34"/><path class="g-off" stroke-width="6" d="M43 25l14 14M57 25 43 39"/>');
@@ -86,6 +86,17 @@ export const MARKUP = `
   <section class="g-panel g-card">
     <div class="g-scroll">${TABS.map((t) =>
       `<div role="tabpanel" id="g-panel-${t}" aria-labelledby="g-tab-${t}"><h2>${PANELS[t].title}</h2>${PANELS[t].body}</div>`).join('')}</div>
-    <footer><p id="g-save-note"></p>
-      <button class="g-save g-try" type="button" aria-describedby="g-save-note">Try in practice</button></footer>
+    <footer>
+      <div class="g-acts">
+        <button class="g-save g-equip" type="button" aria-describedby="g-save-note">Equip</button>
+        <button class="g-save g-try" type="button" aria-describedby="g-save-note">Try in practice</button>
+        <p id="g-save-note" role="status"></p>
+        <button class="g-default" type="button">Reset to default</button>
+      </div>
+      <div class="g-acts g-confirm" role="alertdialog" aria-labelledby="g-ask" hidden>
+        <p id="g-ask">Go back to Rookie in a plain Apex?</p>
+        <button class="g-save g-no" type="button">Cancel</button>
+        <button class="g-save g-yes" type="button">Reset</button>
+      </div>
+    </footer>
   </section>`;
