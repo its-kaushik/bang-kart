@@ -141,6 +141,8 @@ test('keyboard: categories, reset, tiles and swatches', async ({ page }) => {
   await page.keyboard.press('Tab');
   await on('[data-secondary=factory]');
   await page.keyboard.press('Tab');
+  await on('.g-equip');
+  await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Try in practice' })).toBeFocused();
   expect(await garage(page)).toMatchObject({ paint: 'galaxy', primary: 'black', secondary: 'factory' });
   // Back throws the preview away.
@@ -149,7 +151,7 @@ test('keyboard: categories, reset, tiles and swatches', async ({ page }) => {
   expect(await garage(page)).toMatchObject(PLAIN);
 });
 
-test('the whole look stays through reset, damage, a knockout and respawn, and a reload clears it', async ({ page }) => {
+test('the whole look stays through reset, damage, a knockout and respawn, and a reload', async ({ page }) => {
   const { look } = CASES[3];
   await enter(page);
   await choose(page, look);
@@ -170,7 +172,7 @@ test('the whole look stays through reset, damage, a knockout and respawn, and a 
   expect(await garage(page)).toMatchObject(full);
   await page.reload();
   await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
-  expect(await page.evaluate(() => kartDev.styles()[0])).toEqual(PLAIN);
+  expect(await worn()).toEqual(full);
 });
 
 for (let part = 0; part < 3; part++) test(`QA.csv part ${part + 1} of 3: every listed look mounts in the Garage and in practice`, async ({ page }) => {
