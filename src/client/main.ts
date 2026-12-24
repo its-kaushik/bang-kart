@@ -16,11 +16,15 @@ import { DEPOT_07, PAINT } from '../shared/map';
 import { lerp } from '../shared/math';
 import { SIM } from '../shared/tuning';
 import { CombatAudio } from './audio/combatAudio';
+import { GameAudio } from './audio/gameAudio';
+import { bindMenuSounds } from './audio/menuSounds';
+import { ENGINES } from './audio/engines';
 import { AudioManager } from './audio/manager';
 import { SettingsStore } from './audio/settings';
 import { buildSoundSettings } from './audio/settingsPanel';
 import { AudioTestPanel } from './audio/testPanel';
 import { buildArena } from './arenaView';
+import { BODIES } from './bodies';
 import { Graphics } from './cel';
 import { ChaseCamera } from './chaseCamera';
 import { CombatHud } from './combat/hud';
@@ -77,11 +81,16 @@ async function start() {
   const cues = new Cues(world, player.id);
   const audio = new AudioManager(new SettingsStore());
   const sound = new CombatAudio(audio, world, player, cues, (f) => combat.shownKart(f));
-  buildSoundSettings(audio);
+  const inputs = new Map<number, CombatInput>();
+  const driving = new GameAudio(audio, world, player, {
+    body: (f) => combat.bodyOf(f), shown: (f) => combat.shownKart(f), input: (f) => inputs.get(f.id),
+  });
+  void audio.makeSounds();
+  buildSoundSettings(audio, () => driving.rev(combat.bodyOf(player)));
+  bindMenuSounds(audio);
   // The game may stop ticking while the page is away, so it cannot be left to end its own loops.
   addEventListener('blur', () => cues.silence());
   document.addEventListener('visibilitychange', () => cues.silence());
-  const inputs = new Map<number, CombatInput>();
   const loop = new FixedLoop();
   let ticks = 0;
   let input: CombatInput = { ...NO_COMBAT_INPUT };
@@ -103,6 +112,7 @@ async function start() {
       keyboard.enabled = !open;
       keyboard.clear();
       cues.silence();
+      audio.effect(open ? 'ui_open' : 'ui_back');
     },
     garage: () => garage.enter(),
   });
@@ -127,10 +137,13 @@ async function start() {
     exit: () => {
       keyboard.clear();
       ui.focusGarage();
+      audio.effect('ui_back');
     },
+    picked: (part) => ('body' in part ? driving.rev(part.body) : audio.effect('ui_select')),
     tryLook: ({ driver, body }) => {
       combat.setLook(player, driver, body);
       ui.setMenu(false);
+      audio.effect('ui_confirm');
     },
   });
   addEventListener('resize', resize);
@@ -148,6 +161,7 @@ async function start() {
     stepWorld(world, inputs);
     combat.afterTick(inputs);
     cues.tick();
+    driving.tick();
     if (player.alive) effects.tick(kart, input, player.contact, ticks);
     ticks++;
     // A tap counts once, even when several ticks share a frame.
@@ -174,7 +188,8 @@ async function start() {
     const e = chase.camera.matrixWorld.elements;
     return Math.atan2(-e[8], -e[10]);
   };
-  const audioTest = new AudioTestPanel(audio, () => ({ x: kart.x, z: kart.z, yaw: cameraYaw() }));
+  const audioTest = new AudioTestPanel(audio, () => ({ x: kart.x, z: kart.z, yaw: cameraYaw() }),
+    BODIES.map(({ id }) => ({ label: ENGINES[id].label, rev: () => driving.rev(id) })));
 
   const debug = new DebugReadout();
   // ?fps=30 caps rendering to compare feel at lower frame rates.
@@ -200,6 +215,7 @@ async function start() {
       practice.frame(dt);
     }
     sound.frame(cameraYaw());
+    driving.frame(dt, ui.menuOpen);
     audioTest.frame(dt);
     if (garage.open) garage.frame(dt);
     renderer.render(scene, garage.open ? garage.camera : chase.camera);

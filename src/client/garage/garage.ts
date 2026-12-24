@@ -35,7 +35,7 @@ export class Garage {
   private owed = 0;
   private said = NaN;
 
-  constructor(private stage: Stage, private on: { enter(): void; exit(): void; tryLook(look: Look): void }) {
+  constructor(private stage: Stage, private on: { enter(): void; exit(): void; tryLook(look: Look): void; picked?(subject: Portrait): void }) {
     const { root } = this;
     root.id = 'garage';
     root.hidden = true;
@@ -50,7 +50,10 @@ export class Garage {
 
     const bind = (selector: string, subject: Portrait) => {
       const tile = this.find<HTMLButtonElement>(selector);
-      tile.onclick = () => this.pick({ ...this.picked, ...subject });
+      tile.onclick = () => {
+        this.pick({ ...this.picked, ...subject });
+        this.on.picked?.(subject);
+      };
       this.unpainted.push({ tile, subject });
       return tile;
     };

@@ -1,4 +1,4 @@
-export const BUSES = ['master', 'voice', 'effects'] as const;
+export const BUSES = ['master', 'voice', 'effects', 'engine'] as const;
 export type Bus = (typeof BUSES)[number];
 export interface AudioSettings {
   volume: Record<Bus, number>;
@@ -11,8 +11,8 @@ export interface AudioSettings {
 
 const KEY = 'kart-arena.audio';
 const defaults = (): AudioSettings => ({
-  volume: { master: 0.8, voice: 1, effects: 1 },
-  muted: { master: false, voice: false, effects: false },
+  volume: { master: 0.8, voice: 1, effects: 1, engine: 0.8 },
+  muted: { master: false, voice: false, effects: false, engine: false },
   skipExplicit: false,
   trim: {},
 });

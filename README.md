@@ -30,7 +30,7 @@ Choose any of 12 drivers and six kart bodies on the **Driver** and **Kart** tabs
 
 ## Sound
 
-Sound starts after your first key press or click. **Escape** opens volume, mute and streamer settings. **F8** opens a panel for playing every recording and effect. Files and rights are listed in `ASSETS.md`.
+Sound starts after your first key press or click. **Escape** opens volume, mute and streamer settings, with a separate slider for engines. Each kart body has its own engine: pick one in the Garage to hear it. **F8** opens a panel for playing every engine, recording and effect. Files and rights are listed in `ASSETS.md`.
 
 ## Browser test frame rate
 

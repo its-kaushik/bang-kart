@@ -19,6 +19,18 @@ Playtest the six karts in `npm run dev`. Press Escape, open Garage and try Capyb
 
 Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
 
+## Game audio (2026-12-24)
+
+Every sound here is made in code at load. Nothing is downloaded. Style references were Smash Karts and Rocket League; no audio was copied. **Owner listening test pending.**
+
+- `src/client/audio/`: `synth.ts` toolkit; `engines.ts` six engines, one per body, and the rev model; `gameSounds.ts` every other sound and its level; `gameAudio.ts` turns kart state and combat events into sound; `menuSounds.ts` pause menu and garage.
+- `AudioManager.stream()` is for sounds reshaped every frame, such as engines, skids and rockets in flight. Zero gain ends one. `makeSounds()` builds one sound per task, so loading does not freeze drawing.
+- Engines, reverse whine and wind use the new Engines slider. Engines drop 4 dB under a voice line, like flames.
+- To retune: levels are the second argument in `gameSounds.ts`, and `gain`, `idle` and `top` in `engines.ts`.
+- Not included: music, boost, jump, countdown and win or lose sounds. Dummies all drive Apex, so they share its engine.
+
+Verified: 436 unit tests, the production build, and 12 browser audio tests against it. One horn loudness check failed intermittently while the machine was overloaded, and passed at normal load. The other browser tests were not rerun. Not verified: how it sounds to a person, Safari, Firefox and phones.
+
 ## Phase 2C.3 · Kart bodies · Task B (2026-12-24)
 
 - The Kart tab uses the body catalogue in order. The Garage renders each empty kart and each driver once with the game's renderer. All six bodies and twelve drivers share one camera fit. Selecting either part preserves the other choice, orbit and panel scroll.
