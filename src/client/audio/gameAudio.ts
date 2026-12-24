@@ -3,6 +3,7 @@ import type { CombatEvent, Fighter, World } from '../../shared/combat/types';
 import { forwardSpeed, sideSpeed, type KartInput, type KartState } from '../../shared/kart';
 import { HANDLING as H } from '../../shared/tuning';
 import type { BodyId } from '../bodies';
+import { isElimination, KEEPS, type EliminationId } from '../flair';
 import { ENGINES, targetRevs } from './engines';
 import type { GameSoundKey } from './gameSounds';
 import type { AudioManager, At, EffectShape } from './manager';
@@ -15,14 +16,16 @@ const FAR = 75;
 const LOW_HP = 30;
 const WALL = { soft: 2.5, hard: 10 };
 /** Ticks before the same thing may sound again. */
-const GAP = { wall: 12, bump: 10, hurt: 8, confirm: 5, blocked: 6 };
+const GAP = { wall: 12, bump: 10, hurt: 8, confirm: 5, blocked: 6, flair: 6 };
 
 const ramp = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)));
 /** Slight changes of pitch stop repeated sounds from feeling mechanical. */
 const vary = (by = 0.06) => 1 + (Math.random() * 2 - 1) * by;
 
 interface Rig { revs: number; load: number; scrape: number; shielded: boolean }
-interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined }
+/** What someone has equipped, and how hard they are boosting, from 0 to 1. */
+export interface FlairNow { trail: string; elimination: string; boost: number }
+interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined; flair(f: Fighter): FlairNow }
 
 /** Engines, tyres, collisions, weapons and player feedback. Only listens: it never changes the game. */
 export class GameAudio {
@@ -45,7 +48,7 @@ export class GameAudio {
     return !f || f === this.me ? null : { x: f.kart.x, z: f.kart.z };
   }
 
-  private play(key: GameSoundKey, at: At = null, shape?: EffectShape) {
+  private play(key: GameSoundKey | EliminationId, at: At = null, shape?: EffectShape) {
     this.audio.effect(key, at, shape);
   }
 
@@ -108,10 +111,13 @@ export class GameAudio {
         break;
       case 'blocked': if (this.due(`blocked${e.target}`, GAP.blocked)) this.play('shield_block', this.at(e.target), { rate: vary() }); break;
       case 'ko':
-        this.play('ko', this.at(e.target), { range: FAR });
+        this.knockout(e.target);
         if (e.attacker === me && e.target !== me) this.play('ko_yours');
         break;
-      case 'respawn': this.play('respawn', this.at(e.fighter), { gain: e.fighter === me ? 1 : 0.5 }); break;
+      case 'respawn':
+        this.audio.stopEffect(`ko${e.fighter}`);
+        this.play('respawn', this.at(e.fighter), { gain: e.fighter === me ? 1 : 0.5 });
+        break;
       // Single-use items end with their own bang, so only weapons that run dry click.
       case 'weaponEmpty': if (e.fighter === me && (e.weapon === 'machineGun' || e.weapon === 'flamethrower')) this.play('empty'); break;
       case 'bump':
@@ -120,6 +126,17 @@ export class GameAudio {
         }
         break;
     }
+  }
+
+  /** The equipped effect brings its own sound. The usual crash stays only where the usual blast does. */
+  private knockout(id: number) {
+    const f = this.world.fighters.find((o) => o.id === id);
+    const style = f ? this.from.flair(f).elimination : '';
+    const at = this.at(id);
+    if (!isElimination(style)) return this.play('ko', at, { range: FAR });
+    // Several of one kind at the same moment sound once, rather than as one very loud copy.
+    if (this.due(`flair ${style}`, GAP.flair) || f === this.me) this.play(style, at, { range: FAR, tag: `ko${id}` });
+    if (KEEPS[style].blast) this.play('ko', at, { range: FAR });
   }
 
   /** Revs an engine once, to show what a kart sounds like. */
@@ -140,7 +157,8 @@ export class GameAudio {
   }
 
   private stop(id: number) {
-    for (const part of ['on', 'off', 'skid', 'scrape', 'brake', 'reverse', 'shield']) this.audio.stopStream(`kart${id}.${part}`);
+    for (const part of ['on', 'off', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail']) this.audio.stopStream(`kart${id}.${part}`);
+    this.audio.stopEffect(`ko${id}`);
   }
 
   /** Call once per drawn frame, after the listener has moved. */
@@ -194,6 +212,8 @@ export class GameAudio {
     this.audio.stream(`${id}.scrape`, 'scrape', { gain: on * r.scrape, rate: 0.8 + 0.4 * r.scrape, at });
     this.audio.stream(`${id}.brake`, 'brake', { gain: on * (brake && speed > 1 ? ramp(speed, 1, 14) : 0), rate: 0.8 + 0.25 * ramp(speed, 0, 22), at });
     this.audio.stream(`${id}.reverse`, 'reverse', { gain: on * (reversing ? ramp(-speed, 0.3, 3) : 0), rate: 0.55 + 0.75 * ramp(-speed, 0, H.reverseSpeed), at, bus: 'engine' });
+    const { trail, boost } = this.from.flair(f);
+    this.audio.stream(`${id}.trail`, trail, { gain: on * boost, at });
     this.audio.stream(`${id}.shield`, 'shield_hum', { gain: on * Number(f.shield > 0), at });
     if (mine) {
       const fast = ramp(Math.abs(speed), 7, H.topSpeed);

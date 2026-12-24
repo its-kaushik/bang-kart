@@ -1,10 +1,10 @@
 import './garage.css';
 import { MathUtils } from 'three';
 import { findBody } from '../bodies';
-import { DEFAULTS, FACTORY, nameOf as styleName, ownColours, PLAIN, STYLE_SLOTS } from '../cosmetics';
+import { DEFAULTS, FACTORY, nameOf as styleName, ownColours, STYLE_SLOTS } from '../cosmetics';
 import { DRIVERS, type DriverId } from '../drivers';
-import { DEFAULT_LOOK } from '../../shared/net/looks';
-import { MARKUP, SUBS, TABS, type Sub, type Tab } from './markup';
+import { DEFAULT_LOOK, type FlairSlot } from '../../shared/net/looks';
+import { FLAIR_TABS, MARKUP, STOCK, SUBS, TABS, type Sub, type Tab } from './markup';
 import type { Look, Portrait, Stage } from './stage';
 
 const STEP = MathUtils.degToRad(15);
@@ -13,7 +13,8 @@ const SPEED = MathUtils.degToRad(90);
 const DRAG_TURN = 760;
 const TURN_KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 
-const SLOTS = ['driver', 'body', ...STYLE_SLOTS] as const;
+const SLOTS = ['driver', 'body', ...STYLE_SLOTS, 'trail', 'elimination', 'victory'] as const;
+const isFlair = (slot: keyof Look): slot is FlairSlot => slot in STOCK;
 /** Where the garage was opened from decides what its button does. */
 export interface Visit { action: string; note: string }
 const PRACTICE: Visit = { action: 'Try in practice', note: 'For this practice run only' };
@@ -47,8 +48,10 @@ export class Garage {
   /** Turn still owed after a tap, in radians. */
   private owed = 0;
   private said = NaN;
+  private replay: HTMLButtonElement;
+  private speaker: HTMLButtonElement;
 
-  constructor(private stage: Stage, private on: { enter(): void; exit(): void; tryLook(look: Look): void; picked?(slot: keyof Look, id: string): void }) {
+  constructor(private stage: Stage, private on: { /** The game's own effects can be heard at all. */ audible(): boolean; enter(): void; exit(): void; tryLook(look: Look): void; picked?(slot: keyof Look, id: string): void }) {
     const { root } = this;
     root.id = 'garage';
     root.hidden = true;
@@ -70,10 +73,19 @@ export class Garage {
       button.onclick = () => {
         this.pick({ ...this.picked, [slot]: id, ...fresh });
         this.on.picked?.(slot, id);
+        // The stock knockout is worth seeing too. The other stock choices are the absence of anything.
+        if (isFlair(slot)) this.preview(slot === 'elimination');
       };
       return { button, slot, id };
     }));
 
+    this.replay = this.find('.g-replay');
+    this.replay.onclick = () => this.preview(true);
+    this.speaker = this.find('.g-sound');
+    this.speaker.onclick = () => {
+      this.stage.showcase.mute(this.stage.showcase.sound);
+      this.showSound();
+    };
     this.find('.g-back').onclick = () => this.exit();
     this.find('.g-try').onclick = () => this.tryOut();
     for (const t of this.tabs) t.onclick = () => this.show(t.dataset.tab as Tab);
@@ -103,6 +115,7 @@ export class Garage {
     // The game's own panels keep their state and are only covered. See garage.css.
     document.body.classList.add('in-garage');
     this.root.hidden = false;
+    this.showSound();
     this.pick(this.equipped);
     this.showSub('headgear');
     this.show('kart');
@@ -122,6 +135,10 @@ export class Garage {
       const on = look[slot] === id;
       button.setAttribute('aria-pressed', String(on));
       button.tabIndex = on ? 0 : -1;
+      const worn = this.equipped[slot] === id;
+      button.toggleAttribute('data-worn', worn);
+      if (worn) button.setAttribute('aria-description', 'Equipped');
+      else button.removeAttribute('aria-description');
     }
     this.find('.g-name b').textContent = findBody(look.body).name;
     this.find('.g-name span').textContent = nameOf(look.driver);
@@ -138,12 +155,34 @@ export class Garage {
     this.queue();
   }
 
+  /** Plays the choice on the open tab from the start. A stock choice has nothing to show, unless `stock` asks for it. */
+  private preview(stock = false) {
+    const slot = FLAIR_TABS[this.tab];
+    if (!slot) return;
+    const id = this.picked[slot];
+    const off = id === STOCK[slot].id;
+    this.replay.disabled = off && slot !== 'elimination';
+    if (off && !(stock && slot === 'elimination')) this.stage.endPreview();
+    else this.stage.preview(slot, id);
+  }
+
+  private showSound() {
+    const audible = this.on.audible();
+    this.speaker.disabled = !audible;
+    this.speaker.title = audible ? 'Preview sound' : 'Effects are muted in the sound settings';
+    this.speaker.setAttribute('aria-pressed', String(audible && this.stage.showcase.sound));
+  }
+
   /** What a tile should picture now, or null for a tile without a picture. */
   private subject(slot: keyof Look, id: string): { subject: Portrait; key: string } | null {
     const { driver, body } = this.picked;
     if (slot === 'driver') return { subject: { driver: id as DriverId }, key: id };
     if (slot === 'body') return { subject: { body: id as Look['body'] }, key: id };
     // The rest waits until it can be seen.
+    if (isFlair(slot)) {
+      if (slot !== FLAIR_TABS[this.tab] || id === STOCK[slot].id) return null;
+      return { subject: { flair: slot, id, driver, body }, key: `${id} ${driver} ${body}` };
+    }
     if (this.tab !== 'style' || slot !== this.sub || id === DEFAULTS[this.sub].id) return null;
     if (slot === 'headgear') return { subject: { driver, headgear: id }, key: `${id} ${driver}` };
     return slot === 'wheels' ? { subject: { wheels: id }, key: id } : { subject: { body, paint: id }, key: `${id} ${body}` };
@@ -204,22 +243,22 @@ export class Garage {
     way = Math.sign(way);
     const step = SPEED * dt;
     if (way) {
-      this.stage.yaw += way * step;
+      this.stage.turn(way * step);
       this.owed = Math.sign(this.owed) === way ? way * Math.max(0, Math.abs(this.owed) - step) : 0;
     } else if (this.owed) {
       const move = Math.sign(this.owed) * Math.min(step, Math.abs(this.owed));
-      this.stage.yaw += move;
+      this.stage.turn(move);
       this.owed -= move;
-    } else if (!this.drag) this.announce();
+    } else if (!this.drag && !this.stage.turning) this.announce();
     this.stage.frame(dt);
   }
 
   state() {
     return {
       open: this.open, tab: this.tab, ...this.stage.look,
-      equipped: this.equipped.driver, equippedBody: this.equipped.body, sub: this.sub,
+      equipped: this.equipped.driver, loadout: { ...this.equipped }, picked: { ...this.picked }, equippedBody: this.equipped.body, sub: this.sub,
       painting: this.unpainted.length, yaw: this.stage.yaw, dragging: !!this.drag, holds: this.holds.size,
-      kart: this.stage.outline(innerWidth, innerHeight),
+      kart: this.stage.outline(innerWidth, innerHeight), show: this.stage.showcase.state(), camera: this.stage.camera.position.toArray(),
     };
   }
 
@@ -238,16 +277,10 @@ export class Garage {
     }
     scroll.scrollTop = this.scrolled[tab] ?? 0;
     this.queue();
-    const driving = tab === 'driver' || tab === 'kart' || tab === 'style';
-    this.find('.g-try').hidden = !driving;
-    this.find('.g-save:not(.g-try)').hidden = driving;
-    this.find('#g-save-note').textContent = driving ? this.visit.note
-      : this.equipped.driver === 'rookie' && this.equipped.body === 'apex' && !this.styled ? 'Default look equipped'
-      : `Trying ${nameOf(this.equipped.driver)} in ${findBody(this.equipped.body).name}${this.styled ? ', styled' : ''}`;
-  }
-
-  private get styled() {
-    return STYLE_SLOTS.some((slot) => this.equipped[slot] !== PLAIN[slot]);
+    this.find('#g-save-note').textContent = this.visit.note;
+    this.find('.g-show').hidden = !FLAIR_TABS[tab];
+    this.stage.endPreview();
+    this.preview();
   }
 
   private showSub(sub: Sub, focus = false) {
@@ -304,7 +337,7 @@ export class Garage {
     });
     view.addEventListener('pointermove', (e) => {
       if (this.drag?.id !== e.pointerId) return;
-      this.stage.yaw += ((e.clientX - this.drag.x) / DRAG_TURN) * Math.PI * 2;
+      this.stage.turn(((e.clientX - this.drag.x) / DRAG_TURN) * Math.PI * 2);
       this.drag.x = e.clientX;
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {

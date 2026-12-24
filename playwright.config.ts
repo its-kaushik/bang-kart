@@ -14,6 +14,8 @@ export default defineConfig({
     // Some headless sessions cap even an empty tab at 30 Hz.
     launchOptions: { args: [
       ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--ignore-gpu-blocklist',
+      // Keeps the audio clock running on a machine whose sound output is asleep or missing.
+      ...(process.env.KART_NO_SPEAKERS === '1' ? ['--disable-audio-output'] : []),
       ...(process.env.KART_UNCAPPED === '1' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []),
     ] },
   },

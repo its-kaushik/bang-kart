@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { BODIES } from '../../src/client/bodies';
 import { ENGINES, renderEngine, targetRevs } from '../../src/client/audio/engines';
 import { GameAudio } from '../../src/client/audio/gameAudio';
+import { Fanfare, FLAIR_SOUNDS, trackOf } from '../../src/client/audio/flairSounds';
 import { GAME_SOUNDS } from '../../src/client/audio/gameSounds';
+import { ELIMINATIONS, KEEPS } from '../../src/client/flair';
+import { VICTORIES } from '../../src/client/victory';
 import type { AudioManager } from '../../src/client/audio/manager';
 import { RATE } from '../../src/client/audio/synth';
 import { equip, NO_COMBAT_INPUT, stepWorld } from '../../src/shared/combat/world';
@@ -20,7 +23,7 @@ const seam = (s: Float32Array) => {
 };
 
 describe('sounds made in code', () => {
-  it.each(Object.entries(GAME_SOUNDS))('%s is audible, clean and unclipped', (_, sound) => {
+  it.each(Object.entries({ ...GAME_SOUNDS, ...FLAIR_SOUNDS }))('%s is audible, clean and unclipped', (_, sound) => {
     const s = sound.make();
     expect(s.every(Number.isFinite)).toBe(true);
     expect(peak(s)).toBeGreaterThan(0.5);
@@ -59,19 +62,22 @@ describe('game sounds', () => {
     const w = field();
     const [me, other] = [join(w, 0, 0), join(w, 0, gap)];
     const played: string[] = [];
+    const stopped: string[] = [];
+    const flair = { trail: 'none', elimination: 'standard', boost: 0 };
     const streams = new Map<string, number>();
     const audio = {
       effect: (key: string) => played.push(key),
       stream: (id: string, _: string, s: { gain: number }) => streams.set(id, s.gain),
       stopStream: (id: string) => streams.delete(id),
+      stopEffect: (tag: string) => { stopped.push(tag); },
     } as unknown as AudioManager;
     const inputs = new Map<number, CombatInput>();
-    const game = new GameAudio(audio, w, me, { body: () => 'apex', shown: (f) => f.kart, input: (f) => inputs.get(f.id) });
+    const game = new GameAudio(audio, w, me, { body: () => 'apex', shown: (f) => f.kart, input: (f) => inputs.get(f.id), flair: () => flair });
     const run = (n: number, input: CombatInput = NO_COMBAT_INPUT) => {
       inputs.set(me.id, input);
       for (let i = 0; i < n; i++) { stepWorld(w, inputs); game.tick(); game.frame(1 / 60, false); }
     };
-    return { w, me, other, played, streams, game, run, count: (k: string) => played.filter((p) => p === k).length };
+    return { w, me, other, played, stopped, flair, streams, game, run, count: (k: string) => played.filter((p) => p === k).length };
   };
   it('a rocket launches, flies, explodes and knocks out', () => {
     const { me, played, streams, run } = setup(20);
@@ -83,6 +89,55 @@ describe('game sounds', () => {
     run(60);
     for (const k of ['explosion_rocket', 'ko', 'ko_yours']) expect(played.filter((p) => p === k), k).toHaveLength(1);
     expect([...streams.keys()].some((k) => k.startsWith('rocket'))).toBe(false);
+  });
+  it.each(ELIMINATIONS.map((e) => e.id))('%s replaces the usual knockout sound, and ends with the respawn', (id) => {
+    const { me, played, stopped, flair, run, count } = setup(20);
+    flair.elimination = id;
+    run(120);
+    equip(me, 'rocket');
+    run(1, FIRE);
+    run(60);
+    expect([count(id), count('ko'), count('ko_yours')]).toEqual([1, KEEPS[id].blast ? 1 : 0, 1]);
+    expect(stopped).toEqual([]);
+    run(180);
+    expect(stopped).toHaveLength(1);
+    expect(played.filter((k) => k === id)).toHaveLength(1);
+  });
+  it('a trail is only heard while boosting', () => {
+    const { me, streams, flair, game, run } = setup();
+    flair.trail = 'afterburner';
+    run(5);
+    expect(streams.get(`kart${me.id}.trail`)).toBe(0);
+    flair.boost = 0.5;
+    run(1);
+    expect(streams.get(`kart${me.id}.trail`)).toBeGreaterThan(0);
+    game.silence();
+    expect([...streams.keys()]).toEqual([]);
+  });
+  it('a victory track starts in step with a late file, and never after the act is over', async () => {
+    const heard: [string, number][] = [];
+    const stops: string[] = [];
+    const waiting: (() => void)[] = [];
+    const audio = {
+      load: () => new Promise<void>((go) => waiting.push(go)),
+      effect: (key: string, _: unknown, { from }: { from: number }) => heard.push([key, from]),
+      stopEffect: (tag: string) => { stops.push(tag); },
+    } as unknown as AudioManager;
+    const fanfare = new Fanfare(audio, 'v');
+    const act = (id: string) => ({ id, time: 0, running: true });
+    const [first, second, third] = [act('gigachad'), act('money-rain'), act('trophy-flex')];
+    const plays = [fanfare.play(first), fanfare.play(second)];
+    second.time = 1.2;
+    waiting.splice(0).forEach((go) => go());
+    await Promise.all(plays);
+    expect(heard).toEqual([['money-rain', 1.2]]);
+    const late = fanfare.play(third);
+    third.running = false;
+    waiting.splice(0).forEach((go) => go());
+    await late;
+    expect(heard).toHaveLength(1);
+    expect(stops).toHaveLength(3);
+    expect(VICTORIES.every((v) => trackOf(v.id))).toBe(true);
   });
   it('a machine gun sounds every round, then clicks once', () => {
     const { me, run, count } = setup();

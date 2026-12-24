@@ -1,3 +1,4 @@
+import type { Scene, WebGLRenderer } from 'three';
 import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Object3D, ShaderMaterial, SphereGeometry, Color } from 'three';
 import { BAT, FLAMETHROWER, GRENADE, HORN, LANDMINE, ticks } from '../../shared/combat/config';
 import { fighterById } from '../../shared/combat/damage';
@@ -8,10 +9,11 @@ import { WEAPONS } from '../../shared/combat/weapons';
 import { flameAngle } from '../../shared/combat/weapons/flamethrower';
 import type { KartState } from '../../shared/kart';
 import type { Look } from '../../shared/net/looks';
-import { lerp } from '../../shared/math';
+import { clamp, lerp } from '../../shared/math';
 import { SIM } from '../../shared/tuning';
 import type { Graphics } from '../cel';
 import type { ChaseCamera } from '../chaseCamera';
+import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
 import { KartView } from '../kartView';
 import { Blaze } from './blaze';
 import { Crates } from './crates';
@@ -88,11 +90,25 @@ export class CombatView {
   /** Online corrections: how far from the simulation a kart is drawn. */
   offset: (id: number) => { x: number; z: number; yaw: number } | undefined = () => undefined;
 
+  /**
+   * How hard a kart is boosting now, from 0 to 1. The game has no boost yet, so nothing sets this and trails stay off.
+   * Whatever adds one only has to answer here: the trail, its sound and its clean-up are already connected.
+   */
+  boost: (f: Fighter) => number = () => 0;
+  /** Trails and knockout effects for every kart here. */
+  readonly flair: FlairKit;
+  private trails = new Map<number, Trail>();
+  /** The knockout effect of each kart, while it plays. */
+  private shows = new Map<number, Show>();
+  /** Effects whose shaders are built already. */
+  private ready = new Set<string>();
+
   constructor(
     private scene: Object3D, private graphics: Graphics, private world: World, private me: Fighter,
     private chase: ChaseCamera, private hud: CombatHud, private livery: (f: Fighter, index: number) => Livery,
   ) {
     const models = this.models = new WeaponModels(graphics);
+    this.flair = new FlairKit(scene, graphics);
     this.sync();
     this.crates = new Crates(scene, world.pickups, graphics);
     const mesh = (make: () => Mesh) => () => {
@@ -146,6 +162,7 @@ export class CombatView {
     for (const [id, view] of views) {
       if (world.fighters.some((f) => f.id === id)) continue;
       view.hide();
+      this.endFlair(id);
       this.spare.set(this.colours.get(id)!, view);
       for (const map of [views, this.previous, this.shown, this.colours]) map.delete(id);
     }
@@ -175,6 +192,42 @@ export class CombatView {
   /** Looks only: the simulation has no idea who is driving. */
   setLook(f: Fighter, look: Look) {
     this.views.get(f.id)?.kart.setLook(look);
+  }
+
+  /** What the sounds need to know. Someone who has just left has nothing equipped. */
+  flairOf(f: Fighter) {
+    const kart = this.views.get(f.id)?.kart;
+    return { trail: kart?.flair.trail ?? 'none', elimination: kart?.flair.elimination ?? 'standard', boost: kart && f.alive ? clamp(this.boost(f) || 0, 0, 1) : 0 };
+  }
+
+  /** Builds the shaders of these effects before play, so the first one does not stall. Building a new one ends any that are running. */
+  prepare(renderer: WebGLRenderer, scene: Scene, looks: readonly Look[]) {
+    const ids = [...new Set<string>(looks.flatMap((l) => [l.trail, l.elimination]))].filter((id) => isTrail(id) || isElimination(id)).filter((id) => !this.ready.has(id));
+    if (!ids.length) return;
+    for (const id of ids) this.ready.add(id);
+    this.shows.clear();
+    this.flair.prepare(renderer, scene, this.chase.camera, ids, this.views.get(this.me.id)?.kart);
+  }
+
+  /** Takes a kart's trail off and ends its knockout effect, leaving nothing behind. */
+  private endFlair(id: number) {
+    this.trails.get(id)?.release();
+    this.trails.delete(id);
+    this.shows.get(id)?.stop();
+    this.shows.delete(id);
+  }
+
+  /** The trail this kart should have, refitted after a change of look. */
+  private trailOf(f: Fighter, { flair, bodyId }: KartView) {
+    let trail = this.trails.get(f.id) ?? null;
+    if (trail && trail.id !== flair.trail) {
+      trail.release();
+      this.trails.delete(f.id);
+      trail = null;
+    }
+    if (!trail && (trail = this.flair.trail(flair.trail, bodyId))) this.trails.set(f.id, trail);
+    trail?.setBody(bodyId);
+    return trail;
   }
 
   lookOf(f: Fighter) {
@@ -212,10 +265,13 @@ export class CombatView {
     this.snap(f);
     const view = this.views.get(f.id)!;
     view.wreck.clear();
+    this.endFlair(f.id);
     view.respawn(f.kart);
   }
 
   clear() {
+    this.shows.clear();
+    this.flair.clear();
     this.fx.clear();
     this.waves.clear();
     this.shake.clear();
@@ -414,8 +470,13 @@ export class CombatView {
       }
       case 'ko': {
         const f = fighter(e.target);
-        view(e.target).destroy(f.kart, e.vx, e.vz);
-        fx.explosion(f.kart.x, 0.7, f.kart.z, 5);
+        const { kart } = view(e.target);
+        this.shows.get(e.target)?.stop();
+        const show = this.flair.eliminate(kart.flair.elimination, { x: f.kart.x, z: f.kart.z, yaw: f.kart.yaw, kart, own: e.target === me.id });
+        if (show) this.shows.set(e.target, show);
+        const keeps = show ? KEEPS[show.id] : { wreck: true, blast: true };
+        view(e.target).destroy(f.kart, e.vx, e.vz, keeps.wreck);
+        if (keeps.blast) fx.explosion(f.kart.x, 0.7, f.kart.z, 5);
         this.rumble(f.kart.x, f.kart.z, 0.6);
         const self = e.attacker === e.target;
         const weapon = WEAPONS[e.weapon].noun ?? WEAPONS[e.weapon].name;
@@ -426,6 +487,7 @@ export class CombatView {
       case 'respawn': {
         const f = fighter(e.fighter);
         this.snap(f);
+        this.endFlair(e.fighter);
         view(e.fighter).respawn(f.kart);
         fx.ring(f.kart.x, f.kart.z, 2.6, 0xffffff, 0x7fe9ff);
         if (f === me) {
@@ -462,7 +524,10 @@ export class CombatView {
       const view = this.views.get(f.id)!;
       view.kart.calm = this.calm.matches;
       view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time);
+      this.trailOf(f, view.kart)?.update(dt, shown, this.flairOf(f).boost);
     }
+    this.flair.calm = this.calm.matches;
+    this.flair.update(dt, this.chase.camera.position);
     this.crates.update(world.pickups, dt, time);
 
     const back = (1 - alpha) * SIM.dt;

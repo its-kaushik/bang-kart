@@ -124,10 +124,34 @@
 }
 .g-swatch:hover { filter: brightness(1.08); }
 .g-swatch[aria-pressed=true] { box-shadow: 0 0 0 max(2px, calc(3 * var(--u))) var(--paper), 0 0 0 max(4px, calc(7 * var(--u))) #5a14c8; }
-.g-empty { display: grid; justify-items: center; gap: calc(8 * var(--u)); padding: calc(66 * var(--u)) calc(46 * var(--u)); text-align: center; background: #e6dfd1; border-radius: calc(20 * var(--u)); }
-#garage .g-empty svg { width: calc(120 * var(--u)); height: calc(120 * var(--u)); }
-#garage .g-empty h3 { font-size: calc(33 * var(--u)); line-height: 1.1; padding-top: calc(12 * var(--u)); }
-.g-empty p { font-size: max(13px, calc(24 * var(--u))); line-height: 1.25; font-weight: 600; }
+/* Animated cosmetics: a line on when it plays, a reset, then six large tiles. */
+#garage .g-about { margin: calc(-8 * var(--u)) calc(5 * var(--u)) calc(9 * var(--u)); font-size: max(12px, calc(21 * var(--u))); line-height: 1.2; font-weight: 600; }
+.g-flair .g-tile { height: calc(154 * var(--u)); }
+.g-flair .g-art { top: 0; width: calc(158 * var(--u)); height: calc(118.5 * var(--u)); border-radius: calc(12 * var(--u)); overflow: hidden; }
+.g-flair .g-tile b { font-size: calc(26 * var(--u)); bottom: calc(3 * var(--u)); }
+/* The look in use. The check mark is the one being looked at. */
+.g-worn {
+  display: none; position: absolute; left: calc(5 * var(--u)); top: calc(5 * var(--u)); padding: calc(3 * var(--u)) calc(8 * var(--u)) 0; border-radius: 99px;
+  background: var(--line); color: var(--paper); font-size: max(9.5px, calc(15 * var(--u))); line-height: 1.35; font-weight: 700;
+}
+[data-worn] .g-worn { display: block; }
+.g-worn::before { content: 'Equipped'; }
+.g-reset .g-worn { position: static; }
+.g-show {
+  position: absolute; left: calc(524 * var(--u)); bottom: calc(38 * var(--u)); height: calc(58 * var(--u)); display: flex; align-items: center; gap: calc(9 * var(--u));
+  padding: 0 calc(10 * var(--u)); background: var(--paper); border-radius: calc(14 * var(--u)); box-shadow: 0 4px 14px #1d273340;
+}
+.g-show button {
+  display: flex; align-items: center; gap: calc(9 * var(--u)); height: calc(40 * var(--u)); padding: 0 calc(12 * var(--u)); background: #fff; border-radius: calc(9 * var(--u));
+  font-size: calc(24 * var(--u)); line-height: 1; box-shadow: 0 2px 0 #1d273366, 0 0 0 1px #1d273333;
+}
+#garage .g-show svg { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
+.g-show span { padding-top: calc(3 * var(--u)); }
+.g-show button:hover:not(:disabled) { background: #fff3c9; }
+.g-show button:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #1d273366, 0 0 0 1px #1d273333; }
+.g-show button:disabled { opacity: .45; cursor: not-allowed; }
+.g-sound[aria-pressed=true] { background: #fccb1a; }
+.g-sound[aria-pressed=true] .g-off, .g-sound[aria-pressed=false] .g-on { display: none; }
 
 .g-panel footer { padding: 0 calc(20 * var(--u)) calc(21 * var(--u)) calc(22 * var(--u)); }
 .g-panel footer p { font-size: max(12px, calc(20 * var(--u))); line-height: calc(33 * var(--u)); font-weight: 700; text-align: center; }
@@ -135,7 +159,6 @@
   width: 100%; height: calc(78 * var(--u)); padding: calc(5 * var(--u)) 0 0; background: #f7dc83; border: max(2px, calc(4 * var(--u))) solid #14172e8c;
   border-radius: calc(16 * var(--u)); box-shadow: 0 calc(6 * var(--u)) 0 #14172e8c; font-size: calc(43 * var(--u)); line-height: 1;
 }
-#garage .g-save:disabled { color: #14172e99; cursor: not-allowed; }
 
 .g-roster { grid-template-columns: repeat(3, 1fr); }
 .g-roster .g-tile { height: calc(136 * var(--u)); border-width: calc(4 * var(--u)); }
@@ -162,6 +185,13 @@
   .g-turn { left: auto; right: 10px; bottom: auto; top: calc(var(--stage) - 8px); height: 44px; gap: 7px; padding: 0 12px 0 7px; border-radius: 10px; }
   .g-turn button { width: 40px; height: 34px; padding: 8px 11px; border-radius: 8px; }
   .g-turn span { margin-left: 3px; font-size: 15px; }
+  .g-show { left: auto; right: 10px; bottom: auto; top: calc(76px + 78 * var(--u)); height: 42px; gap: 7px; padding: 0 7px; border-radius: 10px; }
+  .g-show button { height: 32px; padding: 0 10px; border-radius: 8px; font-size: 15px; }
+  #garage .g-show svg { width: 19px; height: 19px; }
+  .g-flair .g-tile { height: 128px; }
+  .g-flair .g-art { width: 132px; height: 99px; }
+  .g-flair .g-tile b { font-size: 16px; }
+  #garage .g-about { margin: 0 3px 6px; }
   .g-panel { left: 10px; right: 10px; top: calc(var(--stage) + 46px); bottom: 14px; width: auto; max-height: none; }
   .g-scroll { padding: 8px 10px 4px; }
   #garage h2 { font-size: 24px; line-height: 28px; margin-bottom: 4px; padding: 2px 3px 0; }

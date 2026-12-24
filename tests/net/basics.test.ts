@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BODIES } from '../../src/client/bodies';
 import { COLOURS, DEFAULTS, FACTORY, HEADGEAR, PAINTS, WHEELS } from '../../src/client/cosmetics';
 import { DRIVERS } from '../../src/client/drivers';
+import { ELIMINATIONS, FLAIR_DEFAULTS, TRAILS } from '../../src/client/flair';
+import { NO_VICTORY, VICTORIES } from '../../src/client/victory';
 import { ITEM_IDS } from '../../src/shared/combat/weapons';
 import { addFighter, createWorld, equip, stepWorld } from '../../src/shared/combat/world';
 import { DEPOT_07 } from '../../src/shared/map';
@@ -18,6 +20,7 @@ describe('shared network rules', () => {
       driver: ids(DRIVERS), body: ids(BODIES),
       headgear: [DEFAULTS.headgear.id, ...ids(HEADGEAR)], wheels: [DEFAULTS.wheels.id, ...ids(WHEELS)], paint: [DEFAULTS.paint.id, ...ids(PAINTS)],
       primary: [FACTORY, ...ids(COLOURS)], secondary: [FACTORY, ...ids(COLOURS)],
+      trail: [FLAIR_DEFAULTS.trail.id, ...ids(TRAILS)], elimination: [FLAIR_DEFAULTS.elimination.id, ...ids(ELIMINATIONS)], victory: [NO_VICTORY.id, ...ids(VICTORIES)],
     });
     for (const [slot, id] of Object.entries(DEFAULT_LOOK)) expect(LOOK_IDS[slot as 'body'][0]).toBe(id);
   });

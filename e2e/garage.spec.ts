@@ -129,16 +129,24 @@ test('tabs have their own panel and arrows, and keep the angle', async ({ page }
   await expect(page.getByRole('button', { name: /^Rookie/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('empty tabs and Save change nothing', async ({ page }) => {
+test('looking through the animated tabs equips and stores nothing', async ({ page }) => {
   await load(page);
   await enter(page);
   const stored = await page.evaluate(() => JSON.stringify(localStorage));
   await page.waitForFunction(() => !kartDev.garage().painting);
+  const panel = (name: string) => page.locator(`#g-panel-${name.toLowerCase()}`);
   for (const name of ['Trail', 'KO', 'Victory']) {
     await page.getByRole('tab', { name, exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Save look' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Try in practice' })).toBeHidden();
-    await expect(page.getByText('Default look equipped')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Try in practice' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save look' })).toHaveCount(0);
+    await panel(name).locator('.g-tile').first().click();
+  }
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Garage' }).click();
+  expect(await page.evaluate(() => kartDev.garage().loadout)).toMatchObject({ trail: 'none', elimination: 'standard', victory: 'none' });
+  for (const name of ['Trail', 'KO', 'Victory']) {
+    await page.getByRole('tab', { name, exact: true }).click();
+    await expect(panel(name).locator('.g-reset')).toHaveAttribute('aria-pressed', 'true');
   }
   await expect(page.locator('.g-name')).toHaveText('ApexRookie');
   expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(stored);
