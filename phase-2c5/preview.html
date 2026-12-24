@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><title>Depot 07 | Animated cosmetics preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; font: 600 14px "Baloo 2", system-ui, sans-serif; color: #fff4d9; background: #12182d }
+  body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: 1fr 300px }
+  body.capture { display: block } body.capture #panel, body.capture #view { display: none }
+  body:not(.capture) #sheet { display: none }
+  canvas { display: block } #view { width: 100%; height: 100vh; touch-action: none; cursor: grab }
+  #panel { padding: 16px; background: #171f3a; overflow: auto; max-height: 100vh; box-sizing: border-box }
+  h1 { font-size: 19px; margin: 0 0 2px } h2 { font-size: 13px; margin: 16px 0 6px; color: #9fb0dc }
+  p { margin: 0; color: #9fb0dc; font-weight: 500; line-height: 1.35 }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+  button, select { font: inherit; color: inherit; background: #26315a; border: 2px solid #36447a; border-radius: 9px; padding: 7px 8px; text-align: left; cursor: pointer }
+  button:hover { background: #303d70 } button[aria-pressed=true] { background: #f6b820; border-color: #f6b820; color: #1b1f33 }
+  :focus-visible { outline: 3px solid #7fe9ff; outline-offset: 2px }
+  label { display: grid; grid-template-columns: 82px 1fr; align-items: center; margin: 6px 0 } label.check { grid-template-columns: 22px 1fr }
+  select, input[type=range] { width: 100%; min-width: 0 } pre { margin: 0; font: 12px/1.5 ui-monospace, monospace; color: #c9d5f7; white-space: pre-wrap }
+  @media (max-width: 760px) { body { grid-template-columns: 1fr } #view { height: 55vh } #panel { max-height: none } }
+</style>
+<canvas id="view" aria-label="Effect preview"></canvas>
+<canvas id="sheet"></canvas>
+<div id="panel">
+  <h1>Animated cosmetics</h1>
+  <p>Pick a trail or knockout. Drag to orbit, scroll to zoom.</p>
+  <h2>Boost trails</h2><div class="grid" id="trails"></div>
+  <label>Power<input id="power" type="range" min="0" max="1" step=".05" value="1"></label>
+  <h2>Eliminations</h2><div class="grid" id="eliminations"></div>
+  <h2>Look</h2>
+  <label>Driver<select id="driver"></select></label><label>Kart<select id="body"></select></label>
+  <label>Hat<select id="headgear"></select></label><label>Wheels<select id="wheels"></select></label><label>Paint<select id="paint"></select></label>
+  <h2>Playback</h2>
+  <label>Camera<select id="camera"><option value="chase">Chase, as in play</option><option value="orbit">Orbit</option></select></label>
+  <label>Speed<select id="speed"><option value="1">Normal</option><option value=".25">Quarter</option><option value="0">Paused</option></select></label>
+  <label class="check"><input id="sound" type="checkbox">Sound</label>
+  <label class="check"><input id="calm" type="checkbox">Reduced motion</label>
+  <div class="grid"><button id="clear">Clear all</button><button id="stress">Eight at once</button></div>
+  <h2>Live counts</h2><pre id="stats"></pre>
+</div>
+<script type="module" src="./preview.ts"></script>
+</html>
