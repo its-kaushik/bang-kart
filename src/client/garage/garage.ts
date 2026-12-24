@@ -3,7 +3,7 @@ import { MathUtils } from 'three';
 import { findBody } from '../bodies';
 import { DEFAULTS, FACTORY, nameOf as styleName, ownColours, STYLE_SLOTS } from '../cosmetics';
 import { DRIVERS, type DriverId } from '../drivers';
-import { DEFAULT_LOOK, type FlairSlot } from '../../shared/net/looks';
+import { DEFAULT_LOOK, sameLook, type FlairSlot } from '../../shared/net/looks';
 import { FLAIR_TABS, MARKUP, STOCK, SUBS, TABS, type Sub, type Tab } from './markup';
 import type { Look, Portrait, Stage } from './stage';
 
@@ -16,8 +16,10 @@ const TURN_KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 const SLOTS = ['driver', 'body', ...STYLE_SLOTS, 'trail', 'elimination', 'victory'] as const;
 const isFlair = (slot: keyof Look): slot is FlairSlot => slot in STOCK;
 /** Where the garage was opened from decides what its button does. */
-export interface Visit { action: string; note: string }
-const PRACTICE: Visit = { action: 'Try in practice', note: 'For this practice run only' };
+export interface Visit { action: string }
+const PRACTICE: Visit = { action: 'Try in practice' };
+/** How long "Look saved" stays up, in ms. */
+const SAID = 2200;
 
 const nameOf = (id: DriverId) => DRIVERS.find((d) => d.id === id)!.name;
 
@@ -37,8 +39,7 @@ export class Garage {
   private unpainted: { art: HTMLElement; subject: Portrait; key: string }[] = [];
   /** Finished pictures, one per tile and host. */
   private pictures = new Map<string, HTMLImageElement>();
-  private visit = PRACTICE;
-  /** The look in use, until reload. Preview changes replace only picked. */
+  /** The look in use. Preview changes replace only picked. */
   equipped: Look = { ...DEFAULT_LOOK };
   private picked = this.equipped;
   private scrolled: Partial<Record<Tab, number>> = {};
@@ -48,10 +49,15 @@ export class Garage {
   /** Turn still owed after a tap, in radians. */
   private owed = 0;
   private said = NaN;
+  /** The browser agreed to keep the last look that was equipped. */
+  private saved = true;
+  private savedTimer = 0;
   private replay: HTMLButtonElement;
   private speaker: HTMLButtonElement;
 
-  constructor(private stage: Stage, private on: { /** The game's own effects can be heard at all. */ audible(): boolean; enter(): void; exit(): void; tryLook(look: Look): void; picked?(slot: keyof Look, id: string): void }) {
+  constructor(private stage: Stage, private on: { /** The game's own effects can be heard at all. */ audible(): boolean; enter(): void; exit(): void;
+    /** Puts the look into use and saves it. False when it could not be saved. */ equip(look: Look): boolean;
+    /** Left through the main button, after equipping. `changed` when that was a new look. */ go(changed: boolean, saved: boolean): void; picked?(slot: keyof Look, id: string): void }) {
     const { root } = this;
     root.id = 'garage';
     root.hidden = true;
@@ -88,6 +94,14 @@ export class Garage {
     };
     this.find('.g-back').onclick = () => this.exit();
     this.find('.g-try').onclick = () => this.tryOut();
+    this.find('.g-equip').onclick = () => { if (!sameLook(this.picked, this.equipped)) this.equip(this.picked); };
+    this.find('.g-default').onclick = () => this.ask(true);
+    this.find('.g-no').onclick = () => this.ask(false);
+    this.find('.g-yes').onclick = () => {
+      this.equip({ ...DEFAULT_LOOK });
+      this.stage.setLook(this.picked);
+      this.find('.g-equip').focus();
+    };
     for (const t of this.tabs) t.onclick = () => this.show(t.dataset.tab as Tab);
     this.bindDrag();
     this.bindTurnButtons();
@@ -109,7 +123,6 @@ export class Garage {
   enter(visit = PRACTICE) {
     if (this.open) return;
     this.open = true;
-    this.visit = visit;
     this.find('.g-try').textContent = visit.action;
     this.on.enter();
     // The game's own panels keep their state and are only covered. See garage.css.
@@ -127,17 +140,24 @@ export class Garage {
     this.view.focus({ preventScroll: true });
   }
 
-  /** Leaving without trying the look discards these preview changes. */
+  /** Shows a look without equipping it. Leaving now discards it. */
   private pick(look: Look) {
-    this.picked = look;
     this.stage.setLook(look);
+    this.mark(look);
+  }
+
+  /** Brings every tile and label in line with what is on show and what is equipped. */
+  private mark(look: Look) {
+    this.picked = look;
+    this.ask(false);
+    this.showStatus();
     for (const { button, slot, id } of this.tiles) {
       const on = look[slot] === id;
       button.setAttribute('aria-pressed', String(on));
       button.tabIndex = on ? 0 : -1;
       const worn = this.equipped[slot] === id;
       button.toggleAttribute('data-worn', worn);
-      if (worn) button.setAttribute('aria-description', 'Equipped');
+      if (worn || on) button.setAttribute('aria-description', worn ? 'Equipped' : 'Preview, not equipped');
       else button.removeAttribute('aria-description');
     }
     this.find('.g-name b').textContent = findBody(look.body).name;
@@ -201,10 +221,46 @@ export class Garage {
     }
   }
 
+  /** A preview that is running carries on. */
+  private equip(look: Look) {
+    this.equipped = look;
+    this.saved = this.on.equip(look);
+    this.mark(look);
+    this.showStatus(true);
+  }
+
   private tryOut() {
-    this.equipped = this.picked;
+    const changed = !sameLook(this.picked, this.equipped);
+    if (changed) this.equip(this.picked);
     this.exit();
-    this.on.tryLook(this.equipped);
+    this.on.go(changed, this.saved);
+  }
+
+  /** Says whether the kart on show is the equipped one. `fresh` confirms that it has just been saved. */
+  private showStatus(fresh = false) {
+    const on = sameLook(this.picked, this.equipped);
+    const button = this.find('.g-equip');
+    button.textContent = on ? 'Equipped' : 'Equip';
+    // Not `disabled`, which would drop the focus of whoever just pressed it.
+    button.setAttribute('aria-disabled', String(on));
+    const note = this.find('#g-save-note');
+    fresh &&= this.saved;
+    note.classList.toggle('g-saved', fresh);
+    note.textContent = !on ? 'Preview. Both buttons equip it.' : !this.saved ? 'Equipped, but this browser cannot save it' : fresh ? 'Look saved' : 'This is your equipped look';
+    this.find<HTMLButtonElement>('.g-default').disabled = on && sameLook(this.equipped, DEFAULT_LOOK);
+    clearTimeout(this.savedTimer);
+    if (fresh) this.savedTimer = window.setTimeout(() => this.showStatus(), SAID);
+  }
+
+  /** Opens or closes the question about resetting, in place of the buttons. */
+  private ask(open: boolean) {
+    const box = this.find('.g-confirm');
+    if (box.hidden === !open) return;
+    const held = box.contains(document.activeElement);
+    box.hidden = !open;
+    this.find('.g-acts').hidden = open;
+    if (open) this.find('.g-no').focus();
+    else if (held) this.find('.g-default').focus();
   }
 
   private paint() {
@@ -221,6 +277,7 @@ export class Garage {
   exit() {
     if (!this.open) return;
     this.open = false;
+    this.ask(false);
     this.letGo();
     this.stage.hide();
     this.root.hidden = true;
@@ -277,7 +334,6 @@ export class Garage {
     }
     scroll.scrollTop = this.scrolled[tab] ?? 0;
     this.queue();
-    this.find('#g-save-note').textContent = this.visit.note;
     this.find('.g-show').hidden = !FLAIR_TABS[tab];
     this.stage.endPreview();
     this.preview();
@@ -381,7 +437,9 @@ export class Garage {
     const press = e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space';
     if (e.code === 'Escape') {
       e.preventDefault();
-      if (!e.repeat) this.exit();
+      if (e.repeat) return;
+      if (this.find('.g-confirm').hidden) this.exit();
+      else this.ask(false);
     } else if (e.code === 'Tab') this.cycle(e);
     else if (this.tabs.includes(at as HTMLButtonElement)) this.tabKey(e);
     else if (this.subs.includes(at as HTMLButtonElement)) this.subKey(e);
@@ -436,7 +494,8 @@ export class Garage {
 
   /** Keeps Tab inside the garage. */
   private cycle(e: KeyboardEvent) {
-    const stops = [...this.root.querySelectorAll<HTMLElement>('button, [tabindex="0"]')]
+    const box = this.find('.g-confirm');
+    const stops = [...(box.hidden ? this.root : box).querySelectorAll<HTMLElement>('button, [tabindex="0"]')]
       .filter((o) => o.tabIndex >= 0 && !(o as HTMLButtonElement).disabled && o.offsetParent !== null);
     const i = stops.indexOf(document.activeElement as HTMLElement);
     e.preventDefault();

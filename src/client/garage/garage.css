@@ -129,13 +129,17 @@
 .g-flair .g-tile { height: calc(154 * var(--u)); }
 .g-flair .g-art { top: 0; width: calc(158 * var(--u)); height: calc(118.5 * var(--u)); border-radius: calc(12 * var(--u)); overflow: hidden; }
 .g-flair .g-tile b { font-size: calc(26 * var(--u)); bottom: calc(3 * var(--u)); }
-/* The look in use. The check mark is the one being looked at. */
+/* The look in use, or a tile that is only being looked at. The check mark means both at once. */
 .g-worn {
   display: none; position: absolute; left: calc(5 * var(--u)); top: calc(5 * var(--u)); padding: calc(3 * var(--u)) calc(8 * var(--u)) 0; border-radius: 99px;
   background: var(--line); color: var(--paper); font-size: max(9.5px, calc(15 * var(--u))); line-height: 1.35; font-weight: 700;
 }
 [data-worn] .g-worn { display: block; }
 .g-worn::before { content: 'Equipped'; }
+.g-tile[aria-pressed=true]:not([data-worn]) .g-worn { display: block; background: #5a14c8; }
+.g-tile[aria-pressed=true]:not([data-worn]) .g-worn::before { content: 'Preview'; }
+/* A swatch is too small for a word. */
+.g-swatch[data-worn] { border-style: double; border-width: max(4px, calc(7 * var(--u))); }
 .g-reset .g-worn { position: static; }
 .g-show {
   position: absolute; left: calc(524 * var(--u)); bottom: calc(38 * var(--u)); height: calc(58 * var(--u)); display: flex; align-items: center; gap: calc(9 * var(--u));
@@ -153,11 +157,24 @@
 .g-sound[aria-pressed=true] { background: #fccb1a; }
 .g-sound[aria-pressed=true] .g-off, .g-sound[aria-pressed=false] .g-on { display: none; }
 
-.g-panel footer { padding: 0 calc(20 * var(--u)) calc(21 * var(--u)) calc(22 * var(--u)); }
-.g-panel footer p { font-size: max(12px, calc(20 * var(--u))); line-height: calc(33 * var(--u)); font-weight: 700; text-align: center; }
+.g-panel footer { padding: calc(4 * var(--u)) calc(20 * var(--u)) calc(8 * var(--u)) calc(22 * var(--u)); }
+.g-acts { display: grid; grid-template-columns: 1fr 1.55fr; gap: calc(12 * var(--u)) calc(10 * var(--u)); align-items: center; }
+.g-acts[hidden] { display: none; }
+.g-panel footer p { grid-column: 1 / -1; grid-row: 2; padding-right: calc(170 * var(--u)); font-size: max(12px, calc(20 * var(--u))); line-height: 1.2; min-height: 1.2em; font-weight: 700; }
+.g-panel footer p.g-saved { color: #14693a; animation: g-pop .3s ease-out; }
+.g-saved::before { content: '✓ '; }
+@keyframes g-pop { from { transform: translateY(4px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .g-panel footer p.g-saved { animation: none; } }
+.g-default {
+  grid-column: 1 / -1; grid-row: 2; justify-self: end; padding: 0; background: none; font-size: max(12px, calc(20 * var(--u))); line-height: 1.2; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.g-default:disabled { opacity: .4; cursor: not-allowed; text-decoration: none; }
+#garage .g-confirm p { grid-row: 1; padding: 0; text-align: center; }
+.g-confirm .g-save { grid-row: 2; }
 .g-save {
   width: 100%; height: calc(78 * var(--u)); padding: calc(5 * var(--u)) 0 0; background: #f7dc83; border: max(2px, calc(4 * var(--u))) solid #14172e8c;
-  border-radius: calc(16 * var(--u)); box-shadow: 0 calc(6 * var(--u)) 0 #14172e8c; font-size: calc(43 * var(--u)); line-height: 1;
+  border-radius: calc(16 * var(--u)); box-shadow: 0 calc(6 * var(--u)) 0 #14172e8c; font-size: calc(35 * var(--u)); line-height: 1; white-space: nowrap;
 }
 
 .g-roster { grid-template-columns: repeat(3, 1fr); }
@@ -165,10 +182,13 @@
 .g-roster .g-art { top: 0; width: calc(134 * var(--u)); height: calc(100.5 * var(--u)); }
 .g-roster .g-tile b { font-size: calc(23.5 * var(--u)); bottom: calc(3 * var(--u)); white-space: nowrap; }
 .g-roster .g-check { width: calc(33 * var(--u)); height: calc(33 * var(--u)); right: calc(3 * var(--u)); top: calc(3 * var(--u)); border-width: calc(3 * var(--u)); }
-.g-tile[aria-pressed=false] .g-check { display: none; }
-#garage .g-try { background: #fccb1a; border-color: var(--line); box-shadow: 0 calc(6 * var(--u)) 0 var(--line); }
-#garage .g-try:hover { background: #ffd84a; }
-#garage .g-try:active { transform: translateY(calc(3 * var(--u))); box-shadow: 0 calc(3 * var(--u)) 0 var(--line); }
+.g-tile:not([aria-pressed=true][data-worn]) .g-check { display: none; }
+#garage .g-save:not([aria-disabled=true]) { background: #fccb1a; border-color: var(--line); box-shadow: 0 calc(6 * var(--u)) 0 var(--line); }
+#garage :is(.g-equip, .g-no):not([aria-disabled=true]) { background: #fff; }
+#garage .g-equip[aria-disabled=true] { background: #e6dfd1; color: #14172ea6; box-shadow: none; }
+#garage .g-save:not([aria-disabled=true]):hover { background: #ffd84a; }
+#garage :is(.g-equip, .g-no):not([aria-disabled=true]):hover { background: #fff3c9; }
+#garage .g-save:not([aria-disabled=true]):active { transform: translateY(calc(3 * var(--u))); box-shadow: 0 calc(3 * var(--u)) 0 var(--line); }
 
 /* Narrow screens: kart above, a compact scrolling panel below. */
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
@@ -213,6 +233,7 @@
   .g-swatch { height: 40px; border-radius: 9px; }
   .g-swatch:nth-child(7) { grid-column: 2; }
   .g-save { height: 44px; font-size: 20px; }
-  .g-panel footer { padding: 0 10px 12px; }
-  .g-panel footer p { line-height: 24px; }
+  .g-panel footer { padding: 6px 10px 8px; }
+  .g-acts { gap: 9px 8px; }
+  .g-panel footer p { padding-right: 112px; }
 }

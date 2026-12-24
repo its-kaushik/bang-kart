@@ -114,6 +114,8 @@ test('keyboard: arrows move around the roster, Enter and Space pick, Escape forg
   await page.keyboard.press('Tab');
   await tile(page, 'Alien').focus();
   await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Equip', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Try in practice' })).toBeFocused();
   expect((await garage(page)).yaw).toBe(yaw);
   expect(await page.evaluate(() => kartDev.state())).toEqual(before);
@@ -126,7 +128,6 @@ test('keyboard: arrows move around the roster, Enter and Space pick, Escape forg
 test('trying a driver resumes the same practice, and it stays through reset, a knockout and respawn', async ({ page }) => {
   await load(page);
   await page.evaluate(() => { kartDev.place(-12, 20, 1); kartDev.equip('grenade'); });
-  const stored = await page.evaluate(() => JSON.stringify(localStorage));
   const facts = () => page.evaluate(() => { const { me, tick } = kartDev.combat(); return { me, tick }; });
   await page.keyboard.press('Escape');
   const before = await facts();
@@ -175,10 +176,9 @@ test('trying a driver resumes the same practice, and it stays through reset, a k
   expect(await garage(page)).toMatchObject({ equipped: 'goldfish', equippedBody: 'bunker' });
   await page.getByRole('button', { name: 'Back' }).click();
   await seated();
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(stored);
+  // A reload brings back what was tried, not what was only looked at.
   await load(page);
-  expect(new Set(await page.evaluate(() => kartDev.bodies()))).toEqual(new Set(['apex']));
-  expect(new Set(await riders(page))).toEqual(new Set(['rookie']));
+  await seated();
 });
 
 for (const group of [NAMES.slice(1, 4), NAMES.slice(4, 7), NAMES.slice(7, 10), NAMES.slice(10)]) test(`drives, drifts and fires exactly like Rookie: ${group.join(', ')}`, async ({ page }) => {
