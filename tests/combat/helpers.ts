@@ -1,13 +1,12 @@
-import type { Solid } from '../../src/shared/map';
-import type { ArenaMap } from '../../src/shared/map';
+import type { ArenaMap, PadPoint, Solid } from '../../src/shared/map';
 import type { CombatEvent, CombatInput, Fighter, World } from '../../src/shared/combat/types';
 import { addFighter, createWorld, NO_COMBAT_INPUT, stepWorld } from '../../src/shared/combat/world';
 
 export const FIRE: CombatInput = { ...NO_COMBAT_INPUT, fire: true };
 
-export const field = (solids: Solid[] = [], pickups: { x: number; z: number }[] = []): World => {
+export const field = (solids: Solid[] = [], pickups: { x: number; z: number }[] = [], pads: PadPoint[] = []): World => {
   const map: ArenaMap = {
-    id: 'test', revision: 1, name: 'Test', halfX: 200, halfZ: 200, solids, pickups,
+    id: 'test', revision: 1, name: 'Test', halfX: 200, halfZ: 200, solids, pickups, pads,
     spawns: [{ x: -90, z: -90, yaw: 0 }, { x: 90, z: 90, yaw: 0 }],
   };
   return createWorld(map, 1);

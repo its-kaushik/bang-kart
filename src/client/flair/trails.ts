@@ -1,7 +1,8 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { exitsOf, isTrail, WHEELS_AT, type Exit, type TrailId } from './catalog';
 import { Ignition } from '../boost/ignition';
-import type { FlairKit } from './kit';
+import type { FlairKit, PoolId } from './kit';
+import type { Owner } from './pool';
 
 /** The drawn position and velocity of a kart. `KartState` fits. */
 export interface TrailPose { x: number; /** Height of the ground under it. */ y?: number; z: number; yaw: number; vx: number; vz: number }
@@ -172,9 +173,15 @@ const afterburner: Draw = (t, dt) => {
   });
 };
 
+/** Anything that can throw off a bolt: a trail, or a wheel in a slide. */
+export interface Sparker { readonly kit: FlairKit; readonly owner: Owner; push(keep: number, side: number, up: number, back: number): { vx: number; vz: number } }
+/** Which rods a bolt is built from, and its colours: mostly the first, now and then the second. */
+export interface BoltLook { pool: PoolId; colors: readonly [number, number] }
+const BLUE_BOLT: BoltLook = { pool: 'bolt', colors: [0xf2ffff, 0xa8f4ff] };
+
 /** A crooked line of short rods from `a` to `b`. */
-function zap(t: Trail, from: Vector3, to: Vector3, steps: number, jag: number, width: number, life: number, forks = 0) {
-  const { kit } = t, bolts = kit.pool('bolt');
+export function zap(t: Sparker, from: Vector3, to: Vector3, steps: number, jag: number, width: number, life: number, forks = 0, look = BLUE_BOLT) {
+  const { kit } = t, bolts = kit.pool(look.pool);
   const { vx, vz } = t.push(1, 0, 0, 0);
   const at = new Vector3().copy(from), next = new Vector3(), dir = new Vector3();
   for (let i = 1; i <= steps; i++) {
@@ -182,10 +189,10 @@ function zap(t: Trail, from: Vector3, to: Vector3, steps: number, jag: number, w
     if (i < steps) next.set(next.x + kit.spread(jag), Math.max(.06, next.y + kit.spread(jag)), next.z + kit.spread(jag));
     dir.subVectors(next, at);
     const taper = width * (1 - .55 * i / steps);
-    bolts.add(t.owner, { x: at.x, y: at.y, z: at.z, vx, vz, mode: 'along', dir, size: taper, sz: dir.length() + taper * .4, flat: true, life, color: i % 3 ? 0xf2ffff : 0xa8f4ff });
+    bolts.add(t.owner, { x: at.x, y: at.y, z: at.z, vx, vz, mode: 'along', dir, size: taper, sz: dir.length() + taper * .4, flat: true, life, color: look.colors[i % 3 ? 0 : 1] });
     if (forks && i > 1 && i < steps && kit.random() < forks) {
       const end = new Vector3(next.x + kit.spread(.7), Math.max(.05, next.y - .1 - kit.random() * .5), next.z + kit.spread(.7));
-      zap(t, next, end, 2, jag * .6, width * .55, life);
+      zap(t, next, end, 2, jag * .6, width * .55, life, 0, look);
     }
     at.copy(next);
   }

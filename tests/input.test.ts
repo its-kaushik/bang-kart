@@ -34,3 +34,17 @@ it('losing focus or opening a menu lets go of E until it is pressed again', () =
   key('keydown', 'KeyE');
   expect(k.read().boost).toBe(false);
 });
+
+it('keys taken away are marked for one tick, so a drift is lost instead of paid. Letting go is not', () => {
+  const k = new Keyboard({ reset: vi.fn(), menu: vi.fn() });
+  key('keydown', 'ShiftLeft');
+  key('keyup', 'ShiftLeft');
+  expect(k.read().dropped).toBeUndefined();
+  key('keydown', 'ShiftLeft');
+  page.dispatchEvent(new Event('blur'));
+  expect(k.read()).toMatchObject({ handbrake: false, dropped: true });
+  // A second look before the tick, such as another drawn frame, still sees it.
+  expect(k.read().dropped).toBe(true);
+  k.ticked();
+  expect(k.read().dropped).toBeUndefined();
+});

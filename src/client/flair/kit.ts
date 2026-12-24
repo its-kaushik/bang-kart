@@ -30,6 +30,14 @@ const SPECS = {
   wing: { shape: S.wing, count: 120, shadow: true },
   feather: { shape: S.feather, count: 180, weight: .7 },
   clod: { shape: S.clod, count: 80, shadow: true },
+  // Drifting. Kept apart from the trails, so a pack of drifting karts never cuts anyone's trail short.
+  smoke: { shape: S.cloud, count: 150, ink: 0x8f8a86, weight: .7 },
+  grit: { shape: S.clod, count: 70, weight: .5 },
+  ember: { shape: S.spark, count: 340, finish: 'glow', ink: null },
+  lick: { shape: S.tongue, count: 110, finish: 'glow', ink: 0x7a1d08, weight: .7 },
+  arc: { shape: S.bolt, count: 260, finish: 'glow', ink: 0x7a22ff, weight: 3 },
+  flare: { shape: S.flare, count: 48, finish: 'glow', ink: null },
+  hoop: { shape: S.hoop, count: 24, finish: 'glow', ink: null },
 } satisfies Record<string, PoolSpec>;
 export type PoolId = keyof typeof SPECS;
 

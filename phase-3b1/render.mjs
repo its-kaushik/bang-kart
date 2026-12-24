@@ -1,5 +1,5 @@
 // Run a dev server from the repository root, for example `npx vite --port 5175`, then: KART_URL=http://localhost:5175 node phase-3b1/render.mjs [stills|clip|measure ...]
-// Everything here is drawn from phase-3b1/fixture.ts, not from live play.
+// Everything here is drawn from tests/boostFixture.ts, not from live play.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

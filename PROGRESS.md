@@ -16,12 +16,15 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Milestone 3 / Phase 3A, private rooms and online deathmatches**: built, tested and merged to `main`. Owner playtest pending. Details are in `MULTIPLAYER_PROGRESS.md`.
 - **Bellshot Bay, the second map**: in the game for practice and online rooms, built and tested on `feature/bellshot-bay`. The main menu was redesigned at the same time. Owner playtest pending. Details are in `bellshot-bay/HANDOFF.md`. Deploy client and server together.
 - **Phase 3A, friends' night** (the sprint in `PHASE_3A.md`): the reconnect, results and online help fixes are merged and live. **The playtest with real people is still to do, and closes the phase.**
-- **Phase 3B, Build 01, manual rocket boost**: integrated and tested on `feature/phase-3b-01-integration`. Not merged or deployed. Owner playtest pending. Build 02 is not started.
+- **Phase 3B, Build 01, manual rocket boost**: integrated, tested and merged to `main` in PR #11. Its Railway deploy failed, and the fix is in Build 02's integration. Owner playtest pending.
+- **Phase 3B, Build 02, drift boost and pads**: integrated on `feature/phase-3b-02-integration`, not merged or deployed, and tested as listed in the Build 02 section below. Owner playtest pending. Build 03 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
 
-Playtest the Build 01 boost with a friend: hold **W + E**, in practice and online. Listen to the trails, and judge the 5 degrees of extra view and the steering at 33 m/s. Do not start Build 02 before the owner asks.
+Playtest the Build 02 drift: hold **Shift** in a turn, let go for the boost, and drive over the pads, in practice and online. Judge whether the boost is worth the speed a drift costs. Do not start Build 03 before the owner asks.
+
+Playtest the Build 01 boost with a friend: hold **W + E**, in practice and online. Listen to the trails, and judge the 5 degrees of extra view and the steering at 33 m/s.
 
 Run the friends' night playtest: six to eight people on at least two home networks, 20 to 25 minutes on Railway, with the playtest card in `PHASE_3A.md`.
 
@@ -34,6 +37,47 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3B · Build 02 · Drift boost and pads (2026-12-25)
+
+Both agents' uncommitted work, combined on `130c2d0`. No file was changed by both. Details are in the [rules](phase-3b2/RULES-HANDOFF.md) and [presentation](phase-3b2/HANDOFF.md) handoffs. `PROTOCOL` is now 3, so deploy client and server together.
+
+- **Added in integration.** Control help for drifting in practice, the lobby and the match card. Blue charge now plays `ui_select`, because its old sound was too close to the shield. New `e2e/driftOnline.spec.ts`.
+- **Railway.** The Build 01 deploy of `main` failed, because `tests/boostView.test.ts` imported a file from `phase-3b1/`, which Docker never receives. That fix is included, and the Build 02 fixture moved to `tests/driftFixture.ts` for the same reason. A build from only the files Docker receives passes. Nothing is deployed.
+- **`driftBoost` is not wired to effects or sound on purpose.** The release is read from the kart's state, so using the event too would play it twice.
+- **Drift chaining, simulated.** A planning bot on the real rules, one run of 3 minutes per map and style, alone on the map. Drifts alone boosted 35 to 41% of the time but averaged 17 to 19 m/s, against 22 m/s with no boost at all. The most boost seen was 61%, with drifts, E and pad hunting on Bellshot Bay. No balance values were changed.
+
+### Tests
+
+Strategy, by owner decision: test Build 02 and what it touches now, reuse results that still apply, and leave comprehensive regression testing until Build 03 is complete.
+
+| Check | State |
+| --- | --- |
+| Type check and production build | Pass |
+| 1,205 unit and 84 network tests | Pass on the final code |
+| Browser suite, 165 tests, one pass | **164 passed, 1 failed**, 19.1 minutes. Headless Chrome on macOS, one worker, production build. The failure is the next row |
+| Latency, from that pass | 50, 100, 150 and 200 ms: no corrections or resyncs. 100 ms with jitter and 2% resends: 2 corrections, no resyncs |
+| Eight players, from that pass | 60 fps with one browser and seven simulated players, and with eight browsers. Weaving and firing, not drifting |
+| `flair.spec.ts`, repeated trips between Garage and practice | Failed in that pass, now passes. **Not a leak**: a shared surface for paint strokes is built when first needed, and the test counted it if that came late. It appears once and the count then holds to 36 trips. Build 01 does the same over 18. The test now allows a few late shapes but still fails on one per trip |
+| `driftOnline.spec.ts`, 9 new tests | All pass. The first run had 5 failures, all mistakes in the new tests, which were fixed and rerun. The four that passed were not rerun |
+| Rival drifts and contested pads, both maps at 0, 100 and 200 ms | Each tier and release seen and heard once by driver and rival. One winner per pad, with the same tanks and return time on both screens |
+| Late join, dropped line and refresh mid-drift, on Bellshot Bay | Pads and fuel right, no charge kept, nothing old heard |
+| Eight karts drifting and fighting, one browser and seven simulated, both maps | Releases heard match releases paid: 10 of 10 and 21 of 21. No resyncs |
+| A real Build 01 page against this server | Create and Join both say to refresh the page |
+
+### Deferred to Build 03
+
+- Performance comparison of Build 01 and Build 02: FPS, frame times, particle cost, memory, draw calls, network traffic and server time. **None of these has been compared.** The figures in the presentation handoff come from its fixture, not a match.
+- A second full run of the browser suite, and repeats of the load tests. The single pass started before the Railway fix, which changed only tests and `phase-3b1/` files.
+- Comprehensive regression testing of features Build 02 does not touch.
+
+Known: in a close race for a pad, the loser can see and hear a pickup for a moment before the server names the winner. Their fuel is then put right.
+
+Pictures: [driver](phase-3b2/implemented/integration/bay-driver.jpg) · [rival](phase-3b2/implemented/integration/bay-rival.jpg) · [spent pad](phase-3b2/implemented/integration/depot-pad-spent.jpg) · [eight karts](phase-3b2/implemented/integration/bay-eight.jpg) · [practice help](phase-3b2/implemented/integration/help-practice.jpg) · [lobby help](phase-3b2/implemented/integration/help-lobby.jpg)
+
+Not verified, and not covered by the deferred tests: how drifting and the borrowed sounds feel to a person, real home networks, integrated graphics, Safari, Firefox and phones.
+
+Recordings still wanted: three rising charge chimes, a charge crackle loop, a release whoosh, small and large pad pickups, and a pad power-up.
 
 ## Phase 3B · Build 01 · Manual rocket boost (2026-12-25)
 

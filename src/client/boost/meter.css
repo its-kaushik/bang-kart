@@ -36,3 +36,11 @@
   #hud .boost .tank { height: 14px; }
   #hud .boost > span { left: 36px; right: 34px; font-size: 12px; }
 }
+
+/* A drift lends the flame its colour, and the border shows that a charge is held. See drift/gauge.css for the colours. */
+#hud .boost.filling .tank i::after { content: ''; position: absolute; inset: 0; background: #ffffff8c; }
+#hud .boost:is([data-tier='1'], [data-tier='2'], [data-tier='3']) { border-color: var(--tier-ink); }
+#hud .boost[data-state='free'] kbd { opacity: .45; }
+#hud .boost[data-state='free'] svg { transform: scale(1.12); animation: boost-lick .26s steps(2) infinite; }
+#hud .boost[data-state='free'] svg .out { fill: var(--tier); stroke: #14172e; stroke-width: 2.5; }
+#hud .boost[data-state='free'] svg .in { fill: #fff; }

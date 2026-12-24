@@ -42,7 +42,7 @@ class Reader {
 
 type Fields<T> = readonly (readonly [keyof T & string, Kind])[];
 const KART: Fields<Fighter['kart']> = [['x', 'f32'], ['z', 'f32'], ['yaw', 'f32'], ['vx', 'f32'], ['vz', 'f32'], ['yawRate', 'f32'], ['steer', 'f32'], ['grip', 'f32'], ['y', 'f32'], ['vy', 'f32'], ['air', 'u8'],
-  ['fuel', 'f32'], ['boosting', 'u8'], ['boostWait', 'u8'], ['boostLock', 'u8']];
+  ['fuel', 'f32'], ['boosting', 'u8'], ['boostWait', 'u8'], ['boostLock', 'u8'], ['drift', 'u8'], ['driftGap', 'u8'], ['burst', 'u8']];
 const FIGHTER: Fields<Fighter> = [
   ['id', 'u32'], ['hp', 'f32'], ['respawn', 'u16'], ['protection', 'u8'], ['ammo', 'u16'], ['cooldown', 'u8'], ['shield', 'u16'],
   ['heat', 'u16'], ['swing', 'u8'], ['uses', 'u16'], ['burn', 'u8'], ['burnFrom', 'u32'], ['trailing', 'u8'], ['kos', 'u16'], ['deaths', 'u16'],
@@ -90,6 +90,13 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
   for (const p of world.pickups) {
     w.put('u16', p.wait);
     w.put('u8', p.holds ? ITEM_IDS.indexOf(p.holds) + 1 : 0);
+  }
+  // Only the pads that are spent. Most are ready most of the time.
+  const spent = world.pads.filter((p) => p.wait);
+  w.put('u8', spent.length);
+  for (const p of spent) {
+    w.put('u8', p.id);
+    w.put('u16', p.wait);
   }
   return w.view.buffer.slice(0, w.at) as ArrayBuffer;
 }
@@ -141,6 +148,11 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
     p.wait = r.get('u16');
     const holds = r.get('u8');
     p.holds = holds ? (ITEM_IDS[holds - 1] as WeaponId) : null;
+  }
+  for (const p of world.pads) p.wait = 0;
+  for (let n = r.get('u8'); n > 0; n--) {
+    const id = r.get('u8');
+    world.pads[id].wait = r.get('u16');
   }
   world.pending.length = 0;
 }

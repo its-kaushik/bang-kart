@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Build 02 drift and pads preview (fixture)</title>
+    <link rel="icon" href="data:," />
+    <style>
+      #fixture { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); padding: 3px 12px 1px; border-radius: 8px; background: #14172e; color: #fff6e3; font: 700 14px/1.4 'Baloo 2', sans-serif; white-space: nowrap; }
+      #pick { position: fixed; left: 16px; bottom: 16px; font: 700 15px 'Baloo 2', sans-serif; padding: 6px; }
+      .capture #pick { display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud" hidden></div>
+    <div id="fixture"></div>
+    <select id="pick" aria-label="What to show"></select>
+    <script type="module" src="./preview.ts"></script>
+  </body>
+</html>

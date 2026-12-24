@@ -1,6 +1,7 @@
 import { circleVsBox, type Contact } from '../collision';
+import { cancelDrift } from '../drift';
 import { meetsKart, sameLevel } from '../relief';
-import { HANDLING } from '../tuning';
+import { DRIFT, HANDLING } from '../tuning';
 import { COMBAT } from './config';
 import type { World } from './types';
 
@@ -35,6 +36,7 @@ export function stepContacts(world: World) {
       const closing = (a.kart.vx - b.kart.vx) * nx + (a.kart.vz - b.kart.vz) * nz;
       if (closing <= 0) continue;
       const push = (closing * (1 + COMBAT.bumpBounce)) / 2;
+      if (push >= DRIFT.crash) for (const { kart } of [a, b]) cancelDrift(kart);
       a.kart.vx -= nx * push;
       a.kart.vz -= nz * push;
       b.kart.vx += nx * push;

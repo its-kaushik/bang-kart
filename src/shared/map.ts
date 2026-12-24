@@ -20,6 +20,10 @@ export interface Spawn { x: number; z: number; yaw: number; /** Height, when it 
 
 export interface PickupPoint { x: number; z: number; y?: number }
 
+/** A strip on the floor that refills the boost tank. Sizes and refills are in PADS. */
+export type PadKind = 'small' | 'large';
+export interface PadPoint { x: number; z: number; y?: number; kind: PadKind }
+
 export interface ArenaMap {
   id: string;
   /** Goes up whenever the layout changes, so a page and a server that disagree can tell. */
@@ -31,6 +35,7 @@ export interface ArenaMap {
   /** The first is the practice start. */
   spawns: Spawn[];
   pickups: PickupPoint[];
+  pads: PadPoint[];
   /** Ramps and decks. Without one the whole map is flat. */
   relief?: Relief;
   /** Parts no kart can reach, but the camera could swing into. */
@@ -98,7 +103,7 @@ for (const s of solids) if (s.kind === 'gantryLeg' && s.x > 0) Object.assign(s, 
 
 export const DEPOT_07: ArenaMap = {
   id: 'depot-07',
-  revision: 1,
+  revision: 2,
   name: 'Depot 07',
   halfX: HALF_X,
   halfZ: HALF_Z,
@@ -113,5 +118,15 @@ export const DEPOT_07: ArenaMap = {
   pickups: [
     { x: -4, z: 34 }, { x: 4, z: -34 }, { x: -44, z: -20 }, { x: 44, z: 20 },
     { x: -26, z: 0 }, { x: 26, z: 0 }, { x: -12, z: 10 }, { x: 12, z: -10 },
+  ],
+  pads: [
+    // Large ones in the open middle band, in view of every lane that meets there.
+    { x: -16, z: 1.5, kind: 'large' }, { x: 16, z: -1.5, kind: 'large' },
+    // Drift exits of the four corners, off the racing line of the straights.
+    { x: -39, z: -31, kind: 'small' }, { x: 39, z: 31, kind: 'small' },
+    { x: -43, z: 24, kind: 'small' }, { x: 43, z: -24, kind: 'small' },
+    // The narrow cut between the container stacks, and the back of the loading yards.
+    { x: -18.7, z: -24, kind: 'small' }, { x: 18.7, z: 24, kind: 'small' },
+    { x: -13, z: 28.5, kind: 'small' }, { x: 13, z: -28.5, kind: 'small' },
   ],
 };

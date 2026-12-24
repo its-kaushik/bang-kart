@@ -6,7 +6,10 @@ import { meetsKart } from '../../shared/relief';
 import { HANDLING as H } from '../../shared/tuning';
 import type { BodyId } from '../bodies';
 import { Ignition } from '../boost/ignition';
+import type { DriftView, Tier } from '../drift/view';
+import { DriftWatch } from '../drift/watch';
 import { isElimination, isTrail, KEEPS, type EliminationId } from '../flair';
+import { BITE, CHARGE_HUM, DRIFT_CUES, RELEASE_KICK, RIVAL_RANGE, type DriftCueId } from './driftSounds';
 import { blend, ENGINES, MOST_LAYERS, shift, targetRevs } from './engines';
 import type { GameSoundKey } from './gameSounds';
 import type { AudioManager, At, EffectShape } from './manager';
@@ -35,9 +38,9 @@ const STOCK_THRUST = { key: 'afterburner', gain: 0.7, rate: 0.82 };
 /** A boost starts loud and high, then settles into its loop. It is one sound throughout, so it can never play twice. */
 const KICK = { gain: 0.55, rate: 0.4 };
 
-interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean; ignition: Ignition }
+interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean; ignition: Ignition; drift: DriftWatch; bite: number }
 /** What someone has equipped, and how hard they are boosting, from 0 to 1. */
-export interface FlairNow { trail: string; elimination: string; boost: number }
+export interface FlairNow { trail: string; elimination: string; boost: number; /** Left out, or null, while the rules have no drift charge. */ drift?: DriftView | null }
 interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined; flair(f: Fighter): FlairNow }
 
 /** Engines, tyres, collisions, weapons and player feedback. Only listens: it never changes the game. */
@@ -52,7 +55,7 @@ export class GameAudio {
 
   private rig(f: Fighter) {
     let r = this.rigs.get(f.id);
-    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false, ignition: new Ignition() });
+    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false, ignition: new Ignition(), drift: new DriftWatch(), bite: 0 });
     return r;
   }
 
@@ -80,6 +83,21 @@ export class GameAudio {
 
   private play(key: GameSoundKey | EliminationId, at: At = null, shape?: EffectShape) {
     this.audio.effect(key, at, shape);
+  }
+
+  /** One of the drift and pad sounds. Every one goes through the usual volume, distance and limits. */
+  cue(id: DriftCueId, at: At = null, most = Infinity) {
+    for (const { key, gain, rate, range } of DRIFT_CUES[id]) this.play(key, at, { gain, rate: rate * vary(0.015), range: Math.min(most, range ?? 45) });
+  }
+
+  /** A pad was taken. Call once, for each one shown. */
+  padTaken(size: 'small' | 'large', fighter: number) {
+    this.cue(size === 'large' ? 'padLarge' : 'padSmall', this.at(fighter));
+  }
+
+  /** A pad came back. */
+  padReady(size: 'small' | 'large', at: { x: number; z: number }) {
+    this.cue(size === 'large' ? 'padLargeBack' : 'padSmallBack', { x: at.x, z: at.z });
   }
 
   /** True at most once per `gap` ticks for each name. */
@@ -116,6 +134,8 @@ export class GameAudio {
     const me = this.me.id;
     switch (e.type) {
       case 'pickup': this.play('crate_pickup', this.at(e.fighter), { range: 18 }); break;
+      case 'padTaken': this.padTaken(this.world.pads[e.pad].kind, e.fighter); break;
+      case 'padReady': this.padReady(this.world.pads[e.pad].kind, this.world.pads[e.pad]); break;
       case 'pickupReady': {
         const p = this.world.pickups.find((o) => o.id === e.pickup);
         if (p) this.play('crate_back', p, { range: 25 });
@@ -196,7 +216,7 @@ export class GameAudio {
 
   private stop(id: number) {
     this.stopEngine(`kart${id}`);
-    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail']) this.audio.stopStream(`kart${id}.${part}`);
+    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail', 'charge']) this.audio.stopStream(`kart${id}.${part}`);
     this.audio.stopEffect(`ko${id}`);
   }
 
@@ -264,17 +284,24 @@ export class GameAudio {
     r.slide = silent ? 0 : r.slide + (goalSlide - r.slide) * (1 - Math.exp(-dt * response));
     const angle = ramp(r.slide, 0.24, 0.95) * Math.PI / 2;
     const localPan = -0.35 * Math.tanh(lateral / 5);
-    const rate = 0.91 + 0.1 * ramp(Math.hypot(speed, slip), 3, H.topSpeed) + 0.08 * r.slide;
-    this.audio.stream(`${id}.scrub`, 'scrub', { gain: Math.sqrt(r.slide) * Math.cos(angle), rate, localPan, at });
-    this.audio.stream(`${id}.skid`, 'skid', { gain: r.slide * Math.sin(angle), rate, localPan, at });
+    const { trail, boost, drift = null } = this.from.flair(f);
+    // Steps on through a pause as well, so that resuming brings no old news.
+    const news = r.drift.step(dt, drift);
+    r.bite = news?.kind === 'start' ? 1 : Math.max(0, r.bite - dt / BITE.seconds);
+    if (news && news.kind !== 'start' && !silent) this.cue(`${news.kind === 'tier' ? 'charge' : 'release'}${news.tier as 1 | 2 | 3}`, at, mine ? Infinity : RIVAL_RANGE);
+    const rate = 0.91 + 0.1 * ramp(Math.hypot(speed, slip), 3, H.topSpeed) + 0.08 * r.slide + BITE.rate * r.bite;
+    const bite = 1 + BITE.gain * r.bite;
+    this.audio.stream(`${id}.scrub`, 'scrub', { gain: Math.sqrt(r.slide) * Math.cos(angle) * bite, rate, localPan, at });
+    this.audio.stream(`${id}.skid`, 'skid', { gain: r.slide * Math.sin(angle) * bite, rate, localPan, at });
+    const charge: Tier = drift?.sliding ? drift.tier : 0;
+    this.audio.stream(`${id}.charge`, CHARGE_HUM.key, { gain: on * CHARGE_HUM.gain[charge] * (mine ? 1 : 0.6), rate: CHARGE_HUM.rate[charge], at });
     this.audio.stream(`${id}.scrape`, 'scrape', { gain: on * r.scrape, rate: 0.9 + 0.2 * r.scrape, at });
     this.audio.stream(`${id}.brake`, 'brake', { gain: on * (brake && speed > 1 ? ramp(speed, 1, 14) : 0), rate: 0.9 + 0.16 * ramp(speed, 0, 22), at });
     this.audio.stream(`${id}.reverse`, 'reverse', { gain: on * (reversing ? ramp(-speed, 0.3, 3) : 0), rate: 0.89 + 0.23 * ramp(-speed, 0, H.reverseSpeed), at, bus: 'engine' });
-    const { trail, boost } = this.from.flair(f);
     const thrust = isTrail(trail) ? { key: trail, gain: 1, rate: 1 } : STOCK_THRUST;
     // Follows the boost itself rather than the pause, so resuming does not sound like a new one.
     r.ignition.step(dt, boost);
-    const kick = r.ignition.level;
+    const kick = r.ignition.level * RELEASE_KICK[drift?.burst ?? 0];
     this.audio.stream(`${id}.trail`, thrust.key, { gain: on * boost * thrust.gain * (1 + KICK.gain * kick), rate: thrust.rate * (1 + KICK.rate * kick * kick), at });
     this.audio.stream(`${id}.shield`, 'shield_hum', { gain: on * Number(f.shield > 0), at });
     if (mine) {

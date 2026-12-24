@@ -1,4 +1,5 @@
 import { createEvents, createKart, NO_INPUT } from '../kart';
+import { driftTier } from '../drift';
 import type { ArenaMap, Spawn } from '../map';
 import { driveKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
@@ -6,6 +7,7 @@ import { COMBAT, PICKUPS, ticks, type WeaponId } from './config';
 import { stepContacts } from './contacts';
 import { clearBurn, clearWeapon, settleDamage } from './damage';
 import { stepBurns, stepFires } from './fire';
+import { stepPads, type From } from './pads';
 import { stepMines, stepProjectiles } from './projectiles';
 import type { CombatInput, Fighter, World } from './types';
 import { WEAPON_IDS, WEAPONS } from './weapons';
@@ -18,9 +20,11 @@ const ground = (map: ArenaMap) => ({
     cover: map.solids.map((s) => (s.kind === 'wall' ? { ...s, height: 100 } : s)),
     spawns: map.spawns,
     pickups: map.pickups,
+    pads: map.pads,
     relief: map.relief,
   },
   pickups: map.pickups.map((p, id) => ({ id, x: p.x, y: p.y ?? 0, z: p.z, wait: 0, holds: null })),
+  pads: map.pads.map((p, id) => ({ id, kind: p.kind, x: p.x, y: p.y ?? 0, z: p.z, wait: 0 })),
 });
 
 /** Moves a world to another map and clears its floor. Fighters stay, and must be placed again. */
@@ -151,22 +155,30 @@ function stepPickups(world: World, guess?: Fighter) {
   }
 }
 
+/** Scratch for one tick: where each kart started it. */
+const from = new Map<number, From>();
+
 /**
  * Advances everything by one tick. The same world and inputs always give the same result.
  * Read `world.events` before the next call; it is emptied each time.
  *
  * An online client guesses ahead with `authority` off. Everything still moves and fires the same way, but
- * nobody is hurt or respawns until the server says so. Only `guess`, the local player, may collect a crate.
+ * nobody is hurt or respawns until the server says so. Only `guess`, the local player, may collect a crate or a pad.
  */
 export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>, authority = true, guess?: Fighter) {
   world.tick++;
   world.events.length = 0;
+  from.clear();
 
   for (const f of world.fighters) {
     if (f.alive) {
       if (f.cooldown > 0) f.cooldown--;
       if (f.protection > 0) f.protection--;
+      from.set(f.id, { x: f.kart.x, z: f.kart.z });
+      const tier = driftTier(f.kart);
+      const idle = !f.kart.burst;
       driveKart(f.kart, inputs.get(f.id) ?? NO_COMBAT_INPUT, world.arena, SIM.dt, f.contact);
+      if (idle && f.kart.burst) world.events.push({ type: 'driftBoost', fighter: f.id, tier });
     } else if (f.away) continue;
     else if (!authority) f.respawn = Math.max(1, f.respawn - 1);
     else if (--f.respawn <= 0) spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
@@ -192,6 +204,11 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
     world.events.push({ type: f.flaming ? 'flameStart' : 'flameStop', fighter: f.id });
   }
   // Last, so a crate cannot be used on the tick it is collected.
-  if (authority) stepPickups(world);
-  else if (guess) stepPickups(world, guess);
+  if (authority) {
+    stepPickups(world);
+    stepPads(world, from);
+  } else if (guess) {
+    stepPickups(world, guess);
+    stepPads(world, from, guess);
+  }
 }

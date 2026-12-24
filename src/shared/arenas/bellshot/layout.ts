@@ -1,4 +1,4 @@
-import type { ArenaMap, Solid, Spawn } from '../../map';
+import type { ArenaMap, PadPoint, Solid, Spawn } from '../../map';
 import { clamp } from '../../math';
 import data from './layout.json' with { type: 'json' };
 
@@ -15,7 +15,9 @@ const W = PLAN;
 const o = data.overpass;
 
 export const BAY = {
-  id: data.id, revision: data.revision, name: 'Bellshot Bay',
+  id: data.id,
+  /** Pads were added after the plan, which counts only its own changes. */
+  revision: data.revision + 1, name: 'Bellshot Bay',
   /** Radii of the drivable ellipse. */
   rx: data.ground.ellipseRadii[0] * W,
   rz: data.ground.ellipseRadii[1] * W,
@@ -45,6 +47,22 @@ export interface BayCrate { id: string; x: number; y: number; z: number }
 export const CRATES: readonly BayCrate[] = data.weaponNodes.map((p) => ({ id: p.id, x: p.xz[0] * W, y: p.y * SIZE, z: p.xz[1] * W }));
 /** The crate that rings the bell. */
 export const BELL_CRATE = CRATES.findIndex((c) => c.id === 'P11');
+
+/** In metres, and the same when the bay is turned half way round, like everything else in it. */
+const HALF_THE_PADS: readonly PadPoint[] = [
+  // Large: up on the deck with nowhere to hide, and out on the widest sand.
+  { x: -13, y: BAY.deck.top, z: -4.5, kind: 'large' },
+  { x: 0, z: -46, kind: 'large' },
+  // Under the ship, through the Tide Cut.
+  { x: -5, z: -4, kind: 'small' },
+  // The lanes along the hull.
+  { x: -17, z: -15.5, kind: 'small' }, { x: 17, z: -15.5, kind: 'small' },
+  // Exits of the four wide bends of the beach.
+  { x: -50, z: -38, kind: 'small' }, { x: 50, z: -38, kind: 'small' },
+  // The gap between the reef and the landmark.
+  { x: -52, z: -17, kind: 'small' },
+];
+export const PAD_POINTS: readonly PadPoint[] = HALF_THE_PADS.flatMap((p) => [p, { ...p, x: -p.x, z: -p.z }]);
 
 // Surface
 
@@ -117,6 +135,7 @@ export const BELLSHOT_BAY: ArenaMap = {
   // The eight starting places come before the ones only used for coming back.
   spawns: SPAWNS.map(({ x, z, yaw }) => ({ x, z, yaw })),
   pickups: CRATES.map(({ x, y, z }) => ({ x, y, z })),
+  pads: [...PAD_POINTS],
   // The curved ribs at both ends of the opening.
   overhead: [-1, 1].flatMap((s) => [[0.9, 0.9, 2.1], [3, 1.2, 3.3]].map(([inset, half, base]) =>
     solid('cover', s * (D.flat - inset), 0, 0, half, D.halfZ + BAY.rail.thickness, D.soffit, base))),

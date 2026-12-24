@@ -5,14 +5,19 @@ import { NO_COMBAT_INPUT } from '../combat/world';
 
 /** One tick of controls in one byte. One bit is still free. */
 export function packInput(i: CombatInput): number {
+  if (i.dropped) return DROPPED;
   return Number(i.throttle) | Number(i.brake) << 1 | Number(i.steer < 0) << 2 | Number(i.steer > 0) << 3 | Number(i.handbrake) << 4 | Number(i.fire) << 5 | Number(!!i.boost) << 6;
 }
 export const FIRE_BIT = 32;
 /** Left and right. */
 export const STEER_BITS = 0b1100;
+/** Left and right at once, which no page sends for steering: the controls were taken away, not let go. */
+export const DROPPED = STEER_BITS;
+export const wasDropped = (b: number) => (b & STEER_BITS) === DROPPED;
 export const INPUT_LIMIT = 128;
 
 export const unpackInput = (b: number): CombatInput => ({
+  ...(wasDropped(b) && { dropped: true }),
   throttle: (b & 1) > 0, brake: (b & 2) > 0, steer: Number((b & 8) > 0) - Number((b & 4) > 0), handbrake: (b & 16) > 0, fire: (b & 32) > 0, boost: (b & 64) > 0,
 });
 

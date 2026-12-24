@@ -83,6 +83,30 @@ export const BOOST = {
   settle: 1,
 } as const;
 
+/** The drift boost: hold Shift through a slide, let go for a free burst. It shares the rocket's thrust and top speed. */
+export const DRIFT = {
+  /** Seconds of sliding that earn each tier, and seconds of free boost it pays. Only the highest one earned is paid. */
+  tiers: [
+    { charge: 0.6, boost: 0.5 },
+    { charge: 1.2, boost: 1 },
+    { charge: 2, boost: 1.8 },
+  ],
+  /** A tick counts only at this speed or faster, and while still moving forwards at `forward`, in m/s. */
+  speed: 8,
+  forward: 4,
+  /** Smallest angle between nose and travel. Hard cornering without Shift stays near 0.2, a held slide near 0.7. */
+  slip: 0.26,
+  /** Smallest share of full steering lock. */
+  steer: 0.25,
+  /** Seconds between taps of the steering that still count as steering. */
+  steerGap: 0.2,
+  /** Seconds the charge is kept once the slide has ended, and once the wheels have left the ground. */
+  rest: 0.5,
+  airGap: 0.1,
+  /** Hitting anything at this speed, or being shoved this hard, loses the charge. In m/s. */
+  crash: 4,
+} as const;
+
 export const CAMERA = {
   distance: 6,
   height: 3.5,

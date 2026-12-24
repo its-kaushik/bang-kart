@@ -17,6 +17,8 @@ export class Keyboard {
   private held = new Set<string>();
   /** Fire was pressed since the last tick, even if it has already been let go. */
   private tapped = false;
+  /** Keys were let go for the player since the last tick. */
+  private dropped = false;
 
   constructor(private actions: { reset(): void; menu(): void }) {
     addEventListener('keydown', this.down);
@@ -26,19 +28,21 @@ export class Keyboard {
   }
 
   clear() {
+    // With nothing held there is nothing to take away.
+    this.dropped ||= this.held.size > 0;
     this.held.clear();
     this.tapped = false;
   }
 
   /** Call after each simulation tick has used the input. */
   ticked() {
-    this.tapped = false;
+    this.tapped = this.dropped = false;
   }
 
   read(): CombatInput {
     const on = { up: false, down: false, left: false, right: false, slide: false, fire: this.tapped, boost: false };
     for (const code of this.held) on[BINDINGS[code]] = true;
-    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost };
+    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost, ...(this.dropped && { dropped: true }) };
   }
 
   private down = (e: KeyboardEvent) => {

@@ -6,6 +6,7 @@ import { forwardSpeed, sideSpeed, type KartState } from '../shared/kart';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../shared/math';
 import { CAMERA as C, HANDLING } from '../shared/tuning';
 import { BoostFeel } from './boost/feel';
+import type { Tier } from './drift/view';
 
 const STEPS = 20;
 /** Solids further from the kart than this never touch the boom. */
@@ -30,6 +31,8 @@ export class ChaseCamera {
   private tilt = 0;
   /** How hard the followed kart is boosting, from 0 to 1. Only widens the view. Set it before `update`. */
   boost = 0;
+  /** Tier of the free drift boost it is firing, or 0. Higher ones widen the view a little more. */
+  burst: Tier = 0;
   private feel = new BoostFeel();
   private calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
@@ -73,7 +76,7 @@ export class ChaseCamera {
     this.yaw += wrapAngle(heading - this.yaw) * damp(C.yawFollow, dt);
     this.ahead += (C.lookAhead + Math.max(0, fwd) * C.lookAheadSpeed - this.ahead) * damp(C.lookSmooth, dt);
 
-    this.feel.update(dt, this.boost, this.calm?.matches ?? false);
+    this.feel.update(dt, this.boost, this.calm?.matches ?? false, this.burst);
 
     if (this.relief) this.followGround(k, dt);
     this.gather(k);

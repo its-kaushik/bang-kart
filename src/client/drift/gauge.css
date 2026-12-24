@@ -1,0 +1,56 @@
+#hud [data-tier='1'] { --tier: #2ea8ff; --tier-dark: #1480d8; --tier-ink: #0f63b4; }
+#hud [data-tier='2'] { --tier: #ff9a1c; --tier-dark: #ee6f0a; --tier-ink: #c24f04; }
+#hud [data-tier='3'] { --tier: #b45cff; --tier-dark: #8a2be8; --tier-ink: #6a1bbf; }
+
+#hud .deed { position: absolute; left: 50%; bottom: 7.5%; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; }
+
+#hud .drift { display: flex; align-items: center; gap: 9px; opacity: 0; transition: opacity .12s; }
+#hud .drift.on { opacity: 1; transition: none; }
+#hud .drift kbd {
+  padding: 6px 9px 3px; font-size: 16px; font-weight: 800; background: #fff6e3; border: 2.5px solid #14172e; border-radius: 9px;
+  transform: translateY(2px); box-shadow: 0 0 0 #14172e;
+}
+#hud .steps { display: flex; align-items: flex-end; gap: 4px; }
+#hud .steps i {
+  position: relative; display: block; width: 46px; height: 20px; overflow: hidden; background: #2b2f48; border: 2.5px solid #14172e; border-radius: 5px;
+  transform: skewX(-16deg); font-style: normal;
+}
+#hud .steps i:nth-child(2) { height: 27px; }
+#hud .steps i:nth-child(3) { height: 34px; }
+#hud .steps b { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; background: linear-gradient(#fff6e3 50%, #e4d6b8 50%); }
+#hud .steps u {
+  position: absolute; inset: auto 0 0; text-align: center; text-decoration: none; font-size: 15px; line-height: 1; color: #fff; transform: skewX(16deg);
+  -webkit-text-stroke: 3.5px #14172e; paint-order: stroke fill;
+}
+#hud .drift:is([data-tier='1'], [data-tier='2'], [data-tier='3']) b { background: linear-gradient(var(--tier) 50%, var(--tier-dark) 50%); }
+#hud .drift.step .steps { animation: drift-step .22s; }
+#hud .drift span { font-size: 21px; line-height: 1; padding-top: 3px; color: #fff; -webkit-text-stroke: 5px #14172e; paint-order: stroke fill; white-space: nowrap; }
+#hud .drift span:empty { display: none; }
+
+/* As full as it gets: the key itself says let go. */
+#hud .drift[data-mode='max'] kbd { background: #fccb1a; animation: drift-lift .3s steps(2) infinite; }
+#hud .drift[data-mode='max'] .steps i { border-color: #fff; outline: 2.5px solid #14172e; }
+
+#hud .drift[data-mode='free'] kbd, #hud .drift[data-mode='free'] i:not(:first-child), #hud .drift[data-mode='free'] u { display: none; }
+#hud .drift[data-mode='free'] i { width: 104px; height: 16px; }
+
+#hud .gain {
+  display: none; padding: 2px 15px 0 11px; font-size: 25px; line-height: 1.25; white-space: nowrap;
+  background: #fff6e3; border: 3px solid #14172e; border-radius: 12px; box-shadow: 0 3px 0 #14172e;
+}
+#hud .gain::before { content: ''; display: inline-block; width: 15px; height: 21px; margin-right: 6px; vertical-align: -3px; background: #14172e; clip-path: polygon(62% 0, 8% 56%, 42% 56%, 28% 100%, 92% 38%, 56% 38%, 86% 0); }
+#hud .gain.on { display: block; animation: hud-pop .28s; }
+#hud .gain.full { padding: 3px 20px 0 15px; font-size: 34px; background: #fccb1a; }
+
+@keyframes drift-step { 40% { transform: scale(1.22); } }
+@keyframes drift-lift { from { transform: translateY(2px); box-shadow: 0 0 0 #14172e; } to { transform: translateY(-4px); box-shadow: 0 5px 0 #14172e; } }
+@media (max-width: 760px), (max-height: 520px) {
+  /* Clear of the weapon and health cards in the corner. */
+  #hud .deed { bottom: 212px; gap: 4px; }
+  #hud .drift { gap: 6px; }
+  #hud .steps i { width: 34px; }
+  #hud .drift kbd { font-size: 13px; padding: 4px 6px 2px; }
+  #hud .drift span { font-size: 16px; }
+  #hud .gain { font-size: 19px; }
+  #hud .gain.full { font-size: 24px; }
+}

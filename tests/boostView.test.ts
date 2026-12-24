@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { frameAt, LENGTH } from '../phase-3b1/fixture';
+import { frameAt, LENGTH } from './boostFixture';
 import { FEEL, BoostFeel } from '../src/client/boost/feel';
 import { Ignition } from '../src/client/boost/ignition';
 import { meterState } from '../src/client/boost/meter';
@@ -135,5 +135,7 @@ describe('sound', () => {
 
 it('the game never imports the fixture', () => {
   const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(`${dir}/${f}`).isDirectory() ? files(`${dir}/${f}`) : [`${dir}/${f}`]));
-  for (const f of files('src').filter((p) => p.endsWith('.ts'))) expect(readFileSync(f, 'utf8'), f).not.toContain('phase-3b1');
+  for (const f of files('src').filter((p) => p.endsWith('.ts'))) expect(readFileSync(f, 'utf8'), f).not.toContain('boostFixture');
+  // The Docker build type-checks these folders but never sees the phase folders, so an import from one breaks the deploy.
+  for (const f of ['src', 'tests', 'e2e'].flatMap(files).filter((p) => p.endsWith('.ts'))) expect(readFileSync(f, 'utf8'), f).not.toMatch(/from '[./]+\/phase-/);
 });

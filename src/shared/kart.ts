@@ -10,6 +10,8 @@ export interface KartInput {
   handbrake: boolean;
   /** Held. Only does anything together with the throttle. See `stepBoost`. Left out, it is off. */
   boost?: boolean;
+  /** The keys were taken away, by a menu, a lost connection or another window, rather than let go. Loses a drift instead of paying for it. */
+  dropped?: boolean;
 }
 
 /** Forward is (sin yaw, cos yaw) in (x, z). Turning right lowers yaw. */
@@ -29,12 +31,18 @@ export interface KartState {
   air: number;
   /** Boost fuel, from 0 to BOOST.tank. */
   fuel: number;
-  /** 1 while the rocket is firing, otherwise 0. */
+  /** 0 while the rocket is off, 1 while it burns fuel, 2 while a drift pays for it. */
   boosting: number;
   /** Ticks on the ground until fuel starts to come back. Also times the slow-down after a boost. */
   boostWait: number;
   /** 1 when boost must be let go and pressed again before it works. */
   boostLock: number;
+  /** Ticks of sliding counted towards a drift boost. Stops at the last tier. See drift.ts. */
+  drift: number;
+  /** Ticks since the slide last counted in full. */
+  driftGap: number;
+  /** Ticks of free boost left. */
+  burst: number;
 }
 
 /** What happened during one tick, for effects. Never feeds back into the simulation. */
@@ -53,7 +61,7 @@ export const NO_INPUT: Readonly<KartInput> = { throttle: false, brake: false, st
 
 export const createKart = (x: number, z: number, yaw: number, y = 0): KartState => ({
   x, z, yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, grip: H.grip, y, vy: 0, air: 0,
-  fuel: BOOST.tank, boosting: 0, boostWait: 0, boostLock: 0,
+  fuel: BOOST.tank, boosting: 0, boostWait: 0, boostLock: 0, drift: 0, driftGap: 0, burst: 0,
 });
 
 export const createEvents = (): KartEvents => ({ impact: 0, scrape: 0, px: 0, pz: 0, nx: 0, nz: 0 });

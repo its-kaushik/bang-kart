@@ -1,11 +1,12 @@
 import type { CombatEvent, CombatInput, Fighter, World } from '../../shared/combat/types';
 import { addFighter, changeMap, createWorld, stepWorld } from '../../shared/combat/world';
+import type { KartState } from '../../shared/kart';
 import type { ArenaMap } from '../../shared/map';
 import { DEFAULT_MAP, findMap } from '../../shared/maps';
 import { clamp } from '../../shared/math';
 import { decodeWorld } from '../../shared/net/codec';
 import { NET } from '../../shared/net/config';
-import { inputAt, STEER_BITS } from '../../shared/net/rules';
+import { DROPPED, inputAt, STEER_BITS } from '../../shared/net/rules';
 import { SIM } from '../../shared/tuning';
 
 export interface Offset { x: number; y: number; z: number; yaw: number }
@@ -15,15 +16,16 @@ const CLAIM = 1500;
 /** Ticks without a snapshot before the clock stops and waits. */
 const STALL = SIM.tickRate;
 /** Shown on a guess, and then not again when the server confirms it. */
-const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'batHit', 'hornPush']);
+const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'batHit', 'hornPush']);
 /** A correction can make the same moment come round a second time. These happen once, whatever the replay says. */
-const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'batHit', 'hornPush']);
+const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'batHit', 'hornPush']);
 const REPLAY = 500;
 
 /** Whether two reports are of the same moment, allowing for a slightly different place. */
 function same(a: CombatEvent, b: CombatEvent) {
   if (a.type !== b.type) return false;
   if (a.type === 'pickup') return a.pickup === (b as typeof a).pickup && a.fighter === (b as typeof a).fighter;
+  if (a.type === 'padTaken') return a.pad === (b as typeof a).pad;
   if ('weapon' in a && a.weapon !== (b as typeof a).weapon) return false;
   if (a.type === 'batHit' || a.type === 'hornPush') if (a.target !== (b as typeof a).target) return false;
   if (a.type !== 'explosion' && a.type !== 'batHit' && a.type !== 'hornPush') return true;
@@ -71,8 +73,8 @@ export class Predictor {
   private incoming: CombatEvent[] = [];
   private claims: { e: CombatEvent; at: number; met: boolean }[] = [];
   private burning = new Set<number>();
-  /** Karts whose rocket was firing in the newest snapshot. */
-  private rockets = new Set<number>();
+  /** Each kart's boost and drift in the newest snapshot. */
+  private told = new Map<number, Pick<KartState, 'boosting' | 'drift' | 'burst'>>();
 
   constructor() {
     this.me = addFighter(this.world, { name: 'You', at: this.world.arena.spawns[0] });
@@ -93,7 +95,7 @@ export class Predictor {
     this.lastEvent = 0;
     this.incoming.length = this.claims.length = 0;
     this.burning.clear();
-    this.rockets.clear();
+    this.told.clear();
   }
 
   /** After a dropped connection: keep the match, but line the clocks up again. */
@@ -108,7 +110,7 @@ export class Predictor {
 
   /** The page is hidden or back again: let go of the controls. */
   pause() {
-    this.current = 0;
+    this.current = DROPPED;
   }
 
   /** Drops the oldest effects nobody was there to see. */
@@ -123,7 +125,7 @@ export class Predictor {
     let goal = world.tick;
     decodeWorld(data, world, this.bits, (id) => (id === this.me.id ? this.me : { ...structuredClone(this.me), id }));
     this.serverTick = world.tick;
-    this.rockets = new Set(world.fighters.filter((f) => f.kart.boosting).map((f) => f.id));
+    this.told = new Map(world.fighters.map(({ id, kart: { boosting, drift, burst } }) => [id, { boosting, drift, burst }]));
     stats.snapshots++;
     stats.missed += missed;
     for (const tick of this.mine.keys()) if (tick <= world.tick) this.mine.delete(tick);
@@ -205,9 +207,9 @@ export class Predictor {
     const known = tick - this.serverTick <= NET.maxProjection * SIM.tickRate;
     inputs.clear();
     for (const f of world.fighters) {
-      let b = f === this.me ? mine : known ? this.bits.get(f.id) ?? 0 : 0;
+      let b = f === this.me ? mine : known ? this.bits.get(f.id) ?? 0 : DROPPED;
       // People steer in taps. Holding their last turn for long throws them far off the line they really take.
-      if (f !== this.me && tick - this.serverTick > NET.steerHold) b &= ~STEER_BITS;
+      if (f !== this.me && known && tick - this.serverTick > NET.steerHold) b &= ~STEER_BITS;
       inputs.set(f.id, inputAt(tick, b));
     }
     stepWorld(world, inputs, false, this.me);
@@ -218,7 +220,12 @@ export class Predictor {
    * not the guess past it: one late snapshot makes the guess let go of every key, which would chop a boost into several.
    */
   firing(f: Fighter): boolean {
-    return f === this.me ? f.kart.boosting > 0 : this.rockets.has(f.id);
+    return this.shown(f).boosting > 0;
+  }
+
+  /** The boost and drift to show for a kart, for the same reason. Works with everything in boost.ts and drift.ts that reads one. */
+  shown(f: Fighter): KartState {
+    return f === this.me ? f.kart : { ...f.kart, ...this.told.get(f.id) };
   }
 
   /** The server has gone quiet for too long to keep guessing. */
@@ -246,7 +253,7 @@ export class Predictor {
     const shown = world.events.filter((e) => {
       switch (e.type) {
         case 'bounce': case 'bump': return true;
-        case 'fire': case 'shot': case 'activate': case 'pickup': case 'batHit': case 'hornPush':
+        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'batHit': case 'hornPush':
           if (e.fighter !== me.id) return false;
           break;
         // The bang is shown at once. Who it hurt is for the server to say.

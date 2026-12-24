@@ -31,6 +31,16 @@ export const puff = lazy('puff', () => {
   }
   return b.build();
 });
+/** A simpler puff, because a slide leaves so many. */
+export const cloud = lazy('cloud', () => {
+  const b = new Sculpt();
+  for (const [x, y, z, r] of [[0, 0, 0, .36], [.27, .06, .06, .25], [-.25, .02, .1, .27], [.02, .24, -.05, .26]]) b.add(new IcosahedronGeometry(r, 1), 0xffffff, x, y, z);
+  return b.build();
+});
+/** Uneven star, for the hot spot where a wheel meets the road. */
+export const flare = lazy('flare', () => one(plate(starPoints(7, .5, .2, ragged), .02, 0)));
+/** Thin ring facing +Z. */
+export const hoop = lazy('hoop', () => one(new TorusGeometry(.5, .035, 4, 32)));
 export const flame = lazy('flame', () => one(new LatheGeometry(
   [[.001, 0], [.09, .01], [.15, .1], [.175, .22], [.165, .38], [.12, .58], [.06, .8], [.001, 1]].map(([r, y]) => new Vector2(r, y)), 16).rotateX(quarter)));
 export const tongue = lazy('tongue', () => one(new LatheGeometry(

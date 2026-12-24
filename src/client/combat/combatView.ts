@@ -11,10 +11,15 @@ import type { KartState } from '../../shared/kart';
 import { floorAt, slopeAt } from '../../shared/relief';
 import type { Look } from '../../shared/net/looks';
 import { clamp, damp, lerp } from '../../shared/math';
-import { SIM } from '../../shared/tuning';
+import { BOOST, SIM } from '../../shared/tuning';
 import { readBoost } from '../boost/view';
 import type { Graphics } from '../cel';
 import type { ChaseCamera } from '../chaseCamera';
+import { DriftFx } from '../drift/driftFx';
+import { SpeedLines } from '../drift/speedLines';
+import { Drifts } from '../drift/view';
+import { BoostPads } from '../pads/pads';
+import { readPads } from '../pads/view';
 import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
 import { layFlat } from '../geometry';
 import { KartView } from '../kartView';
@@ -98,6 +103,12 @@ export class CombatView {
 
   /** How hard a kart is boosting now, from 0 to 1. Trails, their sound and the camera follow it. */
   boost: (f: Fighter) => number = (f) => readBoost(f)?.power ?? 0;
+  /** The state a kart's drift is read from. Online, a rival's is the server's last word rather than a guess past it. */
+  driving: (f: Fighter) => KartState = (f) => f.kart;
+  private drifts = new Drifts();
+  private drift: DriftFx;
+  private lines: SpeedLines;
+  private pads: BoostPads;
   /** Trails and knockout effects for every kart here. */
   readonly flair: FlairKit;
   private trails = new Map<number, Trail>();
@@ -112,6 +123,9 @@ export class CombatView {
   ) {
     const models = this.models = new WeaponModels(graphics);
     this.flair = new FlairKit(scene, graphics);
+    this.drift = new DriftFx(scene, this.flair);
+    this.lines = new SpeedLines(scene);
+    this.pads = new BoostPads(scene, this.flair, (x, y, z) => slopeAt(world.arena, x, y, z));
     this.sync();
     this.crates = new Crates(scene, world.pickups, graphics);
     const mesh = (make: () => Mesh) => () => {
@@ -187,6 +201,8 @@ export class CombatView {
   /** The world is on another map now. */
   remap() {
     this.crates.place(this.world.pickups);
+    this.pads.clear();
+    this.drift.clear();
     this.leans.clear();
   }
 
@@ -207,8 +223,8 @@ export class CombatView {
 
   /** What the sounds need to know. Someone who has just left has nothing equipped. */
   flairOf(f: Fighter) {
-    const kart = this.views.get(f.id)?.kart;
-    return { trail: kart?.flair.trail ?? 'none', elimination: kart?.flair.elimination ?? 'standard', boost: kart && f.alive ? clamp(this.boost(f) || 0, 0, 1) : 0 };
+    const kart = this.views.get(f.id)?.kart, drift = this.drifts.of(f.id);
+    return { trail: kart?.flair.trail ?? 'none', elimination: kart?.flair.elimination ?? 'standard', boost: kart && f.alive ? clamp(this.boost(f) || 0, 0, 1) : 0, drift };
   }
 
   /** Builds the shaders of these effects before play, so the first one does not stall. Building a new one ends any that are running. */
@@ -226,6 +242,8 @@ export class CombatView {
     this.trails.delete(id);
     this.shows.get(id)?.stop();
     this.shows.delete(id);
+    this.drift.drop(id);
+    this.drifts.drop(id);
   }
 
   /** The trail this kart should have, refitted after a change of look. */
@@ -288,6 +306,10 @@ export class CombatView {
 
   clear() {
     this.shows.clear();
+    this.drift.clear();
+    this.drifts.clear();
+    this.lines.clear();
+    this.pads.clear();
     this.flair.clear();
     this.fx.clear();
     this.waves.clear();
@@ -395,6 +417,12 @@ export class CombatView {
         fx.ring(p.x, p.y, p.z, 1.8, 0xffe14a, 0xa678ff);
         break;
       }
+      case 'padTaken': {
+        const taker = fighter(e.fighter);
+        const shown = this.pads.collect(e.pad, () => (taker.alive && this.shown.get(e.fighter)) || null);
+        if (shown && taker === me) this.hud.refuelled(e.fuel / BOOST.tank, world.pads[e.pad].kind === 'large');
+        break;
+      }
       case 'fire': {
         const k = fighter(e.fighter).kart;
         view(e.fighter).fired();
@@ -457,7 +485,9 @@ export class CombatView {
       case 'activate':
       case 'flameStart':
       case 'flameStop':
-        // Heard rather than seen. See cues.ts.
+      case 'padReady':
+      case 'driftBoost':
+        // Heard, or drawn from the state itself.
         break;
       case 'bounce':
         if (e.speed > 3) fx.impact(e.x, e.y, e.z, 0.3, 0xffffff);
@@ -534,6 +564,7 @@ export class CombatView {
   update(alpha: number, dt: number) {
     this.time += dt;
     const { world, time } = this;
+    this.flair.calm = this.calm.matches;
     for (const f of world.fighters) {
       const from = this.previous.get(f.id)!;
       const shown = this.shown.get(f.id)!;
@@ -551,11 +582,17 @@ export class CombatView {
       const slope = was + (this.slopeOf(shown) - was) * damp(14, dt);
       this.leans.set(f.id, slope);
       view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time, { floor: this.floor, slope });
+      const drift = this.drifts.update(f.id, this.driving(f), f.alive);
       this.trailOf(f, view.kart).update(dt, shown, this.flairOf(f).boost);
+      if (f.alive) this.drift.update(dt, f.id, shown, view.kart.bodyId, drift, f === this.me, slope);
     }
+    const mine = this.drifts.of(this.me.id);
     this.chase.boost = this.flairOf(this.me).boost;
-    this.flair.calm = this.calm.matches;
+    this.chase.burst = mine?.firing ? mine.burst : 0;
+    this.lines.update(dt, mine, this.flair.calm);
+    this.pads.update(readPads(world), dt, this.chase.camera.position);
     this.flair.update(dt, this.chase.camera.position);
+    this.drift.frame(dt);
     this.crates.update(world.pickups, dt, time);
 
     const back = (1 - alpha) * SIM.dt;
@@ -620,7 +657,7 @@ export class CombatView {
     const { camera } = this.chase;
     const e = camera.matrixWorld.elements;
     this.shake.apply(camera, dt);
-    this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt);
+    this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt, this.drifts.of(this.me.id));
   }
 }
 

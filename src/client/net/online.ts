@@ -60,6 +60,7 @@ export class Online {
     this.combat = new CombatView(this.root, p.graphics, world, me, p.chase, p.hud, (f) => seatOf(seat(f.id)?.slot ?? 0));
     this.combat.offset = (id) => this.predictor.offsets.get(id);
     this.combat.boost = (f) => Number(this.predictor.firing(f));
+    this.combat.driving = (f) => this.predictor.shown(f);
     this.predictor.onShift = (f, dx, dy, dz, dyaw) => this.combat.shift(f, dx, dy, dz, dyaw);
     this.predictor.onTaken = (pickup) => { if (this.playing && this.predictor.ready) p.taken(pickup); };
     this.cues = new Cues(world, me.id);
