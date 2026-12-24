@@ -3,6 +3,8 @@ import {
   MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, Object3D, ShaderMaterial, UniformsLib, UniformsUtils, Vector3,
 } from 'three';
 
+import { layFlat } from '../geometry';
+
 /** Matches the sun in arenaView, so smoke is lit from the same side as everything else. */
 const SUN = new Vector3(-48, 72, 40).normalize();
 
@@ -38,6 +40,10 @@ class Puffs {
   private lift = new Float32Array(PUFFS);
   private drag = new Float32Array(PUFFS);
   private look: Palette[] = new Array(PUFFS).fill(PALETTE.smoke);
+  /** Height of the ground each one started over. */
+  private ground = new Float32Array(PUFFS);
+  /** The ground under a point. Set by whoever knows the map. */
+  floor: (x: number, y: number, z: number) => number = () => 0;
   private next = 0;
   private lit = new InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3).setUsage(DynamicDrawUsage);
   private dark = new InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3).setUsage(DynamicDrawUsage);
@@ -99,6 +105,7 @@ class Puffs {
     this.lift[i] = lift;
     this.drag[i] = drag;
     this.look[i] = look;
+    this.ground[i] = this.floor(x, y, z);
   }
 
   update(dt: number) {
@@ -119,7 +126,8 @@ class Puffs {
       let size = this.from[i] + (this.to[i] - this.from[i]) * (1 - (1 - age) ** 3);
       // Then shrinks away as a round ball, with only a few bites taken out of it.
       if (age > 0.6) size *= 1 - ((age - 0.6) / 0.4) ** 2 * 0.85;
-      if (this.pos[i * 3 + 1] < size * 0.4) this.pos[i * 3 + 1] = size * 0.4;
+      const low = this.ground[i] + size * 0.4;
+      if (this.pos[i * 3 + 1] < low) this.pos[i * 3 + 1] = low;
       m.fill(0, n * 16, n * 16 + 16);
       m[n * 16] = m[n * 16 + 5] = m[n * 16 + 10] = size;
       m[n * 16 + 12] = this.pos[i * 3];
@@ -243,10 +251,11 @@ class Cards {
     }
   }
 
-  show(x: number, y: number, z: number, size: number, life: number, inner: number, outer: number) {
+  show(x: number, y: number, z: number, size: number, life: number, inner: number, outer: number, slope = 0) {
     const c = this.cards[this.next];
     this.next = (this.next + 1) % this.cards.length;
     c.mesh.position.set(x, y, z);
+    layFlat(c.mesh, 0, slope);
     c.mesh.visible = true;
     c.life = c.span = life;
     c.size = size;
@@ -331,6 +340,8 @@ export class CombatFx {
   readonly streaks: Streaks;
   private stars: Cards;
   private rings: Cards;
+  /** Rise per metre towards +x of the ground under a point. Set by whoever knows the map. */
+  slope: (x: number, y: number, z: number) => number = () => 0;
 
   constructor(scene: Object3D) {
     this.puffs = new Puffs(scene);
@@ -342,7 +353,7 @@ export class CombatFx {
   explosion(x: number, y: number, z: number, radius: number) {
     const s = radius / 4;
     this.stars.show(x, y + 0.5, z, 3.3 * s, 0.16, 0xffffff, 0xffe14a);
-    this.rings.show(x, 0.05, z, radius, 0.38, 0xffffff, 0xffb03a);
+    this.rings.show(x, this.puffs.floor(x, y, z) + 0.05, z, radius, 0.38, 0xffffff, 0xffb03a, this.slope(x, y, z));
     for (let i = 0; i < 11; i++) {
       const a = (i / 11) * 6.28 + spread(0.3);
       const v = (4 + Math.random() * 3) * s;
@@ -374,8 +385,8 @@ export class CombatFx {
     this.stars.show(x, y, z, size, 0.055, 0xffffff, 0xffc02e);
   }
 
-  ring(x: number, z: number, radius: number, inner: number, outer: number, life = 0.35) {
-    this.rings.show(x, 0.05, z, radius, life, inner, outer);
+  ring(x: number, y: number, z: number, radius: number, inner: number, outer: number, life = 0.35) {
+    this.rings.show(x, y + 0.05, z, radius, life, inner, outer, this.slope(x, y, z));
   }
 
   tracer(x: number, y: number, z: number, tx: number, ty: number, tz: number) {
@@ -390,14 +401,14 @@ export class CombatFx {
     this.streaks.add(C.tracer, x + dx * lead, y + dy * lead, z + dz * lead, dx * k, dy * k, dz * k, length, 0.075, Math.max(0.018, (d - length) / speed));
   }
 
-  collect(x: number, z: number) {
-    this.stars.show(x, 1.2, z, 1.9, 0.16, 0xffffff, 0xffe14a);
-    this.rings.show(x, 0.05, z, 2.8, 0.4, 0xffe14a, 0xa678ff);
+  collect(x: number, y: number, z: number) {
+    this.stars.show(x, y + 1.2, z, 1.9, 0.16, 0xffffff, 0xffe14a);
+    this.rings.show(x, y + 0.05, z, 2.8, 0.4, 0xffe14a, 0xa678ff, this.slope(x, y, z));
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * 6.28;
-      this.puffs.add(PALETTE.magic, x, 1.1, z, Math.cos(a) * 6, 1.5 + Math.random() * 2, Math.sin(a) * 6, 0.08, 0.15, 0.42, 1, 4);
+      this.puffs.add(PALETTE.magic, x, y + 1.1, z, Math.cos(a) * 6, 1.5 + Math.random() * 2, Math.sin(a) * 6, 0.08, 0.15, 0.42, 1, 4);
     }
-    this.sparks(x, 1.1, z, 12, 8, C.yellow, C.violet);
+    this.sparks(x, y + 1.1, z, 12, 8, C.yellow, C.violet);
   }
 
   shieldHit(x: number, y: number, z: number) {

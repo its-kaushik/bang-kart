@@ -12,6 +12,7 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 2C.3** is complete, as reported by the user on 2026-12-24.
 - **Phase 2C.4, headgear, wheels and paint**: Tasks A and B are built and tested. Owner playtest pending. 2C.5 has not started.
 - **Milestone 3 / Phase 3A, private rooms and online deathmatches**: built and tested on `feature/multiplayer`. Owner playtest pending. Details are in `MULTIPLAYER_PROGRESS.md`.
+- **Bellshot Bay, the second map**: in the game for practice and online rooms, built and tested on `feature/bellshot-bay`. The main menu was redesigned at the same time. Owner playtest pending. Details are in `bellshot-bay/HANDOFF.md`. Deploy client and server together.
 - Milestones 4 and 5: not started. Nothing is hosted publicly. `DEPLOYMENT.md` explains how.
 
 ## Next action

@@ -3,7 +3,7 @@ import { COMBAT } from '../shared/combat/config';
 import { clearBurn, clearWeapon, fighterById } from '../shared/combat/damage';
 import type { CombatEvent, CombatInput, Fighter, World } from '../shared/combat/types';
 import { addFighter, chooseSpawn, createWorld, equip, revealCrates, spawnFighter, stepWorld } from '../shared/combat/world';
-import { DEPOT_07 } from '../shared/map';
+import { DEFAULT_MAP, findMap, isMap } from '../shared/maps';
 import { MATCH, NET, ROOM } from '../shared/net/config';
 import { encodeWorld } from '../shared/net/codec';
 import type { Look } from '../shared/net/looks';
@@ -54,6 +54,8 @@ export class Room {
   seconds: number = MATCH.duration;
   world: World | null = null;
   results: ResultRow[] | null = null;
+  /** What the next match is played on. */
+  map = findMap(DEFAULT_MAP);
   /** Milliseconds spent on each recent tick is reported here. */
   onTick: (ms: number) => void = () => undefined;
   private solo = false;
@@ -80,7 +82,7 @@ export class Room {
   view(): RoomView {
     const members: MemberView[] = this.members.map(({ id, slot, name, look, link, fighter }) => ({ id, slot, name, look, connected: !!link, fighter }));
     return {
-      code: this.code, host: this.host, phase: this.phase, match: this.match, seconds: this.seconds, max: ROOM.maxPlayers,
+      code: this.code, host: this.host, phase: this.phase, match: this.match, map: this.map.id, mapRevision: this.map.revision, seconds: this.seconds, max: ROOM.maxPlayers,
       members, results: this.results, dev: this.dev,
     };
   }
@@ -157,6 +159,13 @@ export class Room {
     this.share();
   }
 
+  /** The host's choice. Locked while a match runs, so everyone in it is always on the same ground. */
+  setMap(m: Member, id: unknown) {
+    if (m.id !== this.host || this.phase === 'playing' || !isMap(id) || id === this.map.id) return;
+    this.map = findMap(id);
+    this.share();
+  }
+
   // Match
 
   canStart(m: Member) {
@@ -169,14 +178,14 @@ export class Room {
     this.match++;
     this.phase = 'playing';
     this.results = null;
-    this.world = createWorld(DEPOT_07, randomInt(2 ** 32));
+    this.world = createWorld(this.map, randomInt(2 ** 32));
     this.events = [];
     this.nextEvent = 1;
     this.bits.clear();
     this.controls.clear();
     this.clock = now;
     this.sentAt = 0;
-    const spawns = [...DEPOT_07.spawns];
+    const spawns = this.map.spawns.slice(0, ROOM.maxPlayers);
     for (let i = spawns.length - 1; i > 0; i--) {
       const j = randomInt(i + 1);
       [spawns[i], spawns[j]] = [spawns[j], spawns[i]];
@@ -219,7 +228,7 @@ export class Room {
   private enter(m: Member) {
     const { world } = this;
     if (!world) return;
-    const f = addFighter(world, { name: m.name, at: DEPOT_07.spawns[0] });
+    const f = addFighter(world, { name: m.name, at: this.map.spawns[0] });
     m.fighter = f.id;
     spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
   }
@@ -370,7 +379,7 @@ export class Room {
       if (c.do === 'equip') equip(f, c.weapon);
       else if (c.do === 'hp') f.hp = c.hp;
       else {
-        Object.assign(f.kart, createKart(c.x, c.z, c.yaw));
+        Object.assign(f.kart, createKart(c.x, c.z, c.yaw, c.y));
         f.protection = 0;
       }
     }

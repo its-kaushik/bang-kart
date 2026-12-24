@@ -1,5 +1,5 @@
 /**
- * Solids are upright boxes on a flat floor. `yaw` follows the Three.js
+ * Solids are upright boxes, standing on the floor unless they have a `base`. `yaw` follows the Three.js
  * rotation.y convention: local +Z points to (sin yaw, cos yaw) in (x, z).
  */
 export interface Box {
@@ -9,8 +9,14 @@ export interface Box {
   /** Half sizes along the box's own X and Z axes. */
   hx: number;
   hz: number;
+  /** Of the top, measured from the lowest floor. */
   height: number;
+  /** Height of the underside, for something that hangs in the air. */
+  base?: number;
 }
+
+/** Where a box starts for a test that grows it by `pad`. Well below the floor when it stands on it. */
+export const underside = (box: Box, pad: number) => (box.base === undefined ? -1 : box.base - pad);
 
 export interface Contact {
   /** Unit normal pointing away from the box. */
@@ -96,6 +102,6 @@ export function segmentHitsBox(
   return (
     slab(dx * c - dz * s, ex * c - ez * s, -box.hx - pad, box.hx + pad) &&
     slab(dx * s + dz * c, ex * s + ez * c, -box.hz - pad, box.hz + pad) &&
-    slab(ay, by - ay, -1, box.height + pad)
+    slab(ay, by - ay, underside(box, pad), box.height + pad)
   );
 }

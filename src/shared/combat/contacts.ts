@@ -1,4 +1,5 @@
 import { circleVsBox, type Contact } from '../collision';
+import { meetsKart, sameLevel } from '../relief';
 import { HANDLING } from '../tuning';
 import { COMBAT } from './config';
 import type { World } from './types';
@@ -13,7 +14,7 @@ export function stepContacts(world: World) {
     let touched = false;
     for (let i = 0; i < fighters.length; i++) for (let j = i + 1; j < fighters.length; j++) {
       const [a, b] = [fighters[i], fighters[j]];
-      if (!a.alive || !b.alive) continue;
+      if (!a.alive || !b.alive || !sameLevel(a.kart.y, b.kart.y)) continue;
       let nx = b.kart.x - a.kart.x;
       let nz = b.kart.z - a.kart.z;
       const d = Math.hypot(nx, nz);
@@ -39,14 +40,14 @@ export function stepContacts(world: World) {
       b.kart.vx += nx * push;
       b.kart.vz += nz * push;
       world.events.push({
-        type: 'bump', a: a.id, b: b.id, speed: closing, x: (a.kart.x + b.kart.x) / 2, z: (a.kart.z + b.kart.z) / 2,
+        type: 'bump', a: a.id, b: b.id, speed: closing, x: (a.kart.x + b.kart.x) / 2, y: (a.kart.y + b.kart.y) / 2, z: (a.kart.z + b.kart.z) / 2,
       });
     }
     if (!touched) return;
     for (const { alive, kart } of fighters) {
       if (!alive) continue;
       for (const box of arena.solids) {
-        if (!circleVsBox(kart.x, kart.z, HANDLING.radius, box, contact)) continue;
+        if (!meetsKart(box, kart) || !circleVsBox(kart.x, kart.z, HANDLING.radius, box, contact)) continue;
         kart.x += contact.nx * contact.depth;
         kart.z += contact.nz * contact.depth;
         const into = Math.min(0, kart.vx * contact.nx + kart.vz * contact.nz);

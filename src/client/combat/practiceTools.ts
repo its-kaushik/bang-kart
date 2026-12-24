@@ -1,9 +1,9 @@
 import './practiceTools.css';
 import { Mesh, PlaneGeometry, Object3D, ShaderMaterial } from 'three';
-import { segmentHitsBox } from '../../shared/collision';
 import { LANDMINE, type WeaponId } from '../../shared/combat/config';
-import { DRILLS, endDrill, orderDummy, parkMine, startDrill, TELEGRAPH, type Dummy } from '../../shared/combat/practice';
-import { exposed } from '../../shared/combat/sweep';
+import { endDrill, orderDummy, parkMine, startDrill, TELEGRAPH, type Course, type Dummy } from '../../shared/combat/practice';
+import { createHit, exposed, sweepCover } from '../../shared/combat/sweep';
+import { floorAt } from '../../shared/relief';
 import type { Fighter, World } from '../../shared/combat/types';
 import { ITEM_IDS, WEAPONS } from '../../shared/combat/weapons';
 import { equip } from '../../shared/combat/world';
@@ -16,6 +16,8 @@ interface Setup {
   player: Fighter;
   dummies: Dummy[];
   cues: Cues;
+  /** The dummies and drills of the map in use. */
+  course(): Course;
   /** True while a menu has the keyboard. */
   busy(): boolean;
   /** Fighters were moved outside a tick, so every view must catch up. */
@@ -32,7 +34,7 @@ export class PracticeTools {
   private warning = document.createElement('div');
   private captions = document.createElement('div');
   private items = new Map<WeaponId, HTMLButtonElement>();
-  private autoButton!: HTMLButtonElement;
+  private autoButton?: HTMLButtonElement;
   private auto = false;
   private wait = 0;
   private note = '';
@@ -64,12 +66,12 @@ export class PracticeTools {
         this.button('L', 'Firing lane', () => this.drill('lane')),
         this.button('J', 'Horn and cover', () => this.drill('cover')),
         this.button('K', 'Fire trail', () => this.drill('fire')),
-        this.button('O', 'Usual dummies', () => { endDrill(s.world, s.player, s.dummies); this.stopAuto(); s.moved(); }),
+        this.button('O', 'Usual dummies', () => { this.usual(); }),
         this.button('T', 'Rocket at me', () => this.shoot('rocket')),
         this.button('G', 'Grenade at me', () => this.shoot('grenade')),
         this.button('N', 'Mine ahead', () => this.mine()),
         this.button('C', 'Shield dummies', () => { for (const d of s.dummies) orderDummy(d, 'shield', null, 0); }),
-        (this.autoButton = this.button('V', 'Repeat rocket', () => { this.auto = !this.auto; this.wait = 0; this.autoButton.classList.toggle('on', this.auto); })),
+        (this.autoButton = this.button('V', 'Repeat rocket', () => { this.auto = !this.auto; this.wait = 0; this.autoButton!.classList.toggle('on', this.auto); })),
       );
     }
     this.panel.append(items, actions);
@@ -118,7 +120,15 @@ export class PracticeTools {
 
   private stopAuto() {
     this.auto = false;
-    this.autoButton.classList.remove('on');
+    this.autoButton?.classList.remove('on');
+  }
+
+  /** Every dummy back to its usual spot on this map. */
+  usual() {
+    const { world, player, dummies, course, moved } = this.s;
+    endDrill(world, player, dummies, course().dummies);
+    this.stopAuto();
+    moved();
   }
 
   private say(text: string) {
@@ -126,11 +136,11 @@ export class PracticeTools {
     this.noteLeft = 2.2;
   }
 
-  drill(name: keyof typeof DRILLS) {
+  drill(name: keyof Course['drills']) {
     const { world, player, dummies } = this.s;
     // Keep the chosen item, freshly loaded.
     const { weapon } = player;
-    startDrill(world, player, dummies, DRILLS[name]);
+    startDrill(world, player, dummies, this.s.course().drills[name]);
     equip(player, weapon);
     this.stopAuto();
     this.s.moved();
@@ -140,20 +150,21 @@ export class PracticeTools {
     const { world, player, dummies } = this.s;
     const d = dummies[kind === 'rocket' ? 0 : 1];
     if (!player.alive || !d.fighter.alive || d.order) return;
-    const { x, z } = d.fighter.kart;
+    const { x, y, z } = d.fighter.kart;
     const away = Math.hypot(x - player.kart.x, z - player.kart.z);
     const far = kind === 'grenade' && (away < 9 || away > 19);
-    if (far || !exposed(world.arena, x, 0.75, z, player)) this.say(`${d.fighter.name} has no clear ${kind === 'rocket' ? 'shot' : 'throw'}. Press L for the lane`);
+    if (far || !exposed(world.arena, x, y + 0.75, z, player)) this.say(`${d.fighter.name} has no clear ${kind === 'rocket' ? 'shot' : 'throw'}. Press L for the lane`);
     else orderDummy(d, kind, player);
   }
 
   mine() {
     const { world, player, dummies } = this.s;
-    const { x, z, yaw } = player.kart;
+    const { x, y, z, yaw } = player.kart;
     const at = { x: x + Math.sin(yaw) * 6, z: z + Math.cos(yaw) * 6 };
-    if (world.arena.cover.some((b) => segmentHitsBox(x, 0.3, z, at.x, 0.3, at.z, b, 0.5))) return this.say('No room for a mine there');
+    const floor = floorAt(world.arena, at.x, y + 1.5, at.z);
+    if (sweepCover(world.arena, x, y + (world.arena.relief ? 0.6 : 0.3), z, at.x - x, floor - y, at.z - z, 0.5, createHit())) return this.say('No room for a mine there');
     if (world.mines.length >= LANDMINE.maxPerKart) return this.say('Enough mines already');
-    parkMine(world, dummies[0].fighter, at.x, at.z);
+    parkMine(world, dummies[0].fighter, at.x, at.z, floor);
   }
 
   /** Subtitle for each line that is spoken, also shown while voices are muted. */
@@ -184,7 +195,7 @@ export class PracticeTools {
     if (d?.order) {
       const { kart } = d.fighter;
       const length = Math.hypot(player.kart.x - kart.x, player.kart.z - kart.z);
-      this.line.position.set(kart.x, 0.05, kart.z);
+      this.line.position.set(kart.x, kart.y + 0.05, kart.z);
       this.line.rotation.y = kart.yaw;
       this.line.scale.set(1.5, 1, length);
       this.line.material.uniforms.t.value = 1 - d.order.wait / (TELEGRAPH * SIM.tickRate);

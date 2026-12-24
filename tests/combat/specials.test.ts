@@ -292,7 +292,7 @@ describe('MKB Aag', () => {
   it('caps burning floor and keeps it from reaching through cover', () => {
     const w = field([box(1, 0, 0.05, 5, 1)]);
     const [me, victim, hidden] = [join(w, -40, 0), join(w, -20, 0), join(w, 2.1, 0)];
-    w.fires.push({ id: 900, owner: me.id, victim: victim.id, x: 0.7, z: 0, age: 0 });
+    w.fires.push({ id: 900, owner: me.id, victim: victim.id, x: 0.7, y: 0, z: 0, age: 0 });
     run(w, 5);
     expect(hidden.burn).toBe(0);
 

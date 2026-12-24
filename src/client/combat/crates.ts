@@ -53,15 +53,26 @@ const beam = new ShaderMaterial({
 interface CrateView { root: Group; box: Mesh; mark: ShaderMaterial; light: Mesh; ready: boolean; since: number; toX: number; toZ: number }
 
 export class Crates {
-  private views: CrateView[];
+  private views: CrateView[] = [];
+  private make: () => Mesh;
+  private floor = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  private column = new PlaneGeometry(1.24, 4.2).translate(0, 2.1, 0);
 
-  constructor(scene: Object3D, pickups: readonly Pickup[], graphics: Graphics) {
-    const make = crateModel(graphics);
-    const floor = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    const column = new PlaneGeometry(1.24, 4.2).translate(0, 2.1, 0);
+  constructor(private scene: Object3D, pickups: readonly Pickup[], graphics: Graphics) {
+    this.make = crateModel(graphics);
+    this.place(pickups);
+  }
+
+  /** Sets out the crates of a map in place of any before them. */
+  place(pickups: readonly Pickup[]) {
+    const { scene, make, floor, column } = this;
+    for (const v of this.views) {
+      v.root.removeFromParent();
+      v.mark.dispose();
+    }
     this.views = pickups.map((p) => {
       const root = new Group();
-      root.position.set(p.x, 0, p.z);
+      root.position.set(p.x, p.y, p.z);
       const box = make();
       const mark = marker();
       const ground = new Mesh(floor, mark);

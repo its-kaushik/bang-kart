@@ -1,0 +1,451 @@
+{
+  "id": "bellshot-bay",
+  "revision": 1,
+  "status": "proposed blockout",
+  "unit": "1 W = shared physics kart width. Scale x, y and z uniformly.",
+  "axes": "[x,z] plan. East +x, south +z, up +y. Origin at centre of underpass.",
+  "ground": {
+    "ellipseRadii": [
+      50,
+      34
+    ],
+    "y": 0,
+    "outerEdge": "visible continuous rounded containment",
+    "shallowStrip": {
+      "absXMax": 6,
+      "absZMax": 30,
+      "physics": "ground, no drag"
+    }
+  },
+  "overpass": {
+    "topY": 4.2,
+    "soffitY": 3.6,
+    "halfWidthZ": 5,
+    "flatHalfLengthX": 11,
+    "rampToeAbsX": 30,
+    "sideExitMaxAbsX": 7,
+    "solidRampBases": true,
+    "rails": "on each z edge for 7 < abs(x) <= 30. Open at the ends.",
+    "mastXZ": [
+      [
+        -9,
+        -5
+      ],
+      [
+        -9,
+        5
+      ],
+      [
+        9,
+        -5
+      ],
+      [
+        9,
+        5
+      ]
+    ],
+    "landmark": "Gantry at x=-9. Brass bell suspended above vehicle envelope. East poles carry pennants. Keep mast bases inside rail profile."
+  },
+  "groundCoverEllipses": [
+    {
+      "id": "C01",
+      "name": "Lighthouse",
+      "center": [
+        -21,
+        -16
+      ],
+      "radii": [
+        10,
+        5
+      ],
+      "height": 5.5
+    },
+    {
+      "id": "C02",
+      "name": "Palm fort",
+      "center": [
+        21,
+        -16
+      ],
+      "radii": [
+        10,
+        5
+      ],
+      "height": 5.5
+    },
+    {
+      "id": "C03",
+      "name": "Fish market",
+      "center": [
+        -21,
+        16
+      ],
+      "radii": [
+        10,
+        5
+      ],
+      "height": 5.5
+    },
+    {
+      "id": "C04",
+      "name": "Dry dock",
+      "center": [
+        21,
+        16
+      ],
+      "radii": [
+        10,
+        5
+      ],
+      "height": 5.5
+    },
+    {
+      "id": "C05",
+      "name": "Reef",
+      "center": [
+        -34,
+        -10
+      ],
+      "radii": [
+        3,
+        2.5
+      ],
+      "height": 2.1
+    },
+    {
+      "id": "C06",
+      "name": "Reef",
+      "center": [
+        34,
+        10
+      ],
+      "radii": [
+        3,
+        2.5
+      ],
+      "height": 2.1
+    },
+    {
+      "id": "C07",
+      "name": "Reef",
+      "center": [
+        -34,
+        10
+      ],
+      "radii": [
+        3,
+        2.5
+      ],
+      "height": 2.1
+    },
+    {
+      "id": "C08",
+      "name": "Reef",
+      "center": [
+        34,
+        -10
+      ],
+      "radii": [
+        3,
+        2.5
+      ],
+      "height": 2.1
+    },
+    {
+      "id": "C09",
+      "name": "Reef",
+      "center": [
+        8,
+        -25
+      ],
+      "radii": [
+        3,
+        2.5
+      ],
+      "height": 2.1
+    },
+    {
+      "id": "C10",
+      "name": "Reef",
+      "center": [
+        -8,
+        25
+      ],
+      "radii": [
+        3,
+        2.5
+      ],
+      "height": 2.1
+    }
+  ],
+  "spawnCandidates": [
+    {
+      "id": "S01",
+      "xz": [
+        -42,
+        -7
+      ],
+      "y": 0,
+      "aimXZ": [
+        -26.0,
+        0
+      ],
+      "reserve": false
+    },
+    {
+      "id": "S02",
+      "xz": [
+        -21,
+        -26
+      ],
+      "y": 0,
+      "aimXZ": [
+        0,
+        -24.0
+      ],
+      "reserve": false
+    },
+    {
+      "id": "S03",
+      "xz": [
+        21,
+        -26
+      ],
+      "y": 0,
+      "aimXZ": [
+        0,
+        -24.0
+      ],
+      "reserve": false
+    },
+    {
+      "id": "S04",
+      "xz": [
+        42,
+        -7
+      ],
+      "y": 0,
+      "aimXZ": [
+        26.0,
+        0
+      ],
+      "reserve": false
+    },
+    {
+      "id": "S05",
+      "xz": [
+        42,
+        7
+      ],
+      "y": 0,
+      "aimXZ": [
+        26.0,
+        0
+      ],
+      "reserve": false
+    },
+    {
+      "id": "S06",
+      "xz": [
+        21,
+        26
+      ],
+      "y": 0,
+      "aimXZ": [
+        0,
+        24.0
+      ],
+      "reserve": false
+    },
+    {
+      "id": "S07",
+      "xz": [
+        -21,
+        26
+      ],
+      "y": 0,
+      "aimXZ": [
+        0,
+        24.0
+      ],
+      "reserve": false
+    },
+    {
+      "id": "S08",
+      "xz": [
+        -42,
+        7
+      ],
+      "y": 0,
+      "aimXZ": [
+        -26.0,
+        0
+      ],
+      "reserve": false
+    },
+    {
+      "id": "S09",
+      "xz": [
+        -34,
+        -17
+      ],
+      "y": 0,
+      "aimXZ": [
+        -39.0,
+        -13.0
+      ],
+      "reserve": true
+    },
+    {
+      "id": "S10",
+      "xz": [
+        34,
+        -17
+      ],
+      "y": 0,
+      "aimXZ": [
+        39.0,
+        -13.0
+      ],
+      "reserve": true
+    },
+    {
+      "id": "S11",
+      "xz": [
+        34,
+        17
+      ],
+      "y": 0,
+      "aimXZ": [
+        39.0,
+        13.0
+      ],
+      "reserve": true
+    },
+    {
+      "id": "S12",
+      "xz": [
+        -34,
+        17
+      ],
+      "y": 0,
+      "aimXZ": [
+        -39.0,
+        13.0
+      ],
+      "reserve": true
+    }
+  ],
+  "weaponNodes": [
+    {
+      "id": "P01",
+      "xz": [
+        -35,
+        0
+      ],
+      "surface": "ground",
+      "y": 0,
+      "kind": "existing_random_crate"
+    },
+    {
+      "id": "P02",
+      "xz": [
+        -18,
+        -8
+      ],
+      "surface": "ground",
+      "y": 0,
+      "kind": "existing_random_crate"
+    },
+    {
+      "id": "P03",
+      "xz": [
+        18,
+        -8
+      ],
+      "surface": "ground",
+      "y": 0,
+      "kind": "existing_random_crate"
+    },
+    {
+      "id": "P04",
+      "xz": [
+        0,
+        -19
+      ],
+      "surface": "ground",
+      "y": 0,
+      "kind": "existing_random_crate"
+    },
+    {
+      "id": "P05",
+      "xz": [
+        -9,
+        -27
+      ],
+      "surface": "ground",
+      "y": 0,
+      "kind": "existing_random_crate"
+    },
+    {
+      "id": "P06",
+      "xz": [
+        35,
+        0
+      ],
+      "surface": "ground",
+      "y": 0,
+      "kind": "existing_random_crate"
+    },
+    {
+      "id": "P07",
+      "xz": [
+        18,
+        8
+      ],
+      "surface": "ground",
+      "y": 0,
+      "kind": "existing_random_crate"
+    },
+    {
+      "id": "P08",
+      "xz": [
+        -18,
+        8
+      ],
+      "surface": "ground",
+      "y": 0,
+      "kind": "existing_random_crate"
+    },
+    {
+      "id": "P09",
+      "xz": [
+        0,
+        19
+      ],
+      "surface": "ground",
+      "y": 0,
+      "kind": "existing_random_crate"
+    },
+    {
+      "id": "P10",
+      "xz": [
+        9,
+        27
+      ],
+      "surface": "ground",
+      "y": 0,
+      "kind": "existing_random_crate"
+    },
+    {
+      "id": "P11",
+      "xz": [
+        0,
+        0
+      ],
+      "surface": "deck",
+      "y": 4.2,
+      "kind": "existing_random_crate"
+    }
+  ]
+}

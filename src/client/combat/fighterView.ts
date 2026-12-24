@@ -82,6 +82,10 @@ const barShader = {
     }`,
 };
 
+/** What a kart stands on: the height of the floor anywhere, and the slope under its wheels. */
+export interface Ground { floor(x: number, y: number, z: number): number; slope: number }
+const LEVEL: Ground = { floor: () => 0, slope: 0 };
+
 /** One fighter on screen: its kart, equipped weapon, shield, health bar and wreckage. */
 export class FighterView {
   readonly kart: KartView;
@@ -185,13 +189,13 @@ export class FighterView {
     mesh.rotation.set(lerp(-0.85, 0.04, out), lerp(-1.75, sweep, out), 0, 'YXZ');
   }
 
-  update(f: Fighter, shown: KartState, input: CombatInput, dt: number, time: number) {
-    this.wreck.update(dt);
+  update(f: Fighter, shown: KartState, input: CombatInput, dt: number, time: number, ground: Ground = LEVEL) {
+    this.wreck.update(dt, ground.floor);
     if (!f.alive) {
       this.kart.root.visible = false;
       return;
     }
-    this.kart.update(shown, input, dt, time);
+    this.kart.update(shown, input, dt, time, ground.slope);
     // Classic blink while spawn protection holds.
     this.kart.root.visible = f.protection === 0 || Math.floor(f.protection / 5) % 2 === 0;
 

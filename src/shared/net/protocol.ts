@@ -24,6 +24,9 @@ export interface RoomView {
   phase: Phase;
   /** Counts matches in this room, so nothing from an old one is mistaken for the new one. */
   match: number;
+  /** Which map the room plays, and its layout number. Fixed while a match runs. */
+  map: string;
+  mapRevision: number;
   /** Length of a match in seconds, without the countdown. */
   seconds: number;
   max: number;
@@ -45,7 +48,7 @@ export type Notice = 'alone' | 'host-changed' | 'match-restarted' | 'to-lobby';
 export type DevCommand =
   | { do: 'seconds'; seconds: number }
   | { do: 'equip'; member: number; weapon: WeaponId | null }
-  | { do: 'place'; member: number; x: number; z: number; yaw: number }
+  | { do: 'place'; member: number; x: number; z: number; yaw: number; y?: number }
   | { do: 'hp'; member: number; hp: number }
   | { do: 'solo' };
 
@@ -55,6 +58,8 @@ export interface ClientToServer {
   resume(o: { code: string; token: string }, reply: (r: JoinReply) => void): void;
   leave(): void;
   look(look: Look): void;
+  /** Host only, and only between matches. */
+  map(id: string): void;
   start(): void;
   /** Host only: back to the lobby, during or after a match. */
   lobby(): void;

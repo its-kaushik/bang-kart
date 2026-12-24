@@ -1,5 +1,6 @@
 import type { KartEvents, KartInput, KartState } from '../kart';
 import type { PickupPoint, Solid, Spawn } from '../map';
+import type { Relief } from '../relief';
 import type { WeaponId } from './config';
 
 export interface CombatInput extends KartInput {
@@ -77,6 +78,7 @@ export interface Mine {
   id: number;
   owner: number;
   x: number;
+  y: number;
   z: number;
   /** Only while sliding from a horn blast. */
   vx: number;
@@ -94,6 +96,7 @@ export interface Fire {
   /** The kart that left it, which cannot relight itself. */
   victim: number;
   x: number;
+  y: number;
   z: number;
   age: number;
 }
@@ -101,6 +104,7 @@ export interface Fire {
 export interface Pickup {
   id: number;
   x: number;
+  y: number;
   z: number;
   /** Ticks until it returns. Zero means ready. */
   wait: number;
@@ -126,10 +130,10 @@ export type CombatEvent =
   | { type: 'pickupReady'; pickup: number }
   | { type: 'fire'; fighter: number; weapon: WeaponId }
   /** One machine-gun round, from the muzzle to where it stopped. */
-  | { type: 'shot'; fighter: number; x: number; z: number; tx: number; tz: number; hit: 'kart' | 'solid' | 'none' }
+  | { type: 'shot'; fighter: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: 'kart' | 'solid' | 'none' }
   | { type: 'bounce'; x: number; y: number; z: number; speed: number }
   | { type: 'explosion'; weapon: WeaponId; x: number; y: number; z: number; radius: number }
-  | { type: 'mineExpired'; x: number; z: number }
+  | { type: 'mineExpired'; x: number; y: number; z: number }
   | { type: 'damage'; target: number; attacker: number; weapon: WeaponId; amount: number; x: number; z: number; burn: boolean }
   /** Damage stopped by a shield or spawn protection. */
   | { type: 'blocked'; target: number; attacker: number; weapon: WeaponId; x: number; z: number }
@@ -146,7 +150,7 @@ export type CombatEvent =
   | { type: 'flameStop'; fighter: number }
   | { type: 'ignite'; target: number; attacker: number; source: 'flame' | 'trail' }
   | { type: 'weaponEmpty'; fighter: number; weapon: WeaponId }
-  | { type: 'bump'; a: number; b: number; x: number; z: number; speed: number };
+  | { type: 'bump'; a: number; b: number; x: number; y: number; z: number; speed: number };
 
 export interface Arena {
   /** What karts drive into. */
@@ -155,6 +159,7 @@ export interface Arena {
   cover: readonly Solid[];
   spawns: readonly Spawn[];
   pickups: readonly PickupPoint[];
+  relief?: Relief;
 }
 
 /** Whole combat state. Everything except `arena` is plain data that can be cloned or sent. */

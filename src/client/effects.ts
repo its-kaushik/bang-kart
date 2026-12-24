@@ -3,6 +3,8 @@ import {
   Scene, ShaderMaterial, type Texture,
 } from 'three';
 import { forwardSpeed, sideSpeed, type KartEvents, type KartInput, type KartState } from '../shared/kart';
+import type { ArenaMap } from '../shared/map';
+import { floorAt, slopeAt } from '../shared/relief';
 import { KartView } from './kartView';
 
 /** Fixed-size particle pool. Nothing is allocated while driving. */
@@ -15,6 +17,7 @@ class Particles {
   private life: Float32Array;
   private span: Float32Array;
   private size: Float32Array;
+  private ground: Float32Array;
   private next = 0;
   private alive = 0;
   private material: ShaderMaterial;
@@ -27,6 +30,7 @@ class Particles {
     this.life = new Float32Array(count);
     this.span = new Float32Array(count).fill(1);
     this.size = new Float32Array(count);
+    this.ground = new Float32Array(count);
     this.geo.setAttribute('position', new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage));
     this.geo.setAttribute('look', new BufferAttribute(this.look, 2).setUsage(DynamicDrawUsage));
     this.geo.setAttribute('tint', new BufferAttribute(this.tint, 3).setUsage(DynamicDrawUsage));
@@ -50,7 +54,7 @@ class Particles {
     this.material.uniforms.scale.value = pixelHeight * 0.8;
   }
 
-  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, color: Color) {
+  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, color: Color, ground = 0) {
     const i = this.next;
     this.next = (i + 1) % this.count;
     this.pos.set([x, y, z], i * 3);
@@ -58,6 +62,7 @@ class Particles {
     color.toArray(this.tint, i * 3);
     this.life[i] = this.span[i] = life;
     this.size[i] = size;
+    this.ground[i] = ground;
     this.alive = Math.max(this.alive, life);
   }
 
@@ -75,8 +80,9 @@ class Particles {
         this.vel[j + a] *= slow;
         this.pos[j + a] += this.vel[j + a] * dt;
       }
-      if (this.pos[j + 1] < 0.03) {
-        this.pos[j + 1] = 0.03;
+      const low = this.ground[i] + 0.03;
+      if (this.pos[j + 1] < low) {
+        this.pos[j + 1] = low;
         this.vel[j + 1] *= -0.4;
       }
       this.look[i * 2] = this.size[i] * (1 + this.o.grow * (1 - t));
@@ -100,7 +106,7 @@ class Skids {
   private col = new Float32Array(Skids.MAX * 16);
   private geo = new BufferGeometry();
   private next = 0;
-  private last = KartView.REAR.map(() => ({ on: false, x: 0, z: 0, lx: 0, lz: 0, rx: 0, rz: 0, a: 0 }));
+  private last = KartView.REAR.map(() => ({ on: false, x: 0, y: 0, z: 0, lx: 0, lz: 0, rx: 0, rz: 0, a: 0 }));
 
   constructor(scene: Scene) {
     const index: number[] = [];
@@ -119,7 +125,7 @@ class Skids {
     scene.add(mesh);
   }
 
-  mark(wheel: number, x: number, z: number, strength: number) {
+  mark(wheel: number, x: number, y: number, z: number, strength: number) {
     const l = this.last[wheel];
     if (strength <= 0) {
       l.on = false;
@@ -135,7 +141,7 @@ class Skids {
       if (l.a > 0) {
         const i = this.next;
         this.next = (i + 1) % Skids.MAX;
-        this.pos.set([l.lx, 0, l.lz, l.rx, 0, l.rz, ax, 0, az, bx, 0, bz], i * 12);
+        this.pos.set([l.lx, l.y, l.lz, l.rx, l.y, l.rz, ax, y, az, bx, y, bz], i * 12);
         for (let v = 0; v < 4; v++) this.col.set([0.05, 0.055, 0.07, v < 2 ? l.a : strength], (i * 4 + v) * 4);
         for (const [name, n] of [['position', 12], ['color', 16]] as const) {
           const attr = this.geo.getAttribute(name) as BufferAttribute;
@@ -143,8 +149,8 @@ class Skids {
           attr.needsUpdate = true;
         }
       }
-      Object.assign(l, { x, z, lx: ax, lz: az, rx: bx, rz: bz, a: strength });
-    } else Object.assign(l, { on: true, x, z, a: 0 });
+      Object.assign(l, { x, y, z, lx: ax, lz: az, rx: bx, rz: bz, a: strength });
+    } else Object.assign(l, { on: true, x, y, z, a: 0 });
   }
 
   lift() {
@@ -161,11 +167,17 @@ export class Effects {
   private smoke: Particles;
   private sparks: Particles;
   private skids: Skids;
+  private map: Pick<ArenaMap, 'relief'> = {};
 
   constructor(scene: Scene, disc: Texture) {
     this.skids = new Skids(scene);
     this.smoke = new Particles(scene, 140, { map: disc, grow: 2.4, gravity: -0.8, drag: 1.8, alpha: 0.34, additive: false });
     this.sparks = new Particles(scene, 90, { map: disc, grow: -0.5, gravity: 14, drag: 0.6, alpha: 1, additive: true });
+  }
+
+  /** Marks and smoke lie on this map's ground from now on. */
+  use(map: ArenaMap) {
+    this.map = map;
   }
 
   resize(pixelHeight: number) {
@@ -180,24 +192,29 @@ export class Effects {
     const braking = input.brake && fwd > 7;
     const launching = input.throttle && fwd >= 0 && fwd < 5 && Math.hypot(k.vx, k.vz) > 0.1;
     const strength = Math.min(0.62, Math.max(0, slide - 3.6) * 0.12 + (braking ? 0.4 : 0) + (launching ? 0.35 : 0));
+    const slope = slopeAt(this.map, k.x, k.y, k.z);
     KartView.REAR.forEach((w, i) => {
+      // No tyre touches anything in the air.
+      if (k.air) return this.skids.mark(i, 0, 0, 0, 0);
       const x = k.x + w.x * Math.cos(k.yaw) + w.z * Math.sin(k.yaw);
       const z = k.z - w.x * Math.sin(k.yaw) + w.z * Math.cos(k.yaw);
-      this.skids.mark(i, x, z, strength);
+      const y = k.y + slope * (x - k.x);
+      this.skids.mark(i, x, y, z, strength);
       if (strength > 0.12 && (tick + i) % 3 === 0) {
-        this.smoke.emit(x, 0.18, z, k.vx * 0.22 + spread(0.7), 0.5 + Math.random() * 0.6, k.vz * 0.22 + spread(0.7), 0.5 + strength * 0.5, 0.45 + Math.random() * 0.35, SMOKE);
+        this.smoke.emit(x, y + 0.18, z, k.vx * 0.22 + spread(0.7), 0.5 + Math.random() * 0.6, k.vz * 0.22 + spread(0.7), 0.5 + strength * 0.5, 0.45 + Math.random() * 0.35, SMOKE, y);
       }
     });
 
+    const floor = floorAt(this.map, k.x, k.y, k.z);
     const hard = ev.impact > 4;
     const n = hard ? Math.min(16, Math.round(ev.impact)) : ev.impact > 0 && ev.scrape > 9 && tick % 3 === 0 ? 1 : 0;
     for (let i = 0; i < n; i++) {
-      this.sparks.emit(ev.px, 0.35 + Math.random() * 0.35, ev.pz,
+      this.sparks.emit(ev.px, k.y + 0.35 + Math.random() * 0.35, ev.pz,
         ev.nx * (1.5 + Math.random() * 3) + k.vx * 0.45 + spread(1.8), 1.5 + Math.random() * 3,
-        ev.nz * (1.5 + Math.random() * 3) + k.vz * 0.45 + spread(1.8), 0.13, 0.25 + Math.random() * 0.3, SPARK);
+        ev.nz * (1.5 + Math.random() * 3) + k.vz * 0.45 + spread(1.8), 0.13, 0.25 + Math.random() * 0.3, SPARK, floor);
     }
     if (hard) for (let i = 0; i < 5; i++) {
-      this.smoke.emit(ev.px, 0.4, ev.pz, ev.nx * 2 + spread(1.4), 0.8 + Math.random(), ev.nz * 2 + spread(1.4), 0.7, 0.6, DUST);
+      this.smoke.emit(ev.px, k.y + 0.4, ev.pz, ev.nx * 2 + spread(1.4), 0.8 + Math.random(), ev.nz * 2 + spread(1.4), 0.7, 0.6, DUST, floor);
     }
   }
 

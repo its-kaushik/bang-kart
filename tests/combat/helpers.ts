@@ -7,7 +7,7 @@ export const FIRE: CombatInput = { ...NO_COMBAT_INPUT, fire: true };
 
 export const field = (solids: Solid[] = [], pickups: { x: number; z: number }[] = []): World => {
   const map: ArenaMap = {
-    name: 'Test', halfX: 200, halfZ: 200, solids, pickups,
+    id: 'test', revision: 1, name: 'Test', halfX: 200, halfZ: 200, solids, pickups,
     spawns: [{ x: -90, z: -90, yaw: 0 }, { x: 90, z: 90, yaw: 0 }],
   };
   return createWorld(map, 1);

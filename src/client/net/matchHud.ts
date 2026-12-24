@@ -136,11 +136,11 @@ export class MatchHud {
       const f = world.fighters.find((o) => o.id === m.fighter);
       let on = !!f?.alive;
       if (f && on) {
-        const { x, z } = shown(f);
+        const { x, y, z } = shown(f);
         const d = Math.hypot(x - eye.x, z - eye.z);
-        this.point.set(x, 2.75, z).project(camera);
+        this.point.set(x, y + 2.75, z).project(camera);
         on = this.point.z < 1 && Math.abs(this.point.x) < 1.1 && d < NAME_RANGE
-          && !world.arena.solids.some((s) => s.height > 2 && segmentHitsBox(eye.x, eye.y, eye.z, x, 1.2, z, s, 0));
+          && !world.arena.solids.some((s) => s.height > 2 && segmentHitsBox(eye.x, eye.y, eye.z, x, y + 1.2, z, s, 0));
         const scale = Math.min(1, Math.max(0.68, 16 / d));
         el.style.transform = `translate(${(((this.point.x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - this.point.y) / 2) * innerHeight).toFixed(1)}px) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
       }
