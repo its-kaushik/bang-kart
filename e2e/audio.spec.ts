@@ -13,11 +13,14 @@ test.beforeEach(({ page }) => {
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('request', (r) => { if (/\.(wav|mp3)/.test(r.url())) requests.push(r.url().replace(/.*\/audio\//, '')); });
 });
-const open = async (page: Page, files = 8) => {
+const open = async (page: Page) => {
   // No dummies and no engine, so these tests hear only what they ask for. e2e/gameAudio.spec.ts covers the rest.
   await page.goto('/?dummies=0');
-  await page.waitForFunction((n) => 'kartDev' in window && kartDev.info().frame > 5
-    && Object.values(kartDev.audio.stats().files).filter((s) => s !== 'loading').length >= n, files);
+  await page.waitForFunction(() => {
+    if (!('kartDev' in window) || kartDev.info().frame <= 5) return false;
+    const files = Object.values(kartDev.audio.stats().files);
+    return files.length > 60 && files.every((s) => s !== 'loading');
+  });
   await page.evaluate(() => kartDev.audio.settings.change((s: any) => { s.muted.engine = true; }));
 };
 const stats = (page: Page) => page.evaluate(() => kartDev.audio.stats());
@@ -33,8 +36,8 @@ const quiet = (page: Page) => expect.poll(async () => (await stats(page)).sounds
 
 test('loads only current items, and waits silently for the first key', async ({ page }) => {
   await open(page);
-  expect(requests.sort()).toEqual(['sfx/flame.wav', 'sfx/hit.wav', 'sfx/horn.wav', 'sfx/ignite.wav', 'sfx/swing.wav',
-    'vo_original/gully_cricket.wav', 'vo_original/jaldi_hato.wav', 'vo_original/mkb_aag.wav']);
+  expect(requests.filter((r) => !r.startsWith('game/')).sort()).toEqual(['vo_original/gully_cricket.wav', 'vo_original/jaldi_hato.wav', 'vo_original/mkb_aag.wav']);
+  expect(new Set(requests).size).toBe(requests.length);
   await page.evaluate(() => kartDev.audio.effect('horn'));
   expect(await stats(page)).toMatchObject({ context: 'waiting for a key or click', sounds: 0 });
   await page.keyboard.press('w');
@@ -229,7 +232,7 @@ test('F8 panel plays all 14 recordings, effects, mixes and stops', async ({ page
   await page.keyboard.press('F8');
   const panel = page.locator('#audio-test');
   await expect(panel).toBeVisible();
-  await expect.poll(async () => Object.values((await stats(page)).files).filter((s) => s === 'ready').length).toBe(19);
+  await expect.poll(async () => Object.entries((await stats(page)).files).filter(([f, s]) => f.includes('vo_original') && s === 'ready').length).toBe(14);
   const plays = panel.getByRole('button', { name: /^Play #/ });
   await expect(plays).toHaveCount(14);
   for (let i = 0; i < 14; i++) {
@@ -241,11 +244,25 @@ test('F8 panel plays all 14 recordings, effects, mixes and stops', async ({ page
   await page.screenshot({ path: 'test-results/audio-panel.png' });
   await panel.getByRole('button', { name: 'Stop all sounds' }).click();
   await quiet(page);
-  for (const name of ['swing', 'hit', 'horn', 'ignite']) {
+  for (const name of ['Bat swing', 'Bat hit', 'Horn blast', 'Catching fire', 'Grenade explosion', 'Landmine drop', 'Low health', "Ship's bell"]) {
     await panel.getByRole('button', { name: `Play ${name}`, exact: true }).click();
-    expect(await peak(page, 150), name).toBeGreaterThan(0.01);
+    expect(await peak(page, 250), name).toBeGreaterThan(0.01);
     await quiet(page);
   }
+  await panel.getByRole('button', { name: /Rocket · launch to impact/ }).click();
+  await expect.poll(async () => (await stats(page)).loops).toBe(1);
+  await expect.poll(async () => (await stats(page)).loops).toBe(0);
+  expect(await peak(page, 300)).toBeGreaterThan(0.02);
+  await panel.getByRole('button', { name: 'Stop all sounds' }).click();
+  await quiet(page);
+  await panel.getByRole('button', { name: /Machine gun · 20 rounds/ }).click();
+  await expect.poll(async () => (await stats(page)).sounds).toBeGreaterThan(1);
+  await panel.getByRole('button', { name: 'Stop all sounds' }).click();
+  await quiet(page);
+  await panel.getByRole('button', { name: 'Play Flamethrower (2 s)' }).click();
+  await expect.poll(async () => (await stats(page)).loops).toBe(1);
+  await panel.getByRole('button', { name: 'Stop all sounds' }).click();
+  await quiet(page);
   await panel.getByRole('button', { name: /Pile-up/ }).click();
   const top = await peak(page, 1200);
   expect(top).toBeGreaterThan(0.1);
@@ -259,10 +276,10 @@ test('F8 panel plays all 14 recordings, effects, mixes and stops', async ({ page
   await plays.first().click();
   expect((await stats(page)).speaking).toBe(false);
   // Levels are kept too.
-  await panel.getByRole('slider', { name: 'horn', exact: true }).fill('150');
+  await panel.getByRole('slider', { name: 'Horn blast', exact: true }).fill('150');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kart-arena.audio')!).trim.horn)).toBe(1.5);
   await page.keyboard.press('F8');
   await expect(panel).toBeHidden();
-  expect(requests.some((r) => r.endsWith('.mp3'))).toBe(false);
+  expect(requests.some((r) => /preview/i.test(r))).toBe(false);
   expect(problems).toEqual([]);
 });

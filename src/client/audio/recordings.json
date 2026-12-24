@@ -1,0 +1,158 @@
+{
+ "engine_apex_0": {
+  "loop": 5.85
+ },
+ "engine_apex_1": {
+  "loop": 5.25
+ },
+ "engine_apex_2": {
+  "loop": 4.85
+ },
+ "engine_apex_3": {
+  "loop": 3.67
+ },
+ "engine_viper_0": {
+  "loop": 5.45
+ },
+ "engine_viper_1": {
+  "loop": 3.75
+ },
+ "engine_viper_2": {
+  "loop": 3.9
+ },
+ "engine_viper_3": {
+  "loop": 3.55
+ },
+ "engine_viper_4": {
+  "loop": 3.85
+ },
+ "engine_ruckus_0": {
+  "loop": 5.05
+ },
+ "engine_ruckus_1": {
+  "loop": 4.15
+ },
+ "engine_ruckus_2": {
+  "loop": 4.15
+ },
+ "engine_ruckus_3": {
+  "loop": 4.35
+ },
+ "engine_phantom_0": {
+  "loop": 4.35
+ },
+ "engine_phantom_1": {
+  "loop": 5.15
+ },
+ "engine_phantom_2": {
+  "loop": 5.15
+ },
+ "engine_phantom_3": {
+  "loop": 6.35
+ },
+ "engine_checkout_0": {
+  "loop": 5.0
+ },
+ "engine_checkout_1": {
+  "loop": 4.15
+ },
+ "engine_checkout_2": {
+  "loop": 4.75
+ },
+ "engine_checkout_3": {
+  "loop": 6.95
+ },
+ "engine_bunker_0": {
+  "loop": 6.05
+ },
+ "engine_bunker_1": {
+  "loop": 4.35
+ },
+ "engine_bunker_2": {
+  "loop": 4.6
+ },
+ "engine_bunker_3": {
+  "loop": 3.85
+ },
+ "rattle": {
+  "loop": 6.45
+ },
+ "flame": {
+  "loop": 5.85,
+  "intro": 1.17
+ },
+ "ignite": {},
+ "hurt": {},
+ "rocket_fly": {
+  "loop": 3.26
+ },
+ "explosion_grenade": {},
+ "explosion_mine": {},
+ "skid": {
+  "loop": 4.03
+ },
+ "scrub": {
+  "loop": 5.48
+ },
+ "brake": {
+  "loop": 2.33
+ },
+ "wind": {
+  "loop": 6.09
+ },
+ "reverse": {
+  "loop": 2.94
+ },
+ "metal_tap": {},
+ "metal_crash": {},
+ "grenade_throw": {},
+ "grenade_bounce": {},
+ "mine_drop": {},
+ "mine_drop_alt": {},
+ "mine_fizzle": {},
+ "shield_on": {},
+ "shield_hum": {
+  "loop": 5.73
+ },
+ "shield_off": {},
+ "shield_block": {},
+ "swing": {},
+ "hit": {},
+ "hit_alt": {},
+ "crate_pickup": {},
+ "crate_back": {},
+ "hit_confirm": {},
+ "low_health": {},
+ "empty": {},
+ "ko": {},
+ "ko_yours": {},
+ "respawn": {},
+ "ui_hover": {},
+ "ui_click": {},
+ "ui_open": {},
+ "ui_back": {},
+ "ui_select": {},
+ "ui_confirm": {},
+ "rocket_launch": {},
+ "explosion_rocket": {},
+ "gun_shot_0": {},
+ "gun_shot_1": {},
+ "gun_shot_2": {},
+ "gun_shot_3": {},
+ "gun_hit_kart": {},
+ "gun_hit_wall": {},
+ "gun_hit_steel": {},
+ "gun_hit_wood": {},
+ "swing_alt": {},
+ "swing_fast": {},
+ "horn": {},
+ "scrape": {
+  "loop": 2.89
+ },
+ "bump": {},
+ "bump_alt": {},
+ "wood_tap": {},
+ "wood_crash": {},
+ "wall_heavy": {},
+ "wall_light": {}
+}

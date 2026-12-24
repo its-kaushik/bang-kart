@@ -1,10 +1,10 @@
 import { FLAIR_GAIN, isTrail, render, ELIMINATIONS, TRAILS } from '../flair';
 import { BEATS } from '../victory/beats';
-import type { GameSound } from './gameSounds';
+import type { BuiltSound } from './gameSounds';
 import type { AudioManager } from './manager';
 
-/** Trails and knockout effects, made in code like the other game sounds. */
-export const FLAIR_SOUNDS: Record<string, GameSound> = Object.fromEntries([...TRAILS, ...ELIMINATIONS].map(({ id, name }) =>
+/** Trails and knockout effects, built by the cosmetic effects module. */
+export const FLAIR_SOUNDS: Record<string, BuiltSound> = Object.fromEntries([...TRAILS, ...ELIMINATIONS].map(({ id, name }) =>
   [id, { label: name, gain: FLAIR_GAIN[id], loop: isTrail(id), make: () => render(id) }]));
 
 /** One recorded track per victory animation. They are only downloaded when needed. */

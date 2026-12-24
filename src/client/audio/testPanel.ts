@@ -1,7 +1,8 @@
+import { BAT, MACHINE_GUN, ROCKET } from '../../shared/combat/config';
 import './audio.css';
-import { EFFECTS, voiceByKey, VOICES, type VoiceCue } from './catalog';
+import { voiceByKey, VOICES, type VoiceCue } from './catalog';
 import { button, slider } from './controls';
-import { GAME_SOUNDS } from './gameSounds';
+import { GAME_SOUNDS, MAP_SOUNDS } from './gameSounds';
 import type { AudioManager, At } from './manager';
 import type { Ears } from './mix';
 
@@ -33,36 +34,43 @@ export class AudioTestPanel {
     const mixes = document.createElement('div');
     mixes.className = 'mixes';
     mixes.append(
-      button('Bat: line, swing, hit', () => { this.say('gully_cricket'); this.effect('swing'); this.after(140, () => this.effect('hit')); }),
+      button('Bat: line, swing, hit', () => { this.say('gully_cricket'); this.effect('swing'); this.after(BAT.active * 500, () => this.effect('hit')); }),
       button('Horn: line and blast', () => { this.say('jaldi_hato'); this.effect('horn'); }),
-      button('Flame: line, 3 s fire, ignition', () => { this.say('mkb_aag'); this.burn(3000); this.after(500, () => this.effect('ignite')); }),
+      button('Flame: line, 3 s fire, ignition', () => { this.say('mkb_aag'); this.playLoop(3000); this.after(500, () => this.effect('ignite')); }),
+      button(`Machine gun · ${MACHINE_GUN.ammo} rounds`, () => {
+        const at = this.at;
+        for (let i = 0; i < MACHINE_GUN.ammo; i++) {
+          this.after(i * MACHINE_GUN.interval * 1000, () => this.effect('gun_shot', at));
+        }
+      }),
+      button('Rocket · launch to impact', () => {
+        const travel = 18 / ROCKET.speed * 1000;
+        this.effect('rocket_launch');
+        this.playLoop(travel, 'rocket_fly', 'testRocket', this.spot(0, 9));
+        this.after(travel, () => this.audio.effect('explosion_rocket', this.spot(0, 18), { range: 75 }));
+      }),
       button('Pile-up: 4 karts at once', () => this.pileUp()),
       button('Yours cuts off theirs', () => { this.say('freeze', this.spot(-1, 8)); this.after(600, () => this.say('gully_cricket', null)); }),
       button('Theirs waits for yours', () => { this.say('jaldi_hato', null); this.after(300, () => this.say('decoy', this.spot(1, 8))); }),
     );
 
-    const effects = document.createElement('div');
-    effects.className = 'rows';
-    for (const e of EFFECTS) {
-      effects.append(this.row(e.key, e.loop ? `${e.key} (2 s of the loop)` : e.key, e.asset, () => (e.loop ? this.burn(2000, e.key) : this.effect(e.key))));
-    }
     const motors = document.createElement('div');
     motors.className = 'mixes';
     motors.append(...engines.map((e) => button(e.label, e.rev)));
     const game = document.createElement('div');
     game.className = 'rows';
-    for (const [key, s] of Object.entries(GAME_SOUNDS)) {
-      game.append(this.row(key, s.loop ? `${s.label} (2 s)` : s.label, key, () => (s.loop ? this.hum(key) : this.effect(key))));
+    for (const [key, s] of Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS })) {
+      game.append(this.row(key, s.loop ? `${s.label} (2 s)` : s.label, true, () => (s.loop ? this.hum(key) : this.effect(key))));
     }
     const voices = document.createElement('div');
     voices.className = 'rows';
-    for (const v of VOICES) voices.append(this.row(v.key, `#${v.id} ${v.name}: ${v.line}`, v.voice, () => this.say(v.key)));
+    for (const v of VOICES) voices.append(this.row(v.key, `#${v.id} ${v.name}: ${v.line}`, v.voice !== null, () => this.say(v.key)));
 
     const reset = button('Reset levels', () => {
       audio.settings.change((s) => { s.trim = {}; });
       for (const show of this.shows) show(1);
     });
-    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Game sounds'), game, heading('Weapon effects'), effects, heading('Meme recordings'), voices, reset);
+    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
     document.body.append(this.root);
     // Buttons and sliders give focus back, so Space and arrows keep driving the kart.
     this.root.addEventListener('click', (e) => { if (!(e.target instanceof HTMLSelectElement)) (document.activeElement as HTMLElement | null)?.blur(); });
@@ -80,14 +88,13 @@ export class AudioTestPanel {
     if (this.root.hidden) return this.stop();
     // Only opening this panel downloads recordings for items that are not in the game yet.
     for (const v of VOICES) if (v.voice) void this.audio.load(v.voice);
-    for (const e of EFFECTS) void this.audio.load(e.asset);
   }
 
-  private row(key: string, label: string, asset: string | null, play: () => void) {
+  private row(key: string, label: string, available: boolean, play: () => void) {
     const row = document.createElement('div');
     const b = button('Play', play);
     b.setAttribute('aria-label', `Play ${label}`);
-    b.disabled = !asset;
+    b.disabled = !available;
     const level = slider(label, 2, this.audio.settings.now.trim[key] ?? 1, (v) => this.audio.settings.change((s) => { s.trim[key] = v; }));
     this.shows.push(level.show);
     row.append(b, level.row);
@@ -113,7 +120,7 @@ export class AudioTestPanel {
     this.audio.effect(key, at);
   }
 
-  private burn(ms: number, key = 'flame', id = 'test', at: At = this.at) {
+  private playLoop(ms: number, key = 'flame', id = 'test', at: At = this.at) {
     this.audio.stopLoop(id);
     this.audio.loop(id, key, at);
     this.after(ms, () => this.audio.stopLoop(id));
@@ -121,6 +128,7 @@ export class AudioTestPanel {
 
   /** Two seconds of a sound that the game normally shapes itself. */
   private hum(key: string) {
+    if (key === 'flame') return this.playLoop(2000);
     const at = this.at;
     for (let ms = 0; ms < 2000; ms += 50) this.after(ms, () => this.audio.stream('test', key, { gain: 1, at }));
     this.after(2000, () => this.audio.stopStream('test'));
@@ -129,7 +137,7 @@ export class AudioTestPanel {
   private pileUp() {
     ['mkb_aag', 'absorb', 'lift', 'tow'].forEach((key, i) => this.say(key, i === 3 ? null : this.spot(i - 1, 8)));
     for (let i = 0; i < 3; i++) {
-      this.burn(2500, 'flame', `test${i}`, this.spot(i - 1, 8 + i * 4));
+      this.playLoop(2500, 'flame', `test${i}`, this.spot(i - 1, 8 + i * 4));
       this.after(i * 120, () => { this.effect('hit', this.spot(i - 1, 6)); this.effect('swing', null); });
     }
     this.effect('horn', null);

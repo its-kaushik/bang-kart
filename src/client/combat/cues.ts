@@ -54,8 +54,10 @@ export class Cues {
 
   private send(kind: Cue['kind'], id: string, fighter: number, phase: Cue['phase'] = 'play', mine = fighter === this.me) {
     const f = fighterById(this.world, fighter);
-    if (!f) return;
-    for (const fn of this.listeners) fn({ kind, id, phase, fighter, use: f.uses, mine, x: f.kart.x, z: f.kart.z });
+    // A departure can remove the fighter before its final flameStop arrives.
+    // Stopping only needs the owner ID, never the old position.
+    if (!f && phase !== 'stop') return;
+    for (const fn of this.listeners) fn({ kind, id, phase, fighter, use: f?.uses ?? 0, mine, x: f?.kart.x ?? 0, z: f?.kart.z ?? 0 });
   }
 
   private flame(fighter: number, on: boolean) {

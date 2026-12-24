@@ -27,7 +27,7 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
-Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
+Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
 
 ## Phase 2C.6 · Saved looks (2026-12-24)
 
@@ -59,15 +59,16 @@ Verified in headless Chrome: type checks, the production build, all Vitest tests
 
 ## Game audio (2026-12-24)
 
-Every sound here is made in code at load. Nothing is downloaded. Style references were Smash Karts and Rocket League; no audio was copied. **Owner listening test pending.**
+The owner playtested the new sounds and approved pushing `feature/kart-audio-v3` for review. The game pack contains 85 licensed recordings and designed effects (3.43 MB). See `ASSETS.md` for sources, substitutes, licence and rebuild instructions. Voice lines and victory clips are unchanged. No music was added.
 
-- `src/client/audio/`: `synth.ts` toolkit; `engines.ts` six engines, one per body, and the rev model; `gameSounds.ts` every other sound and its level; `gameAudio.ts` turns kart state and combat events into sound; `menuSounds.ts` pause menu and garage.
-- `AudioManager.stream()` is for sounds reshaped every frame, such as engines, skids and rockets in flight. Zero gain ends one. `makeSounds()` builds one sound per task, so loading does not freeze drawing.
-- Engines, reverse whine and wind use the new Engines slider. Engines drop 4 dB under a voice line, like flames.
-- To retune: levels are the second argument in `gameSounds.ts`, and `gain`, `idle` and `top` in `engines.ts`.
-- Not included: music, boost, jump, countdown and win or lose sounds. Dummies all drive Apex, so they share its engine.
+- **Engines.** Apex uses a Porsche 911 ST, Viper a McLaren 570S, Ruckus an Arctic Cat SVX 450, Phantom a Kia Niro electric drive, Checkout a Piaggio Ape with cart rattle and Bunker an M5 tracked tractor. `engines.ts` blends adjacent takes with speed and throttle. Gear changes affect only sound.
+- **Driving and combat.** Drift moves from tyre scrub to directional squeal. Crashes and bullet strikes distinguish masonry, steel and wood. Gunfire cycles through four takes. The bat swing follows the strike, the horn fades with its wave and the flamethrower plays its ignition once per press.
+- **Feedback.** Pickups are quieter. The grenade uses a grenade launcher impact. A latch release and one of two metal landings follow the mine drop. A single heartbeat plays on entering low health at 30 HP or below. Pausing and reconnecting do not repeat it.
+- **Playback.** Practice and multiplayer share `gameAudio.ts`. Set gains in `gameSounds.ts` and edit cuts in `tools/audio/sources.json`. The builder writes the MP3s and `recordings.json`. The F8 panel can preview individual cues and mixes.
 
-Verified after merging the 2C.4 cosmetics: 448 unit tests, the production build, and the 36 audio, garage and cosmetics browser tests against it. One horn loudness check failed intermittently while the machine was overloaded, and passed at normal load. The driving, combat, specials, driver and body browser tests were not rerun. Not verified: how it sounds to a person, Safari, Firefox and phones.
+The merge with `main` at `15d9772` keeps Bellshot Bay's bell, the cosmetic effects and victory playback. Bullet and kart impacts distinguish the wooden deck and rails from cover below.
+
+On Node 22 the type check, production build and 1,080 unit and network tests passed. Chrome ran with one worker against the production build with `KART_DEV_TOOLS=1`. The 12 audio, 11 multiplayer and four targeted cosmetics and map checks passed, including two reruns of the reconnect test after it was changed to wait for respawn. Safari, Firefox and phones remain unverified.
 
 ## Phase 2C.4 · Headgear, wheels and paint · Task B (2026-12-24)
 

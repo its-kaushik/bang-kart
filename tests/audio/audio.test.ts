@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { assetsFor, effectByKey, EFFECTS, voiceForPower, VOICES } from '../../src/client/audio/catalog';
+import { assetsFor, voiceForPower, VOICES } from '../../src/client/audio/catalog';
 import { place, VoiceGate } from '../../src/client/audio/mix';
 import { parseSettings } from '../../src/client/audio/settings';
 import { Cues, type Cue } from '../../src/client/combat/cues';
@@ -11,8 +11,7 @@ import { field, FIRE, join } from '../combat/helpers';
 describe('cue catalogue', () => {
   it('has all 14 recordings, served exactly as supplied', () => {
     expect(VOICES).toHaveLength(14);
-    expect(EFFECTS.map((e) => e.key).sort()).toEqual(['flame', 'hit', 'horn', 'ignite', 'swing']);
-    for (const asset of [...VOICES.map((v) => v.voice!), ...EFFECTS.map((e) => e.asset)]) {
+    for (const asset of VOICES.map((v) => v.voice!)) {
       expect(existsSync(`public/${asset}`), asset).toBe(true);
       expect(readFileSync(`public/${asset}`).equals(readFileSync(`Kart_Meme_VO/${asset}`)), asset).toBe(true);
     }
@@ -20,9 +19,8 @@ describe('cue catalogue', () => {
   it('finds lines by power number, and loads only what the game has', () => {
     expect(ITEM_IDS.filter((id) => WEAPONS[id].power).map((id) => voiceForPower(WEAPONS[id].power)!.key).sort())
       .toEqual(['gully_cricket', 'jaldi_hato', 'mkb_aag']);
-    expect(assetsFor(ITEM_IDS.map((id) => WEAPONS[id].power))).toHaveLength(8);
+    expect(assetsFor(ITEM_IDS.map((id) => WEAPONS[id].power))).toHaveLength(3);
     expect(voiceForPower(2)!.key).toBe('chappal');
-    expect(effectByKey('slap')).toBeUndefined();
   });
 });
 
@@ -94,6 +92,19 @@ describe('combat cues', () => {
     expect(w.events.filter((e) => e.type === 'hornPush')).toHaveLength(5);
     cues.tick();
     expect(names()).toEqual(['jaldi_hato', 'horn']);
+  });
+  it('can stop a remote flame after its owner has left the world', () => {
+    const w = field();
+    const me = join(w, 0, 0);
+    const other = join(w, 0, 10);
+    const { cues, names } = listen(w, me.id);
+    w.events.push({ type: 'flameStart', fighter: other.id });
+    cues.tick();
+    w.fighters = [me];
+    w.events = [{ type: 'flameStop', fighter: other.id }];
+    cues.tick();
+    cues.silence();
+    expect(names()).toEqual(['flame:start', 'flame:stop']);
   });
   it('gives each new tank its own use number', () => {
     const w = field();

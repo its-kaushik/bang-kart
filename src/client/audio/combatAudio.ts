@@ -24,7 +24,6 @@ export class CombatAudio {
     } else if (cue.phase === 'play') this.audio.effect(cue.id, at);
     else if (cue.phase === 'start') {
       this.burning.set(cue.fighter, cue.id);
-      this.audio.loop(`fighter${cue.fighter}`, cue.id, at);
     } else {
       this.burning.delete(cue.fighter);
       this.audio.stopLoop(`fighter${cue.fighter}`);
@@ -32,12 +31,13 @@ export class CombatAudio {
   }
 
   /** Call once per drawn frame, after the camera has moved. */
-  frame(cameraYaw: number) {
+  frame(cameraYaw: number, paused = false) {
     const { x, z } = this.shown(this.me);
     // Loops travel with whoever makes them.
     for (const [id, key] of this.burning) {
       const f = this.world.fighters.find((o) => o.id === id);
-      if (f && f !== this.me) this.audio.loop(`fighter${id}`, key, this.shown(f));
+      if (paused || !f?.alive) this.audio.stopLoop(`fighter${id}`);
+      else this.audio.loop(`fighter${id}`, key, f === this.me ? null : this.shown(f));
     }
     this.audio.frame({ x, z, yaw: cameraYaw });
   }

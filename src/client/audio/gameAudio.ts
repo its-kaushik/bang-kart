@@ -1,20 +1,27 @@
+import { circleVsBox, underside } from '../../shared/collision';
 import type { WeaponId } from '../../shared/combat/config';
 import type { CombatEvent, Fighter, World } from '../../shared/combat/types';
 import { forwardSpeed, sideSpeed, type KartInput, type KartState } from '../../shared/kart';
+import { meetsKart } from '../../shared/relief';
 import { HANDLING as H } from '../../shared/tuning';
 import type { BodyId } from '../bodies';
 import { isElimination, KEEPS, type EliminationId } from '../flair';
-import { ENGINES, targetRevs } from './engines';
+import { blend, ENGINES, MOST_LAYERS, shift, targetRevs } from './engines';
 import type { GameSoundKey } from './gameSounds';
 import type { AudioManager, At, EffectShape } from './manager';
 
-/** Bat, horn and flamethrower have recordings, played by CombatAudio. */
+/** Bat, horn and flamethrower come with voice lines, so CombatAudio plays them. */
 const FIRE: Partial<Record<WeaponId, GameSoundKey>> = { rocket: 'rocket_launch', grenade: 'grenade_throw', landmine: 'mine_drop', shield: 'shield_on' };
 const BLAST: Partial<Record<WeaponId, GameSoundKey>> = { rocket: 'explosion_rocket', grenade: 'explosion_grenade', landmine: 'explosion_mine' };
 /** Explosions carry across the arena. */
 const FAR = 75;
 const LOW_HP = 30;
 const WALL = { soft: 2.5, hard: 10 };
+const SURFACES = {
+  masonry: { light: 'wall_light', heavy: 'wall_heavy', bullet: 'gun_hit_wall' },
+  steel: { light: 'metal_tap', heavy: 'metal_crash', bullet: 'gun_hit_steel' },
+  timber: { light: 'wood_tap', heavy: 'wood_crash', bullet: 'gun_hit_wood' },
+} as const;
 /** Ticks before the same thing may sound again. */
 const GAP = { wall: 12, bump: 10, hurt: 8, confirm: 5, blocked: 6, flair: 6 };
 
@@ -22,7 +29,7 @@ const ramp = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v
 /** Slight changes of pitch stop repeated sounds from feeling mechanical. */
 const vary = (by = 0.06) => 1 + (Math.random() * 2 - 1) * by;
 
-interface Rig { revs: number; load: number; scrape: number; shielded: boolean }
+interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean }
 /** What someone has equipped, and how hard they are boosting, from 0 to 1. */
 export interface FlairNow { trail: string; elimination: string; boost: number }
 interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined; flair(f: Fighter): FlairNow }
@@ -33,19 +40,36 @@ export class GameAudio {
   private last = new Map<string, number>();
   private rockets = new Set<number>();
   private preview: { body: BodyId; age: number } | null = null;
-  private alarm = 0;
+  private warnedLow = false;
 
   constructor(private audio: AudioManager, private world: World, private me: Fighter, private from: Source) {}
 
   private rig(f: Fighter) {
     let r = this.rigs.get(f.id);
-    if (!r) this.rigs.set(f.id, r = { revs: 0, load: 0, scrape: 0, shielded: false });
+    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false });
     return r;
   }
 
   private at(id: number): At {
     const f = this.world.fighters.find((o) => o.id === id);
     return !f || f === this.me ? null : { x: f.kart.x, z: f.kart.z };
+  }
+
+  /** Match an existing contact point to the visible prop, allowing for rounding.
+   * The contact and the shot endpoint are always chosen by the simulation. */
+  private surface(x: number, z: number, kartOrShotHeight: KartState | number) {
+    const contact = { px: 0, pz: 0, nx: 0, nz: 0, depth: 0 };
+    const solid = this.world.arena.solids.find((box) => {
+      if (!circleVsBox(x, z, 0.04, box, contact)) return false;
+      // Bellshot Bay has cover directly below the wooden deck.
+      if (typeof kartOrShotHeight !== 'number') return meetsKart(box, kartOrShotHeight);
+      return kartOrShotHeight >= underside(box, 0.04) && kartOrShotHeight <= box.height + 0.04;
+    });
+    switch (solid?.kind) {
+      case 'crate': case 'rail': case 'slab': return SURFACES.timber;
+      case 'container': case 'gantryLeg': case 'shedPillar': return SURFACES.steel;
+      default: return SURFACES.masonry;
+    }
   }
 
   private play(key: GameSoundKey | EliminationId, at: At = null, shape?: EffectShape) {
@@ -68,7 +92,12 @@ export class GameAudio {
       const { impact, scrape } = f.contact;
       if (f.alive && impact > WALL.soft && this.due(`wall${f.id}`, GAP.wall)) {
         const hard = impact > WALL.hard;
-        this.play(hard ? 'wall_heavy' : 'wall_light', this.at(f.id), { rate: vary(), gain: hard ? 0.6 + 0.4 * ramp(impact, WALL.hard, 20) : 0.4 + 0.6 * ramp(impact, WALL.soft, WALL.hard) });
+        const material = this.surface(f.contact.px, f.contact.pz, f.kart);
+        const strength = ramp(impact, WALL.soft, 20);
+        this.play(hard ? material.heavy : material.light, this.at(f.id), {
+          rate: vary(0.035) - 0.07 * strength,
+          gain: 0.37 + 0.63 * Math.sqrt(strength),
+        });
       }
       r.scrape = Math.max(r.scrape * 0.86, f.alive && impact > 0 ? ramp(scrape, 2, 14) : 0);
       const shielded = f.alive && f.shield > 0;
@@ -80,7 +109,7 @@ export class GameAudio {
   private hear(e: CombatEvent) {
     const me = this.me.id;
     switch (e.type) {
-      case 'pickup': this.play('crate_pickup', this.at(e.fighter)); break;
+      case 'pickup': this.play('crate_pickup', this.at(e.fighter), { range: 18 }); break;
       case 'pickupReady': {
         const p = this.world.pickups.find((o) => o.id === e.pickup);
         if (p) this.play('crate_back', p, { range: 25 });
@@ -92,8 +121,11 @@ export class GameAudio {
         break;
       }
       case 'shot':
-        this.play('gun_shot', this.at(e.fighter), { rate: vary() });
-        if (e.hit !== 'none') this.play(e.hit === 'kart' ? 'gun_hit_kart' : 'gun_hit_wall', { x: e.tx, z: e.tz }, { rate: vary(0.12) });
+        this.play('gun_shot', this.at(e.fighter), { rate: vary(0.02) });
+        if (e.hit !== 'none') {
+          const key = e.hit === 'kart' ? 'gun_hit_kart' : this.surface(e.tx, e.tz, e.ty).bullet;
+          this.play(key, { x: e.tx, z: e.tz }, { rate: vary(0.07), range: 58 });
+        }
         break;
       case 'bounce':
         if (e.speed > 1) this.play('grenade_bounce', e, { rate: vary(0.08), gain: 0.35 + 0.65 * ramp(e.speed, 1, 9) });
@@ -107,7 +139,7 @@ export class GameAudio {
       case 'damage':
         if (e.burn) break;
         if (e.target === me) { if (this.due('hurt', GAP.hurt)) this.play('hurt', null, { rate: vary(), gain: 0.6 + 0.4 * ramp(e.amount, 5, 50) }); }
-        else if (e.attacker === me && this.due('confirm', GAP.confirm)) this.play('hit_confirm');
+        else if (e.attacker === me && this.due('confirm', GAP.confirm)) this.play('hit_confirm', null, { gain: e.weapon === 'machineGun' ? 0.48 : 1 });
         break;
       case 'blocked': if (this.due(`blocked${e.target}`, GAP.blocked)) this.play('shield_block', this.at(e.target), { rate: vary() }); break;
       case 'ko':
@@ -144,20 +176,21 @@ export class GameAudio {
     if (body in ENGINES) this.preview = { body: body as BodyId, age: 0 };
   }
 
-  /** Ends every sound that goes on by itself, and forgets the match. For leaving play, or starting again. */
+  /** Stop sustained sounds. A connection hold also calls this, so keep the health warning until recovery. */
   silence() {
     for (const id of this.rigs.keys()) this.stop(id);
     for (const id of this.rockets) this.audio.stopStream(`rocket${id}`);
-    for (const id of ['wind', 'preview.on', 'preview.off']) this.audio.stopStream(id);
+    this.audio.stopStream('wind');
+    this.stopEngine('preview');
     this.rigs.clear();
     this.rockets.clear();
     this.last.clear();
     this.preview = null;
-    this.alarm = 0;
   }
 
   private stop(id: number) {
-    for (const part of ['on', 'off', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail']) this.audio.stopStream(`kart${id}.${part}`);
+    this.stopEngine(`kart${id}`);
+    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail']) this.audio.stopStream(`kart${id}.${part}`);
     this.audio.stopEffect(`ko${id}`);
   }
 
@@ -171,20 +204,28 @@ export class GameAudio {
     }
     for (const f of this.world.fighters) this.kart(f, dt, paused || !f.alive);
     this.flights(paused);
-    this.alarm = Math.max(0, this.alarm - dt);
-    if (!paused && this.me.alive && this.me.hp <= LOW_HP && !this.alarm) {
+    if (!this.me.alive || this.me.hp > LOW_HP) {
+      this.warnedLow = false;
+    } else if (!paused && !this.warnedLow && this.me.hp > 0) {
+      this.warnedLow = true;
       this.play('low_health');
-      this.alarm = 1.3;
     }
   }
 
   private engine(id: string, body: BodyId, revs: number, load: number, loudness: number, at: At) {
-    const e = ENGINES[body];
-    const rate = e.idle + (e.top - e.idle) * revs;
-    const shape = { rate, at, bus: 'engine' as const, cutoff: 900 + 7000 * revs + 3500 * load };
-    const gain = e.gain * loudness * (0.55 + 0.45 * revs);
-    this.audio.stream(`${id}.on`, `engine.${body}.on`, { ...shape, gain: gain * Math.sqrt(load) });
-    this.audio.stream(`${id}.off`, `engine.${body}.off`, { ...shape, gain: gain * 0.75 * Math.sqrt(1 - load) });
+    const gain = ENGINES[body].gain * loudness * (0.58 + 0.42 * revs) * (0.58 + 0.42 * load);
+    const layers = blend(body, revs);
+    for (const [i, layer] of layers.entries()) {
+      this.audio.stream(`${id}.${i}`, layer.key, { gain: gain * layer.share, rate: layer.rate, at, bus: 'engine' });
+    }
+    this.stopEngine(id, layers.length);
+    const rattle = body === 'checkout' ? loudness * ramp(revs, 0.12, 0.75) : 0;
+    this.audio.stream(`${id}.rattle`, 'rattle', { gain: rattle, rate: 0.94 + 0.15 * revs, at, bus: 'engine' });
+  }
+
+  private stopEngine(id: string, from = 0) {
+    if (!from) this.audio.stopStream(`${id}.rattle`);
+    for (let i = from; i < MOST_LAYERS; i++) this.audio.stopStream(`${id}.${i}`);
   }
 
   private kart(f: Fighter, dt: number, silent: boolean) {
@@ -197,8 +238,10 @@ export class GameAudio {
     const at: At = mine ? null : this.from.shown(f);
     const on = silent ? 0 : 1;
 
-    const goal = silent ? 0 : targetRevs({ speed, throttle, brake, handbrake }, H.topSpeed, H.reverseSpeed);
-    const eager = ENGINES[body].eager;
+    const { eager, gears } = ENGINES[body];
+    // A respawn or a new kart starts again in first.
+    r.gear = silent ? 0 : shift(Math.min(r.gear, gears - 1), speed / H.topSpeed, gears);
+    const goal = silent ? 0 : targetRevs({ speed, throttle, brake, handbrake }, r.gear, gears, H.topSpeed, H.reverseSpeed);
     r.revs += (goal - r.revs) * (1 - Math.exp(-dt * (goal > r.revs ? eager : eager * 0.6)));
     const reversing = speed < -0.3;
     const pulling = !silent && ((throttle && !brake) || (brake && reversing));
@@ -206,25 +249,34 @@ export class GameAudio {
     this.engine(`kart${f.id}`, body, r.revs, r.load, on * (mine ? 1 : 0.7), at);
 
     const id = `kart${f.id}`;
-    const slip = Math.abs(sideSpeed(f.kart));
-    const skid = ramp(slip, 2.5, 11);
-    this.audio.stream(`${id}.skid`, 'skid', { gain: on * skid ** 0.8, rate: 0.88 + 0.22 * skid, at });
-    this.audio.stream(`${id}.scrape`, 'scrape', { gain: on * r.scrape, rate: 0.8 + 0.4 * r.scrape, at });
-    this.audio.stream(`${id}.brake`, 'brake', { gain: on * (brake && speed > 1 ? ramp(speed, 1, 14) : 0), rate: 0.8 + 0.25 * ramp(speed, 0, 22), at });
-    this.audio.stream(`${id}.reverse`, 'reverse', { gain: on * (reversing ? ramp(-speed, 0.3, 3) : 0), rate: 0.55 + 0.75 * ramp(-speed, 0, H.reverseSpeed), at, bus: 'engine' });
+    // The rear tyres start to scrub before the visible skid marks at 3.6 m/s.
+    // Crossfade to the higher squeal as grip breaks and ease out as the kart straightens.
+    const lateral = sideSpeed(f.kart);
+    const slip = Math.abs(lateral);
+    const goalSlide = ramp(slip, 1.8, handbrake ? 7 : 9);
+    const response = goalSlide > r.slide ? 25 : 9;
+    r.slide = silent ? 0 : r.slide + (goalSlide - r.slide) * (1 - Math.exp(-dt * response));
+    const angle = ramp(r.slide, 0.24, 0.95) * Math.PI / 2;
+    const localPan = -0.35 * Math.tanh(lateral / 5);
+    const rate = 0.91 + 0.1 * ramp(Math.hypot(speed, slip), 3, H.topSpeed) + 0.08 * r.slide;
+    this.audio.stream(`${id}.scrub`, 'scrub', { gain: Math.sqrt(r.slide) * Math.cos(angle), rate, localPan, at });
+    this.audio.stream(`${id}.skid`, 'skid', { gain: r.slide * Math.sin(angle), rate, localPan, at });
+    this.audio.stream(`${id}.scrape`, 'scrape', { gain: on * r.scrape, rate: 0.9 + 0.2 * r.scrape, at });
+    this.audio.stream(`${id}.brake`, 'brake', { gain: on * (brake && speed > 1 ? ramp(speed, 1, 14) : 0), rate: 0.9 + 0.16 * ramp(speed, 0, 22), at });
+    this.audio.stream(`${id}.reverse`, 'reverse', { gain: on * (reversing ? ramp(-speed, 0.3, 3) : 0), rate: 0.89 + 0.23 * ramp(-speed, 0, H.reverseSpeed), at, bus: 'engine' });
     const { trail, boost } = this.from.flair(f);
     this.audio.stream(`${id}.trail`, trail, { gain: on * boost, at });
     this.audio.stream(`${id}.shield`, 'shield_hum', { gain: on * Number(f.shield > 0), at });
     if (mine) {
       const fast = ramp(Math.abs(speed), 7, H.topSpeed);
-      this.audio.stream('wind', 'wind', { gain: on * fast ** 1.5, rate: 0.75 + 0.5 * fast, bus: 'engine' });
+      this.audio.stream('wind', 'wind', { gain: on * fast ** 1.5, rate: 0.91 + 0.18 * fast, bus: 'engine' });
     }
   }
 
   private flights(paused: boolean) {
     const flying = new Set<number>();
     for (const p of paused ? [] : this.world.projectiles) {
-      if (p.kind !== 'rocket') continue;
+      if (p.kind !== 'rocket' || !this.world.fighters.some((f) => f.id === p.owner && f.alive)) continue;
       flying.add(p.id);
       this.audio.stream(`rocket${p.id}`, 'rocket_fly', { gain: 1, at: p });
     }

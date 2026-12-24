@@ -287,15 +287,25 @@ test('a drop or a refresh gives back the same seat and score, and the host role 
   expect((await a.room()).members).toHaveLength(3);
   expect((await a.state()).fighters).toHaveLength(3);
 
+  // A fast reconnect can finish before the rocket victim respawns and gets a new position.
+  await expect.poll(async () => (await a.fighter()).alive).toBe(true);
+  // Move within earshot so a missing cleanup cannot pass just because the host is distant.
+  await faceOff(a, c, 8);
+  const owner = (await a.fighter()).id;
+  const hearingHost = () => c.page.evaluate((id) =>
+    kartDev.audio.stats().streams.some((stream: string) => stream.startsWith(`kart${id}.`)), owner);
+  await expect.poll(hearingHost).toBe(true);
+
   // The host leaves through the menu, and the match goes on without them.
   await a.page.keyboard.press('Escape');
   await expect(a.page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
   await a.page.getByRole('button', { name: 'Leave match' }).click();
   await expect(a.page.getByRole('button', { name: 'Create room' })).toBeVisible();
   await expect(b.page.locator('.s-toast')).toContainText('Mia is the host now');
-  // The third player hears of it in their own time.
+  // The room notice and next simulation snapshot travel separately.
   await expect.poll(async () => (await c.room()).host).toBe(before);
-  await expect.poll(async () => (await c.state()).fighters.length).toBe(2);
+  await expect.poll(async () => (await c.state()).fighters).toHaveLength(2);
+  await expect.poll(hearingHost).toBe(false);
   // Alone, there is no match to play.
   await c.page.keyboard.press('Escape');
   await c.page.getByRole('button', { name: 'Leave match' }).click();
@@ -351,7 +361,10 @@ test('the pause menu stops your kart, not the match, and nothing stays held', as
   await a.page.bringToFront();
   await a.page.keyboard.down('w');
   await expect.poll(async () => (await a.fighter()).kart.vx).toBeGreaterThan(8);
+  const audio = () => a.page.evaluate(() => kartDev.audio.stats());
+  await expect.poll(async () => (await audio()).streams.length).toBeGreaterThan(0);
   await a.page.keyboard.press('Escape');
+  await expect.poll(audio).toMatchObject({ streams: [], loops: 0 });
   const { tick } = await a.state();
   await expect.poll(async () => { const { vx, vz } = (await b.fighter(await a.you())).kart; return Math.hypot(vx, vz); }, { timeout: 8000 }).toBeLessThan(0.5);
   expect((await a.state()).tick).toBeGreaterThan(tick + 30);
@@ -362,6 +375,7 @@ test('the pause menu stops your kart, not the match, and nothing stays held', as
   await a.page.keyboard.up('w');
   await a.page.keyboard.down('w');
   await expect.poll(async () => { const { vx, vz } = (await a.fighter()).kart; return Math.hypot(vx, vz); }).toBeGreaterThan(5);
+  await expect.poll(async () => (await audio()).streams.length).toBeGreaterThan(0);
   // Practice keys do nothing here.
   await a.page.keyboard.press('5');
   await a.page.keyboard.press('r');

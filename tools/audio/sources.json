@@ -1,0 +1,745 @@
+{
+ "apex": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "Pole Position - Porsche 911 ST 1972/Porsche, 911, ST, t4, Onbrd, Fast, Drive, Engine, Left, DPA4061.flac",
+  "cuts": {
+   "engine_apex_0": [
+    181,
+    6.4,
+    0.55
+   ],
+   "engine_apex_1": [
+    50,
+    5.8,
+    0.55
+   ],
+   "engine_apex_2": [
+    36.6,
+    5.4,
+    0.55
+   ],
+   "engine_apex_3": [
+    23.96,
+    4.22,
+    0.55
+   ]
+  }
+ },
+ "viper": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "Pole Position - McLaren 570S 2016/McLaren_570S_t10_Onbrd_Fast_Various_Exhaust_Right_DPA4062.flac",
+  "cuts": {
+   "engine_viper_0": [
+    52,
+    6,
+    0.55
+   ],
+   "engine_viper_1": [
+    7.15,
+    4.3,
+    0.55
+   ],
+   "engine_viper_2": [
+    10.8,
+    4.45,
+    0.55
+   ],
+   "engine_viper_3": [
+    13.25,
+    4.1,
+    0.55
+   ],
+   "engine_viper_4": [
+    72.65,
+    4.4,
+    0.55
+   ]
+  }
+ },
+ "ruckus": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "Pole Position - Arctic Cat Snow Bike SVX 450 2017/Arctic Cat, SVX450, t3, Onbrd, Start, Fast, Drive, Stop, Off, Engine, Right, PZM.flac",
+  "cuts": {
+   "engine_ruckus_0": [
+    72,
+    5.6,
+    0.55
+   ],
+   "engine_ruckus_1": [
+    15.3,
+    4.7,
+    0.55
+   ],
+   "engine_ruckus_2": [
+    59.25,
+    4.7,
+    0.55
+   ],
+   "engine_ruckus_3": [
+    20,
+    4.9,
+    0.55
+   ]
+  }
+ },
+ "phantom": {
+  "item": "sonniss-gdc-2023-game-audio-bundle-normalized",
+  "file": "Pole Position Production - Kia Niro Hybrid 2018/Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.flac",
+  "cuts": {
+   "engine_phantom_0": [
+    60,
+    4.9,
+    0.55
+   ],
+   "engine_phantom_1": [
+    40,
+    5.7,
+    0.55
+   ],
+   "engine_phantom_2": [
+    24,
+    5.7,
+    0.55
+   ],
+   "engine_phantom_3": [
+    9,
+    6.9,
+    0.55
+   ]
+  }
+ },
+ "checkout": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "Pole Position - Piaggio Ape tm P703V 1993/Ape_P703V_t3_Onbrd_Start_Fast_Drive_Stop_Reverse_Stop_Drive_Stop_Off_Engine_Intake_DPA4062.flac",
+  "cuts": {
+   "engine_checkout_0": [
+    172.3,
+    5.55,
+    0.55
+   ],
+   "engine_checkout_1": [
+    63.5,
+    4.7,
+    0.55
+   ],
+   "engine_checkout_2": [
+    108,
+    5.3,
+    0.55
+   ],
+   "engine_checkout_3": [
+    124,
+    7.5,
+    0.55
+   ]
+  }
+ },
+ "bunker": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Pole Position - M5 High Speed Tractor/m5_HST_t10_onbrd_idle_fast_drive_stop_idle_engine_PZM.flac",
+  "cuts": {
+   "engine_bunker_0": [
+    12,
+    6.6,
+    0.55
+   ],
+   "engine_bunker_1": [
+    49,
+    4.9,
+    0.55
+   ],
+   "engine_bunker_2": [
+    40.3,
+    5.15,
+    0.55
+   ],
+   "engine_bunker_3": [
+    35.5,
+    4.4,
+    0.55
+   ]
+  }
+ },
+ "roll": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Hzandbits - Elegant Machines/Rotation,Metal,Shallow,Roll,Rattle,Loose,Churning,Steady,Loop.flac",
+  "cuts": {
+   "rattle": [
+    1.3,
+    6.9,
+    0.45
+   ]
+  }
+ },
+ "flamer": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "SoundMorph - STEAMPUNK WEAPONS/Steampunk Weapons - Firestorm Flamer - set_1.flac",
+  "cuts": {}
+ },
+ "burner": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Digital Rain Lab - Driving Forces/Gas Burner Stereo 4.flac",
+  "cuts": {
+   "flame": [
+    15,
+    6.5,
+    0.65,
+    [
+     "flamer",
+     0.55,
+     1.17,
+     0.36
+    ]
+   ]
+  }
+ },
+ "fireburst": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Gregor Quendel – Designed Fire/Designed Fire - Swooshes - Burst, evolving 34.flac",
+  "cuts": {
+   "ignite": [
+    1.909,
+    1.261
+   ]
+  }
+ },
+ "dent": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Mechanical Wave - Undoing-Computer/Hit Impact Metal Scrap Debris_UC 06.flac",
+  "cuts": {
+   "hurt": [
+    0.251,
+    0.425
+   ]
+  }
+ },
+ "jet": {
+  "item": "sonniss-gdc-2026-game-audio-bundle-normalized",
+  "file": "344 Audio - Air Designed/AEROJet_Blast Off Clean_344 Audio_Air Designed.flac",
+  "cuts": {
+   "rocket_fly": [
+    4.4,
+    3.8,
+    0.54
+   ]
+  }
+ },
+ "grenadeHit": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "SoundMorph - FUTURE WEAPONS 3/Future Weapons 3 - Grenade Launcher 2 - Hit 2.flac",
+  "cuts": {
+   "explosion_grenade": [
+    0,
+    1.55
+   ]
+  }
+ },
+ "mortar": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Coll Anderson - Guns/EFX EXT Mortar Explosion 08.flac",
+  "cuts": {
+   "explosion_mine": [
+    2.611,
+    2.679
+   ]
+  }
+ },
+ "skid_circles": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Pole Position - Skids & Screeches Tarmac/Skids_Tarmac_t4_exterior_skidding_in_circles_MKH8060_stand.flac",
+  "cuts": {
+   "skid": [
+    102.04,
+    4.52,
+    0.49
+   ],
+   "scrub": [
+    120.23,
+    6.05,
+    0.57
+   ]
+  }
+ },
+ "skid_wet": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Pole Position - Skids & Screeches Tarmac/Skids_Tarmac_t3_exterior_skidding_wet_tires_CSS5_handheld.flac",
+  "cuts": {
+   "brake": [
+    25.4,
+    2.73,
+    0.4
+   ]
+  }
+ },
+ "windrush": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "Pole Position Production - The Snow & Ice Textures Library/snow_ambience_wind_strong_08_gusty.flac",
+  "cuts": {
+   "wind": [
+    20,
+    6.67,
+    0.58
+   ]
+  }
+ },
+ "reverse": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "SoundHolder -  Audi A4 Allroad 2.0 TFSIAudi A4 Allroad 2.0 TFSI/audi a4 allroad 20TFSI exterior reverse and sudden acceleration following mono NTG3.flac",
+  "cuts": {
+   "reverse": [
+    0.53,
+    3.36,
+    0.42
+   ]
+  }
+ },
+ "plating": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "SoundBits - Just Impacts - Extension II/Metal_Jolt_Rattle_Scrape_52.flac",
+  "cuts": {
+   "metal_tap": [
+    0.134,
+    0.504
+   ]
+  }
+ },
+ "wreck": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Pole Position - Car Debris, Impacts & Crashes/peugeot_106_dropped_5m_on_metal_plates_zaxcom_holophone_1.flac",
+  "cuts": {
+   "metal_crash": [
+    0,
+    1.58
+   ]
+  }
+ },
+ "throw": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Soundrangers - Whooshes And Transitions/texture_whoosh_02_fast_02.flac",
+  "cuts": {
+   "grenade_throw": [
+    0.15,
+    0.525
+   ]
+  }
+ },
+ "bounce": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Mechanical Wave - Undoing-Computer/Bouncing Metal Rattle Scrap Debris_UC 06.flac",
+  "cuts": {
+   "grenade_bounce": [
+    0.045,
+    0.4
+   ]
+  }
+ },
+ "latch": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "344 Audio - Practical Doors/Exterior Metal Door Gate Bolt Latch 7.flac",
+  "cuts": {}
+ },
+ "plate": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Christophe Davaille – The Gym - Sounds Of Bodybuilding/TG_Weight Metal Plate 10kg_Dropped_01.flac",
+  "cuts": {
+   "mine_drop": [
+    14.3,
+    0.43,
+    0,
+    [
+     "latch",
+     0.036,
+     0.158,
+     0.018,
+     0.55
+    ]
+   ],
+   "mine_drop_alt": [
+    8.57,
+    0.28,
+    0,
+    [
+     "latch",
+     0.036,
+     0.158,
+     0.018,
+     0.55
+    ]
+   ]
+  }
+ },
+ "mineact": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "SoundMorph - Future Weapons/Utilities-Mine or System activation-13.flac",
+  "cuts": {
+   "mine_fizzle": [
+    2.44,
+    0.9
+   ]
+  }
+ },
+ "shield3": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "SoundMorph - FUTURE WEAPONS 3/Future Weapons 3 - Shield_03.flac",
+  "cuts": {
+   "shield_on": [
+    0.12,
+    0.78
+   ],
+   "shield_hum": [
+    3.1,
+    6.2,
+    0.47
+   ],
+   "shield_off": [
+    13.63,
+    1.14
+   ]
+  }
+ },
+ "shieldHit": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Mechanical Wave - Undoing-Computer/Hit Impact Hard Metal Scrap Debris_UC 01.flac",
+  "cuts": {
+   "shield_block": [
+    0.203,
+    0.71
+   ]
+  }
+ },
+ "batSwing": {
+  "item": "sonniss-gdc-2023-game-audio-bundle-normalized",
+  "file": "Justsoundeffects - Transition Whooshes Vol. 1/SWSH_Woodstick Swish 03_JSE_TW1.flac",
+  "cuts": {
+   "swing": [
+    6.048,
+    0.352
+   ]
+  }
+ },
+ "bat": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "Rock The Speakerbox - Melee/MELEE - DESIGNED - BASEBALL BAT Aluminum Hit Head.flac",
+  "cuts": {
+   "hit": [
+    2.468,
+    0.467
+   ],
+   "hit_alt": [
+    6.648,
+    0.448
+   ]
+  }
+ },
+ "pickup": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "Noisecreations - ARCADIA/SFX-ARCADIA_ItemPickUp16.flac",
+  "cuts": {
+   "crate_pickup": [
+    0.018,
+    0.48
+   ]
+  }
+ },
+ "powerup": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "fascinatedsound - Video Game SFX Mega Pack/PowerUp01.flac",
+  "cuts": {
+   "crate_back": [
+    0,
+    0.59
+   ]
+  }
+ },
+ "ping": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "SoundMorph - Users of Tommorow/confirm_beepy_02.flac",
+  "cuts": {
+   "hit_confirm": [
+    0.132,
+    0.208
+   ]
+  }
+ },
+ "stethoscope": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "ShapingWaves -  STETHOSCOPE/SW002_Stethoscope_Chest_Heart_Heartbeat_Blood_Flow_A.flac",
+  "cuts": {
+   "low_health": [
+    0.17,
+    0.64
+   ]
+  }
+ },
+ "empty": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "Pole Position Production - Various Gun Foley & Handling/Steyr_TMP_9mm_foley_distant_MKH418S_S_cocking_&_dry_fire.flac",
+  "cuts": {
+   "empty": [
+    1.948,
+    0.236
+   ]
+  }
+ },
+ "boom": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "BlueZone - District 10 Mothership Sound Effects/Bluezone_BC0244_explosion_009_01.flac",
+  "cuts": {
+   "ko": [
+    0,
+    1.4
+   ]
+  }
+ },
+ "reward": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "Noisecreations - ARCADIA/SFX-ARCADIA_Notification01.flac",
+  "cuts": {
+   "ko_yours": [
+    0.025,
+    0.9
+   ]
+  }
+ },
+ "respawn": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Gamemaster Audio - Sci-Fi Sounds and Sci-Fi Weapons/sci-fi_device_item_power_up_flash_01.flac",
+  "cuts": {
+   "respawn": [
+    0,
+    0.8
+   ]
+  }
+ },
+ "hover": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "L.A. Sounds - Game & UI Interface 001/Hovers 03.flac",
+  "cuts": {
+   "ui_hover": [
+    0,
+    0.146
+   ]
+  }
+ },
+ "click": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Glitchedtones - User Interface/User Interface Click Button 25.flac",
+  "cuts": {
+   "ui_click": [
+    0,
+    0.15
+   ]
+  }
+ },
+ "menu": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Kpow Sounds - UI SOUNDPACKS/UI_SoundPack13_Select_version10.flac",
+  "cuts": {
+   "ui_open": [
+    0.47,
+    0.385
+   ]
+  }
+ },
+ "back": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Kpow Sounds - UI SOUNDPACKS/UI_SoundPack13_Back_version01.flac",
+  "cuts": {
+   "ui_back": [
+    0.506,
+    0.59
+   ]
+  }
+ },
+ "select": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Kpow Sounds - UI SOUNDPACKS/UI_SoundPack8_Select_v2.flac",
+  "cuts": {
+   "ui_select": [
+    3.46,
+    0.56
+   ]
+  }
+ },
+ "confirm": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "InspectorJ - UI - Mechanical/UI_Mechanical_Confirm_04_FX.flac",
+  "cuts": {
+   "ui_confirm": [
+    0.18,
+    0.94
+   ]
+  }
+ },
+ "rpg": {
+  "item": "sonniss-gdc-2024-game-audio-bundle-normalized",
+  "file": "Pole Position - The Warfare 2 Library/RPG - FIRING AND IMPACT - Through Car Roof Hit Metal - XY - MKH8040.flac",
+  "cuts": {
+   "rocket_launch": [
+    0.304,
+    0.272
+   ]
+  }
+ },
+ "deep": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "Stefano Cremona - Explosions/DeepExplosion02.flac",
+  "cuts": {
+   "explosion_rocket": [
+    0,
+    2.96
+   ]
+  }
+ },
+ "browning": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "Super Thump - Weapons of World War II - Designed/STDSGN_WoWW2_Wep_MG_M1919_Machinegun_Auto Burst_Shot_X6.flac",
+  "cuts": {
+   "gun_shot_0": [
+    0.019,
+    0.103
+   ],
+   "gun_shot_1": [
+    0.125,
+    0.101
+   ],
+   "gun_shot_2": [
+    0.227,
+    0.101
+   ],
+   "gun_shot_3": [
+    0.329,
+    0.25
+   ]
+  }
+ },
+ "bul_metal": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Gamemaster Audio -  Bullet Impact Sounds/bullet_impact_metal_heavy_08.flac",
+  "cuts": {
+   "gun_hit_kart": [
+    0.018,
+    0.407
+   ]
+  }
+ },
+ "rock": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "Olivier Girardot - Hand Guns Sound Effects Pack/Bullet rock Impact 4.flac",
+  "cuts": {
+   "gun_hit_wall": [
+    0,
+    0.307
+   ]
+  }
+ },
+ "metalhit4": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "3maze - FINAL IMPACT/metal_hit_004.flac",
+  "cuts": {
+   "gun_hit_steel": [
+    0.139,
+    0.283
+   ]
+  }
+ },
+ "woodcrack": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Double Trouble Audio - Wood Impacts and Debris/Impacts Soft - Short, Crack.flac",
+  "cuts": {
+   "gun_hit_wood": [
+    0,
+    0.206
+   ]
+  }
+ },
+ "swish2": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Mechanical Wave - Hits Whoosh/Action Swish_HW 02.flac",
+  "cuts": {
+   "swing_alt": [
+    0.09,
+    0.334
+   ],
+   "swing_fast": [
+    0.976,
+    0.34
+   ]
+  }
+ },
+ "spaceHorn": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "c2caudio – Sci Fi Audio Samples/Space Horn 4.flac",
+  "cuts": {
+   "horn": [
+    1.958,
+    0.824
+   ]
+  }
+ },
+ "steeldrag": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Alexander Kopeikin - Black Metal/steel frame dragged long 03.flac",
+  "cuts": {
+   "scrape": [
+    12.51,
+    3.4,
+    0.51
+   ]
+  }
+ },
+ "chassis": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "Pole Position - Car Destruction/Car_Destruction_Chassis_Impact_t36_Ext_Drop_on_Ground_Metal_Crash_Bounce_Various_MKH8060.flac",
+  "cuts": {
+   "bump": [
+    11.61,
+    0.503
+   ],
+   "bump_alt": [
+    23.715,
+    0.502
+   ]
+  }
+ },
+ "wood": {
+  "item": "sonniss-gdc-2023-game-audio-bundle-normalized",
+  "file": "David Dumais Audio - Melee Weapons Sound Effects Pack 1/WOODImpt_Impact Wood 23_DDUMAIS_NONE.flac",
+  "cuts": {
+   "wood_tap": [
+    0,
+    0.446
+   ]
+  }
+ },
+ "woodCrash": {
+  "item": "sonniss-gdc-2024-game-audio-bundle-normalized",
+  "file": "DavidDumais - Explosion SFX Pack/WOODCrsh_Designed Wood Crash And Debris 13_DDUMAIS_NONE.flac",
+  "cuts": {
+   "wood_crash": [
+    0,
+    0.945
+   ]
+  }
+ },
+ "concrete": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "SoundMorph - RUPTURE/Rupture - Concrete_Impact_B02.flac",
+  "cuts": {
+   "wall_heavy": [
+    0,
+    1.26
+   ]
+  }
+ },
+ "carlight": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "SoundMorph - RUPTURE/Rupture - Car_Light_Impact_04.flac",
+  "cuts": {
+   "wall_light": [
+    0,
+    0.507
+   ]
+  }
+ }
+}
