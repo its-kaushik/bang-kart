@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><title>Depot 07 | Cosmetics review</title>
+<link rel="icon" href="data:,">
+<style>body { margin: 0; background: #12182d } canvas { display: block }</style>
+<canvas></canvas>
+<script type="module">
+import '@fontsource/baloo-2/800.css';
+import { Color, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { Graphics } from '../src/client/cel';
+import { buildArena } from '../src/client/arenaView';
+import { KartView } from '../src/client/kartView';
+import { ChaseCamera } from '../src/client/chaseCamera';
+import { DEPOT_07 } from '../src/shared/map';
+import { createKart, NO_INPUT } from '../src/shared/kart';
+import { DRIVERS } from '../src/client/drivers';
+import { BODIES } from '../src/client/bodies';
+import { HEADGEAR, PAINTS, WHEELS, applyPaint, createWheel, mountHeadgear, mountWheels } from '../src/client/cosmetics';
+
+await document.fonts.load('800 24px "Baloo 2"');
+const scene = new Scene();
+const graphics = new Graphics();
+const arena = buildArena(scene, DEPOT_07, graphics);
+arena.centre.visible = false;
+const renderer = new WebGLRenderer({ antialias: true });
+renderer.toneMapping = NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = PCFShadowMap;
+const sheet = document.querySelector('canvas');
+const ctx = sheet.getContext('2d');
+const state = createKart(0, 0, 0);
+
+/** A real KartView wearing a full look, wired the way Task B would inside KartView. */
+function build({ driver = 'rookie', body = 'apex', hat, wheels, paint }) {
+  const kart = new KartView(0xd9402b, graphics, 0xff3024, body);
+  scene.add(kart.root);
+  kart.setDriver(driver);
+  if (kart.bodyId !== body || kart.driverId !== driver) throw Error('Unexpected fallback');
+  const on = {
+    paint: paint && applyPaint(paint, body, kart.body, graphics),
+    wheels: wheels && mountWheels(wheels, body, kart.body, graphics),
+    hat: hat && mountHeadgear(hat, driver, kart.rider?.head ?? kart.head, graphics),
+  };
+  if ((hat && !on.hat) || (wheels && !on.wheels) || (paint && !on.paint)) throw Error('Cosmetic did not mount');
+  kart.update(state, NO_INPUT, 1 / 60, 0);
+  return { kart, ...on, release() { on.hat?.release(); on.wheels?.release(); on.paint?.release(); kart.release(); } };
+}
+window.kit = { build, scene, renderer, graphics, state, KartView, createKart, NO_INPUT, HEADGEAR, WHEELS, PAINTS, DRIVERS, BODIES };
+
+const chaseView = (w, h, y, zoom) => {
+  const chase = new ChaseCamera([]);
+  chase.snap(state);
+  const camera = chase.camera;
+  camera.updateMatrixWorld();
+  camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  const c = new Vector3(0, y, 0).project(camera), full = [1280 * zoom, 720 * zoom];
+  camera.aspect = 16 / 9;
+  camera.setViewOffset(full[0], full[1], full[0] / 2 - w / 2, (1 - c.y) / 2 * full[1] - h / 2, w, h);
+  return camera;
+};
+const look = (w, h, fov, from, to) => {
+  const camera = new PerspectiveCamera(fov, w / h, .1, 420);
+  camera.position.set(...from);
+  camera.lookAt(...to);
+  return camera;
+};
+const VIEWS = {
+  front: (w, h) => look(w, h, 29, [3.1, 2.35, 4.6], [0, .92, 0]),
+  high: (w, h) => look(w, h, 27, [2.2, 3.1, 4.6], [0, .78, .1]),
+  rear: (w, h) => chaseView(w, h, .92, h / 290),
+  side: (w, h) => look(w, h, 26, [5.6, 1.7, .4], [0, .8, 0]),
+  head: (w, h) => look(w, h, 22, [1.5, 1.95, 3], [0, 1.5, -.2]),
+  headRear: (w, h) => look(w, h, 22, [0, 2.6, -3.7], [0, 1.52, -.2]),
+  wheel: (w, h) => look(w, h, 24, [1.35, .86, 1.5], [.06, .4, 0]),
+  wheelRear: (w, h) => look(w, h, 24, [.3, .9, -2], [0, .4, 0]),
+  runningGear: (w, h) => look(w, h, 21, [4.2, 1.2, 3], [0, .5, 0]),
+};
+const pairs = [['rookie', 'turbo-prop'], ['cyber-ninja', 'glitch-halo'], ['frog', 'duck-pilot'], ['raccoon', 'crooked-crown'], ['monitor-head', 'wind-up'], ['goldfish', 'periscope']];
+const builds = [
+  ['rookie', 'apex', 'turbo-prop', 'pole-position', 'comic-chaos'], ['raccoon', 'viper', 'crooked-crown', 'jelly-pop', 'galaxy'],
+  ['frog', 'ruckus', 'duck-pilot', 'road-spikes', 'molten-core'], ['cyber-ninja', 'phantom', 'glitch-halo', 'neon-circuit', 'neon-tokyo'],
+  ['goldfish', 'checkout', 'periscope', 'donut-drift', 'liquid-chrome'], ['monitor-head', 'bunker', 'wind-up', 'lava-flow', 'carbon-phantom'],
+].map(([driver, body, hat, wheels, paint]) => ({ driver, body, hat, wheels, paint }));
+const name = (list, id) => list.find(e => e.id === id).name;
+
+const SHEETS = {
+  headgear: { cols: 6, w: 330, h: 360, tiles: ['head', 'headRear'].flatMap(view => pairs.map(([driver, hat]) =>
+    ({ view, look: { driver, hat }, label: name(HEADGEAR, hat) + (view === 'headRear' ? ' · rear' : '') }))) },
+  wheels: { cols: 6, w: 330, h: 330, tiles: ['wheel', 'wheelRear'].flatMap(view => WHEELS.map(({ id, name }) =>
+    ({ view, wheel: id, label: name + (view === 'wheelRear' ? ' · tread' : '') }))) },
+  paint: { cols: 3, w: 620, h: 430, tiles: ['front', 'rear'].flatMap(view => PAINTS.map(({ id, name }) =>
+    ({ view, look: { body: 'viper', paint: id }, label: name }))) },
+  apex: { cols: 6, w: 330, h: 300, tiles: ['front', 'rear'].flatMap(view => [...PAINTS.map((p, i) =>
+    ({ view, look: { paint: p.id, wheels: WHEELS[i].id }, label: p.name + ' / ' + WHEELS[i].name }))]) },
+  builds: { cols: 3, w: 620, h: 500, tiles: ['front', 'rear'].flatMap(view => builds.map(look =>
+    ({ view, look, label: name(BODIES, look.body) + (view === 'rear' ? ' · chase view' : '') }))) },
+  'hats-front': { cols: 6, w: 280, h: 300, tiles: DRIVERS.flatMap(d => HEADGEAR.map(h => ({ view: 'head', look: { driver: d.id, hat: h.id }, label: d.name }))) },
+  'hats-rear': { cols: 6, w: 280, h: 300, tiles: DRIVERS.flatMap(d => HEADGEAR.map(h => ({ view: 'headRear', look: { driver: d.id, hat: h.id }, label: d.name }))) },
+  'wheels-bodies': { cols: 6, w: 330, h: 270, tiles: BODIES.flatMap(b => WHEELS.map(w => ({ view: 'runningGear', look: { body: b.id, wheels: w.id }, label: b.name + ' / ' + w.name }))) },
+  'wheels-rear': { cols: 6, w: 330, h: 290, tiles: BODIES.flatMap(b => WHEELS.map(w => ({ view: 'rear', look: { body: b.id, wheels: w.id }, label: b.name + ' / ' + w.name }))) },
+  'paint-front': { cols: 6, w: 330, h: 290, tiles: BODIES.flatMap(b => PAINTS.map(p => ({ view: 'high', look: { body: b.id, paint: p.id }, label: b.name + ' / ' + p.name }))) },
+  'paint-rear': { cols: 6, w: 330, h: 290, tiles: BODIES.flatMap(b => PAINTS.map(p => ({ view: 'rear', look: { body: b.id, paint: p.id }, label: b.name + ' / ' + p.name }))) },
+};
+window.SHEETS = Object.keys(SHEETS);
+window.renderSheet = id => {
+  const { cols, w, h, tiles } = SHEETS[id];
+  sheet.width = cols * w;
+  sheet.height = Math.ceil(tiles.length / cols) * h;
+  renderer.setPixelRatio(2);
+  renderer.setSize(w, h);
+  for (const [i, tile] of tiles.entries()) {
+    const zoomed = tile.view.startsWith('head') || tile.view.startsWith('wheel');
+    graphics.setInk(zoomed ? 1.9 : 1.6);
+    let item;
+    if (tile.wheel) {
+      const root = createWheel(tile.wheel, graphics);
+      root.position.y = .38;
+      scene.add(root);
+      item = { release: () => root.removeFromParent() };
+    } else item = build(tile.look);
+    renderer.render(scene, VIEWS[tile.view](w, h));
+    const x = i % cols * w, y = Math.floor(i / cols) * h;
+    ctx.fillStyle = '#11162b';
+    ctx.fillRect(x, y, w, h);
+    ctx.drawImage(renderer.domElement, x + 2, y + 2, w - 4, h - 4);
+    ctx.font = '800 17px "Baloo 2"';
+    ctx.fillStyle = '#11162b';
+    ctx.beginPath();
+    ctx.roundRect(x + 7, y + 6, ctx.measureText(tile.label).width + 20, 27, 9);
+    ctx.fill();
+    ctx.fillStyle = '#fff4d9';
+    ctx.fillText(tile.label, x + 17, y + 25);
+    item.release();
+  }
+  return { x: 0, y: 0, width: sheet.width, height: sheet.height };
+};
+// Cost of each reference build against the same kart undressed, then resource counts over repeated swaps.
+window.measure = () => {
+  renderer.setPixelRatio(1);
+  renderer.setSize(1280, 720);
+  const camera = VIEWS.rear(1280, 720);
+  const draw = () => { renderer.render(scene, camera); const { calls, triangles } = renderer.info.render; return { calls, triangles }; };
+  const empty = draw();
+  const cost = builds.map(look => {
+    const plain = build({ driver: look.driver, body: look.body }), a = draw();
+    plain.release();
+    const full = build(look), b = draw();
+    full.release();
+    return { body: look.body, plain: a.calls - empty.calls, dressed: b.calls - empty.calls, plainTriangles: a.triangles - empty.triangles, dressedTriangles: b.triangles - empty.triangles };
+  });
+  const memory = [];
+  for (let pass = 0; pass < 4; pass++) {
+    for (const b of BODIES) for (let i = 0; i < 6; i++) {
+      const item = build({ driver: DRIVERS[(i * 2 + pass) % 12].id, body: b.id, hat: HEADGEAR[(i + pass) % 6].id, wheels: WHEELS[(i + pass * 2) % 6].id, paint: PAINTS[(i + pass) % 6].id });
+      for (let f = 0; f < 6; f++) {
+        item.kart.update(createKart(0, 0, 0), { ...NO_INPUT, steer: f % 2 ? 1 : -1, throttle: true }, 1 / 60, f / 60);
+        item.hat.update(.2, { speed: f * 5, garage: f > 3 });
+      }
+      draw();
+      item.kart.flash();
+      draw();
+      item.kart.settle(createKart(0, 0, 0));
+      draw();
+      item.release();
+    }
+    memory.push({ ...renderer.info.memory });
+  }
+  return { empty, cost, memory };
+};
+if (!location.search) window.renderSheet('builds');
+</script>
+</html>
