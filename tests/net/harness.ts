@@ -5,6 +5,7 @@ import { attachGame } from '../../src/server/game';
 import type { CombatEvent } from '../../src/shared/combat/types';
 import { DEFAULT_LOOK, type Look } from '../../src/shared/net/looks';
 import type { ClientToServer, JoinReply, RoomView, ServerToClient, Welcome } from '../../src/shared/net/protocol';
+import { findMap } from '../../src/shared/maps';
 import { FixedLoop } from '../../src/shared/fixedLoop';
 import { packInput } from '../../src/shared/net/rules';
 import { Predictor } from '../../src/client/net/predictor';
@@ -77,7 +78,7 @@ export class Player {
     this.room = r;
     if (r.phase !== 'playing' || r.match === this.match) return;
     this.match = r.match;
-    this.predictor.begin(r.members.find((m) => m.id === this.welcome.you)!.fighter);
+    this.predictor.begin(r.members.find((m) => m.id === this.welcome.you)!.fighter, findMap(r.map));
   }
 
   private frame() {

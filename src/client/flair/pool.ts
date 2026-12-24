@@ -152,7 +152,7 @@ const hullOf = (shape: BufferGeometry) => {
 };
 
 /** Which effect a piece belongs to, so that one can be cleared without touching the others. */
-export type Owner = object;
+export interface Owner { /** Height of the ground it plays on. Pieces keep the one they started from. */ readonly floor?: number }
 
 /**
  * `spin` tumbles, `along` points at its travel (or at `dir`), `up` stands and rocks,
@@ -185,7 +185,7 @@ const PLAIN: Mote = {
   x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0.1, life: 0.5, mode: 'spin', grow: 1, gravity: 0, drag: 0, bounce: 0,
   sx: 1, sy: 1, sz: 1, yaw: 0, spin: 0, dir: null, color: 0xffffff, turns: false, flat: false,
 };
-interface Slot extends Omit<Mote, 'dir' | 'color'> { age: number; owner: Owner | null; aim: Vector3; aimed: boolean; tint: Color; lean: number }
+interface Slot extends Omit<Mote, 'dir' | 'color'> { age: number; floor: number; owner: Owner | null; aim: Vector3; aimed: boolean; tint: Color; lean: number }
 
 /** Closer to the lens than this, pieces shrink away instead of filling the view. */
 const LENS_NEAR = 1.6, LENS_FAR = 3.4;
@@ -229,7 +229,7 @@ export class Pool {
       parent.add(mesh);
     }
     this.slots = Array.from({ length: count }, () => ({
-      ...PLAIN, age: 1, life: 0, owner: null, aim: new Vector3(), aimed: false, tint: new Color(), lean: 0,
+      ...PLAIN, age: 1, floor: 0, life: 0, owner: null, aim: new Vector3(), aimed: false, tint: new Color(), lean: 0,
     }));
   }
 
@@ -244,6 +244,7 @@ export class Pool {
     Object.assign(slot, rest);
     slot.age = 0;
     slot.owner = owner;
+    slot.floor = owner.floor ?? 0;
     slot.lean = 0;
     slot.aimed = dir !== null;
     if (dir) slot.aim.copy(dir);
@@ -254,6 +255,7 @@ export class Pool {
   draw(owner: Owner, matrix: Matrix4, color: Color) {
     if (this.posed >= this.spec.count) return;
     matrix.toArray(this.matrix.array, this.posed * 16);
+    this.matrix.array[this.posed * 16 + 13] += owner.floor ?? 0;
     color.toArray(this.tint.array, this.posed * 3);
     this.posedBy[this.posed++] = owner;
   }
@@ -306,14 +308,15 @@ export class Pool {
     const age = t.age / t.life;
     let size = t.size * (1 + (t.grow - 1) * (1 - (1 - age) ** 2));
     if (!t.flat) size *= Math.min(1, 0.35 + age * 8) * (age > 0.62 ? Math.max(0, 1 - ((age - 0.62) / 0.38) ** 2) : 1);
-    const lens = Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z);
+    const up = eye.y - t.floor;
+    const lens = Math.hypot(t.x - eye.x, t.y - up, t.z - eye.z);
     size *= Math.min(1, Math.max(0, (lens - LENS_NEAR) / (LENS_FAR - LENS_NEAR)));
     if (size < 0.004) return false;
     p.set(t.x, t.y, t.z);
     const facing = Math.atan2(eye.x - t.x, eye.z - t.z);
     if (t.mode === 'along') q.setFromUnitVectors(FORWARD, t.aimed ? d.copy(t.aim).normalize() : d.set(t.vx, t.vy, t.vz).normalize());
     else if (t.mode === 'up') q.setFromEuler(e.set(0.16 * Math.sin(t.lean * 1.3), t.yaw, 0.3 * Math.sin(t.lean), 'YXZ'));
-    else if (t.mode === 'face') q.setFromEuler(e.set(-Math.asin(Math.min(1, Math.max(-1, (eye.y - t.y) / Math.max(.1, lens)))), facing + t.yaw, t.lean, 'YXZ'));
+    else if (t.mode === 'face') q.setFromEuler(e.set(-Math.asin(Math.min(1, Math.max(-1, (up - t.y) / Math.max(.1, lens)))), facing + t.yaw, t.lean, 'YXZ'));
     else if (t.mode === 'grid') {
       // Position and size move in steps, like sprites on an old display.
       p.set(Math.round(t.x / GRID) * GRID, Math.round(t.y / GRID) * GRID, Math.round(t.z / GRID) * GRID);
@@ -321,6 +324,7 @@ export class Pool {
       q.setFromEuler(e.set(0, t.yaw + (t.turns ? facing : 0), 0, 'YXZ'));
     } else q.setFromEuler(e.set(t.lean, t.yaw, t.lean * 0.7, 'YXZ'));
     // Bolts are measured in metres along their length, so only their thickness fades.
+    p.y += t.floor;
     m4.compose(p, q, s.set(t.sx * size, t.sy * size, t.flat && t.aimed ? t.sz : t.sz * size));
     return true;
   }

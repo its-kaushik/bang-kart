@@ -145,7 +145,7 @@ export class Wreck {
     for (const p of this.pieces) {
       const x = p.home.x * c + p.home.z * s;
       const z = -p.home.x * s + p.home.z * c;
-      p.mesh.position.set(k.x + x, p.home.y, k.z + z);
+      p.mesh.position.set(k.x + x, k.y + p.home.y, k.z + z);
       p.mesh.rotation.set(0, k.yaw, 0);
       p.mesh.scale.copy(p.stretch);
       const out = 4 + Math.random() * 3.5;
@@ -154,15 +154,17 @@ export class Wreck {
     }
   }
 
-  update(dt: number) {
+  /** `floor` gives the height of the ground under a piece. */
+  update(dt: number, floor: (x: number, y: number, z: number) => number = () => 0) {
     if (!this.root.visible) return;
     this.age += dt;
     if (this.age >= LIFE) return this.clear();
     for (const { mesh, v, spin, rest, stretch } of this.pieces) {
       v.y -= GRAVITY * dt;
       mesh.position.addScaledVector(v, dt);
-      if (mesh.position.y < rest) {
-        mesh.position.y = rest;
+      const ground = floor(mesh.position.x, mesh.position.y, mesh.position.z) + rest;
+      if (mesh.position.y < ground) {
+        mesh.position.y = ground;
         v.set(v.x * 0.62, v.y < -1.5 ? -v.y * 0.42 : 0, v.z * 0.62);
         spin.multiplyScalar(0.6);
       }

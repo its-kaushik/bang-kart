@@ -168,6 +168,12 @@ export const GAME_SOUNDS = {
     const [a, tune] = [osc(), notes([[0.22, 784, 0.1], [0.32, 1175, 0.18]])];
     return (t) => a(slide(180, 900, t, 0.3)) * hit(t, 0.14, 0.05) + tune(t) * 0.8;
   }),
+  // Bellshot Bay: hum, prime, tierce, quint and nominal of a small ship's bell.
+  ship_bell: once('Ship\'s bell', 0.3, 1.6, () => {
+    const parts = [[0.5, 0.35, 0.5], [1, 1, 0.42], [1.19, 0.55, 0.3], [1.5, 0.4, 0.24], [2, 0.6, 0.2], [2.74, 0.25, 0.1], [4.1, 0.14, 0.05]]
+      .map(([ratio, level, fall]) => ({ o: osc(), ratio, level, fall }));
+    return (t) => parts.reduce((sum, p) => sum + p.o(588 * p.ratio) * p.level * hit(t, p.fall, 0.004), 0);
+  }),
   // Menus
   ui_hover: once('Menu hover', 0.09, 0.06, () => { const o = osc(); return (t) => o(1150) * hit(t, 0.012); }),
   ui_click: once('Menu click', 0.24, 0.12, () => { const o = osc('tri'); return (t) => o(slide(900, 620, t, 0.04)) * hit(t, 0.025); }),

@@ -11,17 +11,18 @@ export const rocket: Weapon = {
   step(world, f, { pressed }) {
     if (!pressed || f.cooldown > 0) return;
     const { x, z, yaw } = f.kart;
+    const y = f.kart.y + R.height;
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
     world.events.push({ type: 'fire', fighter: f.id, weapon: 'rocket' });
     // Sweep out to the muzzle first, so it cannot appear on the far side of a thin barrier.
-    if (sweepCover(world.arena, x, R.height, z, fx * R.muzzle, 0, fz * R.muzzle, R.radius, hit)) {
+    if (sweepCover(world.arena, x, y, z, fx * R.muzzle, 0, fz * R.muzzle, R.radius, hit)) {
       const d = hit.t * R.muzzle;
-      explode(world, x + fx * d, R.height, z + fz * d, { owner: f.id, weapon: 'rocket', blast: R.blast, spareOwner: true });
+      explode(world, x + fx * d, y, z + fz * d, { owner: f.id, weapon: 'rocket', blast: R.blast, spareOwner: true });
     } else {
       world.projectiles.push({
         id: world.nextId++, kind: 'rocket', owner: f.id, age: 0,
-        x: x + fx * R.muzzle, y: R.height, z: z + fz * R.muzzle, vx: fx * R.speed, vy: 0, vz: fz * R.speed, launch: R.speed,
+        x: x + fx * R.muzzle, y, z: z + fz * R.muzzle, vx: fx * R.speed, vy: 0, vz: fz * R.speed, launch: R.speed,
       });
     }
     spend(world, f, 0);

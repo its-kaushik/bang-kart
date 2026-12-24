@@ -8,12 +8,14 @@ import type { CombatEvent, CombatInput, Fighter, World } from '../../shared/comb
 import { WEAPONS } from '../../shared/combat/weapons';
 import { flameAngle } from '../../shared/combat/weapons/flamethrower';
 import type { KartState } from '../../shared/kart';
+import { floorAt, slopeAt } from '../../shared/relief';
 import type { Look } from '../../shared/net/looks';
-import { clamp, lerp } from '../../shared/math';
+import { clamp, damp, lerp } from '../../shared/math';
 import { SIM } from '../../shared/tuning';
 import type { Graphics } from '../cel';
 import type { ChaseCamera } from '../chaseCamera';
 import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
+import { layFlat } from '../geometry';
 import { KartView } from '../kartView';
 import { Blaze } from './blaze';
 import { Crates } from './crates';
@@ -83,12 +85,15 @@ export class CombatView {
   private matrix = new Matrix4();
   private hit = createHit();
   private time = 0;
+  /** Slope under each kart, eased so it tips over a crest instead of snapping. */
+  private leans = new Map<number, number>();
+  private floor = (x: number, y: number, z: number) => floorAt(this.world.arena, x, y, z);
   private models: WeaponModels;
   /** Views of karts that have left, kept by colour for whoever comes next. */
   private spare = new Map<number, FighterView>();
   private colours = new Map<number, number>();
   /** Online corrections: how far from the simulation a kart is drawn. */
-  offset: (id: number) => { x: number; z: number; yaw: number } | undefined = () => undefined;
+  offset: (id: number) => { x: number; y: number; z: number; yaw: number } | undefined = () => undefined;
 
   /**
    * How hard a kart is boosting now, from 0 to 1. The game has no boost yet, so nothing sets this and trails stay off.
@@ -126,6 +131,8 @@ export class CombatView {
     }, (m, on) => { m.root.visible = on; }, 6);
 
     this.fx = new CombatFx(scene);
+    this.fx.puffs.floor = this.floor;
+    this.fx.slope = (x, y, z) => slopeAt(world.arena, x, y, z);
     this.waves = new Shockwaves(scene);
     this.blaze = new Blaze(scene);
     scene.add(this.zone.mesh);
@@ -148,7 +155,6 @@ export class CombatView {
         }`,
     }));
     this.aim.scale.setScalar(GRENADE.blast.radius);
-    this.aim.position.y = 0.04;
     this.aim.visible = false;
     this.dots = new InstancedMesh(new SphereGeometry(0.085, 8, 6), new MeshBasicMaterial({ color: 0xffe9d8, toneMapped: false }), ARC_DOTS);
     this.dots.frustumCulled = false;
@@ -164,7 +170,7 @@ export class CombatView {
       view.hide();
       this.endFlair(id);
       this.spare.set(this.colours.get(id)!, view);
-      for (const map of [views, this.previous, this.shown, this.colours]) map.delete(id);
+      for (const map of [views, this.previous, this.shown, this.colours, this.leans]) map.delete(id);
     }
     world.fighters.forEach((f, i) => {
       if (views.has(f.id)) return;
@@ -180,11 +186,18 @@ export class CombatView {
     });
   }
 
+  /** The world is on another map now. */
+  remap() {
+    this.crates.place(this.world.pickups);
+    this.leans.clear();
+  }
+
   /** The simulation moved a kart between ticks. Blending carries on from the new place. */
-  shift(f: Fighter, dx: number, dz: number, dyaw: number) {
+  shift(f: Fighter, dx: number, dy: number, dz: number, dyaw: number) {
     const from = this.previous.get(f.id);
     if (!from) return;
     from.x += dx;
+    from.y += dy;
     from.z += dz;
     from.yaw += dyaw;
   }
@@ -258,6 +271,11 @@ export class CombatView {
   snap(f: Fighter) {
     Object.assign(this.previous.get(f.id)!, f.kart);
     Object.assign(this.shown.get(f.id)!, f.kart);
+    this.leans.set(f.id, this.slopeOf(f.kart));
+  }
+
+  private slopeOf(k: KartState) {
+    return k.air > 0 ? 0 : slopeAt(this.world.arena, k.x, k.y, k.z);
   }
 
   /** Puts a kart back on screen at rest, undoing any wreckage. */
@@ -297,6 +315,11 @@ export class CombatView {
       if (!f.alive) continue;
       const view = this.views.get(f.id)!;
       if (f.contact.impact > 3) view.kart.hit(f.contact.impact);
+      const from = this.previous.get(f.id)!;
+      if (from.air > 0 && !f.kart.air) {
+        view.kart.hit(Math.min(9, -from.vy * 0.5));
+        if (f === this.me) this.chase.land(-from.vy);
+      }
       if (f.flaming) this.flames(f);
       if (f.burn > 0) this.burning(f);
       this.ailing(f);
@@ -307,7 +330,8 @@ export class CombatView {
   private muzzle(k: KartState, ahead: number) {
     const { x, y, z } = KartView.MOUNT;
     const [s, c] = [Math.sin(k.yaw), Math.cos(k.yaw)];
-    return { x: k.x + x * c + (z + ahead) * s, y: y + 0.12, z: k.z - x * s + (z + ahead) * c };
+    const dx = x * c + (z + ahead) * s;
+    return { x: k.x + dx, y: k.y + y + 0.12 + dx * this.slopeOf(k), z: k.z - x * s + (z + ahead) * c };
   }
 
   private flames(f: Fighter) {
@@ -320,7 +344,7 @@ export class CombatView {
     for (let i = 0; i < count; i++) {
       const yaw = k.yaw + spread(angle * 0.8);
       const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
-      sweepCover(this.world.arena, k.x, 0.75, k.z, s * FLAMETHROWER.range, 0, c * FLAMETHROWER.range, 0, this.hit);
+      sweepCover(this.world.arena, k.x, k.y + 0.75, k.z, s * FLAMETHROWER.range, 0, c * FLAMETHROWER.range, 0, this.hit);
       // Fire visibly stops at the same cover that stops the damage.
       const reach = Math.max(0.4, FLAMETHROWER.range * this.hit.t - 1);
       const speed = reach / life;
@@ -332,7 +356,7 @@ export class CombatView {
   private burning(f: Fighter) {
     if ((this.world.tick + f.id) % 4) return;
     const k = f.kart;
-    this.fx.puffs.add(PALETTE.flame, k.x + spread(0.7), 0.6 + Math.random() * 0.5, k.z + spread(0.7), k.vx * 0.8, 2.2, k.vz * 0.8, 0.16, 0.36, 0.34, 3, 1);
+    this.fx.puffs.add(PALETTE.flame, k.x + spread(0.7), k.y + 0.6 + Math.random() * 0.5, k.z + spread(0.7), k.vx * 0.8, 2.2, k.vz * 0.8, 0.16, 0.36, 0.34, 3, 1);
   }
 
   /** Smoke, then fire, as a kart nears destruction. */
@@ -343,13 +367,13 @@ export class CombatView {
     const k = f.kart;
     const x = k.x - Math.sin(k.yaw) * 0.8;
     const z = k.z - Math.cos(k.yaw) * 0.8;
-    this.fx.puffs.add(PALETTE.soot, x + spread(0.2), 1, z + spread(0.2), k.vx * 0.35, 1.8, k.vz * 0.35, 0.1, 0.27, 0.6, 1.4, 1.2);
-    if (f.hp <= 25) this.fx.puffs.add(PALETTE.flame, x + spread(0.3), 0.9, z + spread(0.3), k.vx * 0.8, 1.6, k.vz * 0.8, 0.2, 0.1, 0.25, 2, 1);
+    this.fx.puffs.add(PALETTE.soot, x + spread(0.2), k.y + 1, z + spread(0.2), k.vx * 0.35, 1.8, k.vz * 0.35, 0.1, 0.27, 0.6, 1.4, 1.2);
+    if (f.hp <= 25) this.fx.puffs.add(PALETTE.flame, x + spread(0.3), k.y + 0.9, z + spread(0.3), k.vx * 0.8, 1.6, k.vz * 0.8, 0.2, 0.1, 0.25, 2, 1);
   }
 
   /** Closer blasts shake more. Nothing beyond about 30 m does. */
-  private rumble(x: number, z: number, strength: number) {
-    const d = Math.hypot(x - this.me.kart.x, z - this.me.kart.z);
+  private rumble(x: number, y: number, z: number, strength: number) {
+    const d = Math.hypot(x - this.me.kart.x, y - this.me.kart.y, z - this.me.kart.z);
     this.shake.add(strength * Math.max(0, 1 - d / 30));
   }
 
@@ -364,12 +388,12 @@ export class CombatView {
       case 'pickup': {
         const k = fighter(e.fighter).kart;
         this.crates.collect(e.pickup, k.x, k.z);
-        fx.collect(world.pickups[e.pickup].x, world.pickups[e.pickup].z);
+        fx.collect(world.pickups[e.pickup].x, world.pickups[e.pickup].y, world.pickups[e.pickup].z);
         break;
       }
       case 'pickupReady': {
         const p = world.pickups[e.pickup];
-        fx.ring(p.x, p.z, 1.8, 0xffe14a, 0xa678ff);
+        fx.ring(p.x, p.y, p.z, 1.8, 0xffe14a, 0xa678ff);
         break;
       }
       case 'fire': {
@@ -377,11 +401,11 @@ export class CombatView {
         view(e.fighter).fired();
         if (e.weapon === 'bat') view(e.fighter).swing();
         else if (e.weapon === 'horn') {
-          this.waves.blast(k.x, k.z, k.yaw);
+          this.waves.blast(k.x, k.y, k.z, k.yaw, this.slopeOf(k));
           const m = this.muzzle(k, 0.7);
           fx.muzzle(m.x, m.y, m.z, 1.3);
           view(e.fighter).kart.hit(7);
-          this.rumble(k.x, k.z, 0.7);
+          this.rumble(k.x, k.y, k.z, 0.7);
         } else if (e.weapon === 'rocket') {
           const m = this.muzzle(k, MUZZLE);
           fx.muzzle(m.x, m.y, m.z, 1.1);
@@ -390,7 +414,7 @@ export class CombatView {
             fx.puffs.add(PALETTE.smoke, back.x, back.y, back.z, -Math.sin(k.yaw) * 5 + spread(1.5), 0.5, -Math.cos(k.yaw) * 5 + spread(1.5), 0.12, 0.35, 0.4, 1, 4);
           }
           if (e.fighter === me.id) this.shake.add(0.3);
-        } else if (e.weapon === 'shield') fx.ring(k.x, k.z, 3, 0xffffff, 0x4fd6ff);
+        } else if (e.weapon === 'shield') fx.ring(k.x, k.y, k.z, 3, 0xffffff, 0x4fd6ff);
         break;
       }
       case 'shot': {
@@ -398,9 +422,9 @@ export class CombatView {
         view(e.fighter).fired();
         const m = this.muzzle(k, MUZZLE);
         fx.muzzle(m.x, m.y, m.z, 0.6 + Math.random() * 0.2);
-        fx.tracer(m.x, m.y, m.z, e.tx, 0.75, e.tz);
-        if (e.hit !== 'none') fx.impact(e.tx, 0.8, e.tz, e.hit === 'kart' ? 0.7 : 0.45);
-        if (e.hit !== 'none') fx.sparks(e.tx, 0.8, e.tz, 3, 5);
+        fx.tracer(m.x, m.y, m.z, e.tx, e.ty, e.tz);
+        if (e.hit !== 'none') fx.impact(e.tx, e.ty + 0.05, e.tz, e.hit === 'kart' ? 0.7 : 0.45);
+        if (e.hit !== 'none') fx.sparks(e.tx, e.ty + 0.05, e.tz, 3, 5);
         if (e.fighter === me.id) this.shake.add(0.09);
         break;
       }
@@ -408,7 +432,7 @@ export class CombatView {
         view(e.fighter).struck(e.perfect);
         fx.impact(e.x, e.y, e.z, e.perfect ? 2.2 : 1.1, e.perfect ? 0xffc02e : 0xffffff);
         fx.sparks(e.x, e.y, e.z, e.perfect ? 18 : 7, e.perfect ? 12 : 7);
-        if (e.perfect) fx.ring(e.x, e.z, 4.5, 0xffffff, 0xffc02e, 0.4);
+        if (e.perfect) fx.ring(e.x, this.floor(e.x, e.y, e.z), e.z, 4.5, 0xffffff, 0xffc02e, 0.4);
         if (e.fighter !== me.id) break;
         this.shake.add(e.perfect ? 0.6 : 0.3);
         if (e.perfect) this.hud.shout('SIXER!', 'six');
@@ -424,10 +448,10 @@ export class CombatView {
         break;
       case 'ignite': {
         const k = fighter(e.target).kart;
-        fx.impact(k.x, 1, k.z, 1.4, 0xff8a24);
+        fx.impact(k.x, k.y + 1, k.z, 1.4, 0xff8a24);
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * 6.28;
-          fx.puffs.add(PALETTE.flame, k.x, 0.6, k.z, Math.cos(a) * 3 + k.vx, 2.5, Math.sin(a) * 3 + k.vz, 0.2, 0.55, 0.36, 2, 3);
+          fx.puffs.add(PALETTE.flame, k.x, k.y + 0.6, k.z, Math.cos(a) * 3 + k.vx, 2.5, Math.sin(a) * 3 + k.vz, 0.2, 0.55, 0.36, 2, 3);
         }
         break;
       }
@@ -441,10 +465,10 @@ export class CombatView {
         break;
       case 'explosion':
         fx.explosion(e.x, e.y, e.z, e.radius);
-        this.rumble(e.x, e.z, 0.75);
+        this.rumble(e.x, e.y, e.z, 0.75);
         break;
       case 'mineExpired':
-        for (let i = 0; i < 4; i++) fx.puffs.add(PALETTE.smoke, e.x, 0.3, e.z, spread(1), 1, spread(1), 0.1, 0.3, 0.5);
+        for (let i = 0; i < 4; i++) fx.puffs.add(PALETTE.smoke, e.x, e.y + 0.3, e.z, spread(1), 1, spread(1), 0.1, 0.3, 0.5);
         break;
       case 'damage': {
         if (e.burn) {
@@ -465,19 +489,19 @@ export class CombatView {
         // Continuous fire would otherwise spark on every tick.
         if (e.weapon === 'flamethrower' && world.tick % 8) break;
         const a = Math.atan2(e.x - f.kart.x, e.z - f.kart.z);
-        fx.shieldHit(f.kart.x + Math.sin(a) * 1.7, 1, f.kart.z + Math.cos(a) * 1.7);
+        fx.shieldHit(f.kart.x + Math.sin(a) * 1.7, f.kart.y + 1, f.kart.z + Math.cos(a) * 1.7);
         break;
       }
       case 'ko': {
         const f = fighter(e.target);
         const { kart } = view(e.target);
         this.shows.get(e.target)?.stop();
-        const show = this.flair.eliminate(kart.flair.elimination, { x: f.kart.x, z: f.kart.z, yaw: f.kart.yaw, kart, own: e.target === me.id });
+        const show = this.flair.eliminate(kart.flair.elimination, { x: f.kart.x, y: f.kart.y, z: f.kart.z, yaw: f.kart.yaw, kart, own: e.target === me.id });
         if (show) this.shows.set(e.target, show);
         const keeps = show ? KEEPS[show.id] : { wreck: true, blast: true };
         view(e.target).destroy(f.kart, e.vx, e.vz, keeps.wreck);
-        if (keeps.blast) fx.explosion(f.kart.x, 0.7, f.kart.z, 5);
-        this.rumble(f.kart.x, f.kart.z, 0.6);
+        if (keeps.blast) fx.explosion(f.kart.x, f.kart.y + 0.7, f.kart.z, 5);
+        this.rumble(f.kart.x, f.kart.y, f.kart.z, 0.6);
         const self = e.attacker === e.target;
         const weapon = WEAPONS[e.weapon].noun ?? WEAPONS[e.weapon].name;
         if (e.target === me.id) this.hud.knockedOut(self ? `Caught by your own ${weapon.toLowerCase()}.` : `${fighterById(world, e.attacker)?.name ?? 'Someone'} got you with a ${weapon.toLowerCase()}.`);
@@ -489,7 +513,7 @@ export class CombatView {
         this.snap(f);
         this.endFlair(e.fighter);
         view(e.fighter).respawn(f.kart);
-        fx.ring(f.kart.x, f.kart.z, 2.6, 0xffffff, 0x7fe9ff);
+        fx.ring(f.kart.x, f.kart.y, f.kart.z, 2.6, 0xffffff, 0x7fe9ff);
         if (f === me) {
           this.chase.snap(f.kart);
           this.shake.clear();
@@ -498,7 +522,7 @@ export class CombatView {
       }
       case 'bump':
         if (e.speed > 3) {
-          fx.sparks(e.x, 0.5, e.z, Math.min(8, Math.round(e.speed / 2)), 5);
+          fx.sparks(e.x, e.y + 0.5, e.z, Math.min(8, Math.round(e.speed / 2)), 5);
           for (const id of [e.a, e.b]) view(id).kart.hit(e.speed);
         }
         break;
@@ -518,12 +542,16 @@ export class CombatView {
       const o = this.offset(f.id);
       if (o) {
         shown.x += o.x;
+        shown.y += o.y;
         shown.z += o.z;
         shown.yaw += o.yaw;
       }
       const view = this.views.get(f.id)!;
       view.kart.calm = this.calm.matches;
-      view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time);
+      const was = this.leans.get(f.id) ?? 0;
+      const slope = was + (this.slopeOf(shown) - was) * damp(14, dt);
+      this.leans.set(f.id, slope);
+      view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time, { floor: this.floor, slope });
       this.trailOf(f, view.kart)?.update(dt, shown, this.flairOf(f).boost);
     }
     this.flair.calm = this.calm.matches;
@@ -551,9 +579,10 @@ export class CombatView {
       const { root, light } = this.mines.used.get(m.id)!;
       const armed = m.age >= ticks(LANDMINE.armTime);
       const t = Math.min(1, m.age / 9);
-      root.position.set(m.x - m.vx * back, (1 - t) * 0.6, m.z - m.vz * back);
+      root.position.set(m.x - m.vx * back, m.y + (1 - t) * 0.6, m.z - m.vz * back);
       const left = ticks(LANDMINE.life) - m.age;
       const lit = armed && Math.floor(m.age / (left < 120 ? 5 : 16)) % 2 === 0;
+      layFlat(root, 0, slopeAt(world.arena, m.x, m.y, m.z));
       light.material = lit ? MINE_LIT : MINE_IDLE;
       light.scale.setScalar(lit ? 1.35 : 1);
     }
@@ -569,7 +598,7 @@ export class CombatView {
     const f = this.me;
     const spec = f.weapon === 'bat' ? BAT_ZONE : f.weapon === 'horn' ? HORN_ZONE : null;
     this.zone.mesh.visible = f.alive && spec !== null;
-    if (spec) this.zone.place(this.shown.get(f.id)!, spec.reach, spec.halfAngle);
+    if (spec) this.zone.place(this.shown.get(f.id)!, spec.reach, spec.halfAngle, this.leans.get(f.id) ?? 0);
   }
 
   private aimGrenade() {
@@ -579,8 +608,8 @@ export class CombatView {
     if (!on) return;
     const shown = this.shown.get(f.id)!;
     const end = predictGrenade(this.world.arena, { ...f, kart: shown }, this.arc);
-    this.aim.position.x = end.x;
-    this.aim.position.z = end.z;
+    this.aim.position.set(end.x, this.floor(end.x, end.y, end.z) + 0.04, end.z);
+    layFlat(this.aim, 0, slopeAt(this.world.arena, end.x, end.y, end.z));
     this.aim.material.uniforms.time.value = this.time;
     this.arc.forEach((p, i) => this.dots.setMatrixAt(i, this.matrix.makeTranslation(p.x, p.y, p.z)));
     this.dots.instanceMatrix.needsUpdate = true;

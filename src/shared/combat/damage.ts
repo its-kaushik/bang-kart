@@ -54,7 +54,7 @@ export function explode(world: World, x: number, y: number, z: number, o: Explos
   for (const f of world.fighters) {
     if (!f.alive || (o.spareOwner && f.id === o.owner)) continue;
     const direct = o.direct?.target === f ? o.direct.damage : 0;
-    const d = Math.hypot(f.kart.x - x, f.kart.z - z, COMBAT.bodyHeight - y);
+    const d = Math.hypot(f.kart.x - x, f.kart.z - z, f.kart.y + COMBAT.bodyHeight - y);
     if (!direct && (d >= o.blast.radius || !exposed(world.arena, x, y, z, f))) continue;
     const share = d <= o.blast.inner ? 1 : Math.max(0, 1 - (d - o.blast.inner) / (o.blast.radius - o.blast.inner));
     hurt(world, f, o.owner, o.weapon, Math.max(direct, o.blast.damage * share), x, z);
@@ -86,7 +86,7 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   f.alive = false;
   f.respawn = ticks(COMBAT.respawnDelay);
   f.deaths++;
-  f.kart.vx = f.kart.vz = f.kart.yawRate = 0;
+  f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.vy = 0;
   clearWeapon(f);
   clearBurn(f);
   // Knocking yourself out scores nothing.

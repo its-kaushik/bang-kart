@@ -37,7 +37,7 @@ const choose = (page: Page, look: Partial<Look>) => page.evaluate((look) => {
 }, look);
 const garage = (page: Page) => page.evaluate(() => kartDev.garage());
 const saved = (page: Page): Promise<{ v: number; look: Look } | null> => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), KEY);
-const worn = (page: Page): Promise<Look> => page.evaluate(() => kartDev.look());
+const worn = (page: Page): Promise<Look> => page.evaluate(() => kartDev.worn());
 const seed = (page: Page, text: string) => page.addInitScript(([k, t]) => { if (localStorage.getItem(k) === null) localStorage.setItem(k, t); }, [KEY, text] as const);
 const note = (page: Page) => page.locator('#g-save-note');
 
@@ -76,9 +76,9 @@ test('all 54 can be previewed without equipping, then equipped, saved and worn i
         const before = localStorage.getItem(key);
         tile.click();
         const g = kartDev.garage();
-        if (g[slot] !== id || g.loadout[slot] === id || kartDev.look()[slot] === id || localStorage.getItem(key) !== before || tile.hasAttribute('data-worn')) wrong.push(`${slot} ${id} preview`);
+        if (g[slot] !== id || g.loadout[slot] === id || kartDev.worn()[slot] === id || localStorage.getItem(key) !== before || tile.hasAttribute('data-worn')) wrong.push(`${slot} ${id} preview`);
         equip.click();
-        if (kartDev.garage().loadout[slot] !== id || kartDev.look()[slot] !== id || JSON.parse(localStorage.getItem(key)!).look[slot] !== id || !tile.hasAttribute('data-worn')) wrong.push(`${slot} ${id} equip`);
+        if (kartDev.garage().loadout[slot] !== id || kartDev.worn()[slot] !== id || JSON.parse(localStorage.getItem(key)!).look[slot] !== id || !tile.hasAttribute('data-worn')) wrong.push(`${slot} ${id} equip`);
         n++;
       }
     }

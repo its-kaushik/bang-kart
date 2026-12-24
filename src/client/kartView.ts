@@ -5,7 +5,7 @@ import { contactShadowMaterial } from './arenaView';
 import type { Graphics } from './cel';
 import { createDriver } from './drivers';
 import { rookieNod } from './drivers/gestures';
-import { Batch } from './geometry';
+import { Batch, layFlat } from './geometry';
 import { contactPatch } from './textures';
 import { findBody, type BodyId } from './bodies';
 import { cleanLook, DEFAULT_LOOK, type Flair, type Look } from '../shared/net/looks';
@@ -272,9 +272,10 @@ export class KartView {
     this.lastFwd = forwardSpeed(k);
   }
 
-  update(k: KartState, input: KartInput, dt: number, time: number) {
-    this.root.position.set(k.x, 0, k.z);
-    this.root.rotation.y = k.yaw;
+  /** `slope` is the rise per metre towards +x of whatever it stands on. */
+  update(k: KartState, input: KartInput, dt: number, time: number, slope = 0) {
+    this.root.position.set(k.x, k.y, k.z);
+    layFlat(this.root, k.yaw, slope);
     if (dt <= 0) return;
     this.flashWait -= dt;
     if (this.flashLeft > 0 && (this.flashLeft -= dt) <= 0) this.unflash();

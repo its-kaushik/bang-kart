@@ -1,3 +1,4 @@
+import { sameLevel } from '../relief';
 import { SIM } from '../tuning';
 import { FLAMETHROWER as F, ticks } from './config';
 import { hurt } from './damage';
@@ -27,17 +28,19 @@ export function stepFires(world: World) {
   for (const s of world.fires) {
     for (const f of world.fighters) {
       if (!f.alive || f.id === s.victim || f.id === s.owner) continue;
-      if (Math.hypot(f.kart.x - s.x, f.kart.z - s.z) > F.trail.radius) continue;
-      if (exposed(world.arena, s.x, 0.3, s.z, f)) ignite(world, f, s.owner, 'trail');
+      if (!sameLevel(f.kart.y, s.y) || Math.hypot(f.kart.x - s.x, f.kart.z - s.z) > F.trail.radius) continue;
+      if (exposed(world.arena, s.x, s.y + 0.3, s.z, f)) ignite(world, f, s.owner, 'trail');
     }
   }
   for (const f of world.fighters) {
     if (!f.alive || f.trailing === 0) continue;
     f.trailing--;
-    const { x, z } = f.kart;
+    const { x, y, z, air } = f.kart;
+    // Nothing to burn up there.
+    if (air) continue;
     const last = world.fires.findLast((s) => s.victim === f.id);
-    if (last && Math.hypot(last.x - x, last.z - z) < F.trail.spacing) continue;
-    world.fires.push({ id: world.nextId++, owner: f.burnFrom, victim: f.id, x, z, age: 0 });
+    if (last && Math.hypot(last.x - x, last.y - y, last.z - z) < F.trail.spacing) continue;
+    world.fires.push({ id: world.nextId++, owner: f.burnFrom, victim: f.id, x, y, z, age: 0 });
     if (world.fires.length > F.trail.max) world.fires.shift();
   }
 }
