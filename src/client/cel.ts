@@ -1,6 +1,6 @@
 import {
   BackSide, BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshStandardMaterial, MeshToonMaterial,
-  ShaderMaterial, UniformsLib, UniformsUtils, type Object3D, type Texture,
+  ShaderMaterial, UniformsLib, UniformsUtils, type Object3D,
 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -29,9 +29,9 @@ const lighting = /* glsl */ `
   #endif
 `;
 
-function toon(source: MeshStandardMaterial, map: Texture | null) {
+function toon(source: MeshStandardMaterial) {
   const m = new MeshToonMaterial({
-    color: source.color, map, vertexColors: source.vertexColors, side: source.side,
+    color: source.color, map: source.map, vertexColors: source.vertexColors, side: source.side,
     emissive: source.emissive, emissiveIntensity: source.emissiveIntensity,
     transparent: source.transparent, opacity: source.opacity, depthWrite: source.depthWrite,
     polygonOffset: source.polygonOffset, polygonOffsetFactor: source.polygonOffsetFactor,
@@ -101,34 +101,23 @@ function ink(width: number, color: number) {
   });
 }
 
-/** Build both looks once. A switch changes references on the same animated scene. */
+/** Gives models their toon materials and ink outlines, sharing both between copies. */
 export class Graphics {
-  private swaps: ((cel: boolean) => void)[] = [];
   private materials = new Map<MeshStandardMaterial, MeshToonMaterial>();
   private hulls = new Map<BufferGeometry, BufferGeometry>();
   private heavy = ink(.006, 0x10132c);
   private fine = ink(.0048, 0x202441);
-  cel = true;
 
-  bind(swap: (cel: boolean) => void) {
-    this.swaps.push(swap);
-  }
-
-  only(object: Object3D) {
-    this.bind(on => { object.visible = on; });
-  }
-
-  shade(root: Object3D, floor?: Mesh, road?: Texture) {
+  /** Replaces every standard material under `root` with its toon version. */
+  shade(root: Object3D) {
     root.traverse(obj => {
       if (!(obj instanceof Mesh && obj.material instanceof MeshStandardMaterial)) return;
-      const original = obj.material;
-      let material = this.materials.get(original);
+      let material = this.materials.get(obj.material);
       if (!material) {
-        material = toon(original, obj === floor && road ? road : original.map);
-        this.materials.set(original, material);
+        material = toon(obj.material);
+        this.materials.set(obj.material, material);
       }
-      const cel = material;
-      this.bind(on => { obj.material = on ? cel : original; });
+      obj.material = material;
     });
   }
 
@@ -138,13 +127,6 @@ export class Graphics {
       geometry = hull(shape);
       this.hulls.set(shape, geometry);
     }
-    const line = new Mesh(geometry, heavy ? this.heavy : this.fine);
-    parent.add(line);
-    this.only(line);
-  }
-
-  set(cel: boolean) {
-    this.cel = cel;
-    for (const swap of this.swaps) swap(cel);
+    parent.add(new Mesh(geometry, heavy ? this.heavy : this.fine));
   }
 }

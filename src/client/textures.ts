@@ -9,41 +9,6 @@ const canvas = (w: number, h: number) => {
   return { c, g: c.getContext('2d')! };
 };
 
-/** Seamless asphalt: fine grain plus a few soft patches. */
-export function asphalt(repeatX: number, repeatY: number) {
-  const size = 512;
-  const { c, g } = canvas(size, size);
-  g.fillStyle = '#6d7480';
-  g.fillRect(0, 0, size, size);
-  let seed = 11;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 14; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const r = 60 + rand() * 90;
-    const tone = rand() < 0.5 ? '40,46,58' : '150,156,166';
-    for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
-      const grad = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
-      grad.addColorStop(0, `rgba(${tone},.09)`);
-      grad.addColorStop(1, `rgba(${tone},0)`);
-      g.fillStyle = grad;
-      g.fillRect(0, 0, size, size);
-    }
-  }
-  const img = g.getImageData(0, 0, size, size);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const n = (rand() - 0.5) * 26;
-    for (let j = 0; j < 3; j++) img.data[i + j] += n;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(repeatX, repeatY);
-  t.anisotropy = 8;
-  return t;
-}
-
 export interface SignStyle { fg: string; bg?: string; border?: string; lines: { text: string; size: number }[] }
 
 /** Text sign. Line sizes are fractions of the sign height; text shrinks to fit the width. */

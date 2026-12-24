@@ -7,7 +7,8 @@ export default defineConfig({
   workers: 6,
   timeout: 45_000,
   use: {
-    baseURL: 'http://localhost:5173',
+    // KART_URL=http://127.0.0.1:4173 tests the shared build instead.
+    baseURL: process.env.KART_URL ?? 'http://localhost:5173',
     channel: 'chrome',
     viewport: { width: 1280, height: 720 },
     // Some headless sessions cap even an empty tab at 30 Hz.

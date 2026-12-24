@@ -1,0 +1,152 @@
+import './hud.css';
+import { COMBAT, type WeaponId } from '../../shared/combat/config';
+import type { Fighter } from '../../shared/combat/types';
+import { WEAPONS } from '../../shared/combat/weapons';
+import { SIM } from '../../shared/tuning';
+import { ICONS, NO_ICON } from './icons';
+
+const HIT_TIME = 0.9;
+
+/** Temporary combat HUD. Reads the simulation and only touches the page when something changed. */
+export class CombatHud {
+  private root = document.getElementById('hud')!;
+  private seen = new Map<string, string>();
+  private hits: { el: HTMLElement; bearing: number; left: number }[];
+  private nextHit = 0;
+  private edge = 0;
+  private feedLeft = 0;
+  private cause = '';
+  private shoutLeft = 0;
+
+  constructor() {
+    this.root.innerHTML = `
+      <div class="edge"></div><div class="hits"><i></i><i></i><i></i><i></i></div>
+      <div class="kos card">KOs <b></b></div>
+      <div class="feed card" role="status"></div>
+      <div class="shout" role="status"></div>
+      <div class="down card" hidden><p></p><b></b></div>
+      <div class="gear">
+        <div class="weapon card"><div class="icon"></div><div><div class="name"></div><div class="count"></div><div class="fuel"><i></i></div></div></div>
+        <div class="health card"><div class="track"><i class="lost"></i><i class="now"></i></div><b></b></div>
+      </div>`;
+    this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
+    this.root.hidden = false;
+  }
+
+  private find = <T extends HTMLElement>(selector: string) => this.root.querySelector<T>(selector)!;
+  private changed(key: string, value: string) {
+    if (this.seen.get(key) === value) return false;
+    this.seen.set(key, value);
+    return true;
+  }
+  private replay(el: HTMLElement, name: string) {
+    el.classList.remove(name);
+    void el.offsetWidth;
+    el.classList.add(name);
+  }
+
+  /** `bearing` is the world direction toward whatever dealt the damage, or null when it was right on top. */
+  damaged(amount: number, bearing: number | null) {
+    this.edge = Math.min(1, this.edge + 0.15 + amount / 90);
+    if (bearing === null) return;
+    // Continuous damage from one side refreshes its marker instead of using them all.
+    const near = this.hits.find((h) => h.left > 0 && Math.abs(Math.atan2(Math.sin(h.bearing - bearing), Math.cos(h.bearing - bearing))) < 0.35);
+    const h = near ?? this.hits[this.nextHit++ % this.hits.length];
+    h.bearing = bearing;
+    h.left = HIT_TIME;
+  }
+
+  say(text: string) {
+    this.find('.feed').textContent = text;
+    this.feedLeft = 1.8;
+  }
+
+  /** Big, brief feedback above the kart. */
+  shout(text: string, look: 'six' | 'note' | 'miss') {
+    const el = this.find('.shout');
+    el.textContent = text;
+    el.className = `shout ${look}`;
+    this.replay(el, 'on');
+    this.shoutLeft = look === 'six' ? 1.1 : 0.9;
+  }
+
+  /** Lingering burn: a steady low glow rather than a hit. */
+  smoulder() {
+    this.edge = Math.max(this.edge, 0.3);
+  }
+
+  knockedOut(cause: string) {
+    this.cause = cause;
+  }
+
+  reset() {
+    this.edge = this.feedLeft = this.shoutLeft = 0;
+    for (const h of this.hits) h.left = 0;
+  }
+
+  update(f: Fighter, cameraYaw: number, dt: number) {
+    if (this.changed('kos', String(f.kos))) {
+      this.find('.kos b').textContent = String(f.kos);
+      if (f.kos) this.replay(this.find('.kos'), 'bump');
+    }
+    const hp = Math.ceil(f.hp);
+    if (this.changed('hp', String(hp))) {
+      const box = this.find('.health');
+      box.querySelector('b')!.textContent = String(hp);
+      for (const i of box.querySelectorAll<HTMLElement>('i')) i.style.transform = `scaleX(${f.hp / COMBAT.maxHp})`;
+      box.classList.toggle('mid', hp <= 60 && hp > 30);
+      box.classList.toggle('low', hp <= 30);
+    }
+    this.weapon(f.weapon, f.ammo);
+    const burning = f.alive && f.burn > 0;
+    if (this.changed('burn', String(burning))) this.find('.health').classList.toggle('burning', burning);
+
+    const wait = f.alive ? '' : String(Math.ceil(f.respawn / SIM.tickRate));
+    if (this.changed('down', wait + this.cause)) {
+      const down = this.find('.down');
+      down.hidden = f.alive;
+      down.querySelector('p')!.textContent = `${this.cause} Back in`;
+      down.querySelector('b')!.textContent = wait;
+    }
+
+    for (const h of this.hits) {
+      h.left = Math.max(0, h.left - dt);
+      const opacity = Math.min(1, h.left / (HIT_TIME * 0.5)).toFixed(2);
+      if (h.left <= 0 && h.el.style.opacity === '0') continue;
+      h.el.style.opacity = h.left > 0 ? opacity : '0';
+      // World yaw grows to the left, screen rotation to the right.
+      h.el.style.transform = `rotate(${(cameraYaw - h.bearing).toFixed(3)}rad)`;
+    }
+    this.edge = Math.max(0, this.edge - dt * 1.8);
+    const edge = (this.edge * 0.6).toFixed(2);
+    if (this.changed('edge', edge)) this.find('.edge').style.opacity = edge;
+    this.shoutLeft -= dt;
+    if (this.shoutLeft <= 0) this.find('.shout').classList.remove('on');
+    this.feedLeft -= dt;
+    if (this.changed('feed', String(this.feedLeft > 0))) this.find('.feed').classList.toggle('on', this.feedLeft > 0);
+  }
+
+  private weapon(id: WeaponId | null, ammo: number) {
+    const spec = id && WEAPONS[id];
+    const box = this.find('.weapon');
+    if (this.changed('weapon', id ?? '')) {
+      this.find('.icon').innerHTML = id ? ICONS[id] : NO_ICON;
+      this.find('.name').textContent = spec ? spec.name : 'Find a crate';
+      box.classList.toggle('empty', !id);
+      box.classList.toggle('shield', id === 'shield');
+      this.find('.fuel').hidden = spec?.unit !== 'ticks';
+      if (id) this.replay(box, 'pop');
+    }
+    const count = !spec ? '' : spec.unit === 'rounds' ? String(ammo) : (ammo / SIM.tickRate).toFixed(1);
+    if (this.changed('count', id + count)) {
+      const el = this.find('.count');
+      el.textContent = count;
+      if (spec) {
+        const small = document.createElement('small');
+        small.textContent = spec.unit === 'rounds' ? ` / ${spec.ammo}` : ' s left';
+        el.append(small);
+      }
+      if (spec?.unit === 'ticks') this.find('.fuel i').style.transform = `scaleX(${ammo / spec.ammo})`;
+    }
+  }
+}

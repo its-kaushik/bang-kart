@@ -5,15 +5,96 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 ## Status
 
 - **Milestone 1, driving: built and tested. Waiting for the user's playtest and approval.**
-- **Milestone 1.5, art direction: implemented and awaiting visual review.**
-- Milestones 2 to 5: not started. Do not start one until the user approves the one before it.
+- **Milestone 1.5, art direction: complete. The user chose cel shading as the only look on 2026-12-24, so the original look and its F1/F2 switch are gone.**
+- **Milestone 2A, weapons and combat practice: complete, as reported by the user on 2026-12-24.**
+- **Phase 2B, Batch 2B.1 (Gully Cricket, Jaldi Wahan Se Hato, MKB Aag): complete, as reported by the user.** Batches 2B.2 to 2B.4 are not started.
+- **Phase 2C.1, audio: implemented and tested. Waiting for the user's listening test.**
+- Milestones 3 to 5: not started. Do not start one until the user approves the one before it.
 
 ## Next action
 
-1. Review [the matched screenshots](graphics-comparison/index.html) and drive with F1 (original) and F2 (cel-shaded, default) in `npm run dev`.
-2. Confirm the look and driving feel before advancing. The requested graphics-reference.png was unavailable, so the art pass follows the written Option B description.
+Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
+
+## Phase 2C.1: audio (2026-12-24)
+
+**Escape** has volume and mute for master, meme voices and weapon effects, plus a streamer mode that drops explicit lines and their captions. **F8** opens the audio test panel: all 14 recordings, the five effects, per-file levels, mixed and simultaneous tests, sound direction and Stop all. Choices are saved in the browser.
+
+- `src/client/audio/`: `catalog.ts` reads `Kart_Meme_VO/audio/cues.json` and holds per-file gains; `mix.ts` distance, direction and who may speak; `manager.ts` playback; `combatAudio.ts` joins it to the game; `settings.ts`, `settingsPanel.ts`, `testPanel.ts`. `combat/cues.ts` turns combat events into cues. The simulation only gained `Fighter.uses`, a pickup counter.
+- **New item:** give its weapon the `power` number from `cues.json`, and its line loads and plays on first use. Add its effect files to `cues.json` and `public/audio/`, then send their keys from `cues.ts`.
+- One line at a time. Yours cuts in over anyone's. Other karts' lines are dropped, never queued, while someone speaks. They fade out by 25 m, effects by 45 m.
+- Flames drop 4 dB under a line and return over 120 ms. One-shot effects are not lowered. Recordings play unedited, at their own speed.
+- Only files for items in the game load at start. F8 loads the rest.
+- Levels started from the brief: voice 0.85, swing 0.5, hit 0.9, horn 0.32, flame 0.35, ignite 0.5. Master starts at 80%.
+
+Verified in headless Chrome on Apple M5: 98 simulation and audio tests, 41 browser tests. The browser tests decode the real files and measure output level. They cover one line per pickup, flame stopping on release, empty tank, knockout, reset, menu, blur and hidden tab, saved settings, a missing file, and no leftover sounds after 18 uses. A pile-up of four karts stayed below clipping.
+
+Not verified: how it sounds to a person, real tab switching (tests send the browser events), Safari and Firefox, and other players' voices in a real match. Dummies never use special items, so test those with F8.
+
+## Batch 2B.1: special weapons (2026-12-24)
+
+Keys: **7** Gully Cricket, **8** Jaldi Wahan Se Hato, **5** MKB Aag. **P** folds the practice panel. The shared link has all of it, and all three are in crates.
+
+| Try | Keys | Expect |
+| --- | --- | --- |
+| Return a rocket | 7, L, T, then Space | Swing when the rocket is about 8 m away for SIXER!. V repeats the rocket. |
+| Return a grenade | 7, L, G, then Space | Goes back the way the kart points, same fuse |
+| Horn against shots | 8, L, T or G, then Space | Shot turns round and is credited to you |
+| Horn and cover | 8, J, Space | Open dummy and mine move, the one behind the barrier does not |
+| Fire trail | 5, K, tap Space as the first kart passes | The second kart catches fire from the trail |
+| Shields | 5, K, C, then Space | No damage and no burn while shielded |
+| Usual practice | O | Dummies return to their normal places |
+
+Code:
+
+- `src/shared/combat/`: `weapons/bat.ts`, `weapons/horn.ts`, `weapons/flamethrower.ts`; `fire.ts` (ignition, burning floor, lingering damage); `deflect.ts` (ownership change); `practice.ts` (ordered dummy shots and drills). Numbers are in `config.ts` under `BAT`, `HORN` and `FLAMETHROWER`.
+- `src/client/combat/`: `sector.ts` (swing arc, reach marking, pressure ring), `blaze.ts`, `cues.ts` (sound triggers), `practiceTools.ts`.
+- The bat and horn have the same crate odds as every other weapon. This replaces the hold-back in `PHASE_2B.md`, by the user's decision.
+- Dummies shoot through the same controls and launch code as a player.
+
+Choices worth reviewing:
+
+- Bat reach is 3 m over about 137 degrees. The perfect window counts from the press to when the shot reaches the bat, so late swings still return it at normal speed. The HUD says whether a swing was early or late.
+- A grenade lying still has no speed to return, so the bat sends it off at 12 m/s or more, with a slight loft.
+- A deflected rocket starts its 3 s flight again and gets the usual 0.06 s of launch safety. Your own returned shot can still splash you off a nearby wall.
+- The horn also turns your own shots, and pushes up to 13 m/s per mine. A pushed mine stays live while it slides.
+- MKB Aag widens from 17 to 30 degrees either side over 1.5 s. Recoil is at most 3 m/s², so it slows acceleration but never moves a parked kart.
+- Fire trails cannot light the kart that left them or the flamethrower's user. Raising a shield does not put out a burn, but no damage lands while it is up.
+- During a drill, R and respawning return you to the drill's start.
+
+Sound was added in Phase 2C.1, above.
+
+Verified on Apple M5, macOS, headless Chrome: 89 simulation tests and 32 browser tests pass with no console errors. Mixed fights end identically at 30, 60 and 144 FPS. Scripted lap and weave still take 884 and 857 ticks. At 1080p, 15 s of continuous use held 60 FPS (99th percentile and worst frame both 16.8 ms).
+
+Not verified: feel, timing and balance by a person, other browsers, integrated graphics.
+
+## Milestone 2A: combat (2026-12-24)
+
+- `src/shared/combat/`: pure simulation. `config.ts` holds every balance number; `world.ts` is the tick (`stepWorld(world, inputs)`), crates and respawns; `weapons/` has one file per weapon plus the registry; `projectiles.ts`, `sweep.ts`, `damage.ts`, `contacts.ts` (kart bumping) and `practice.ts` (dummies).
+- `src/client/combat/`: `combatView.ts` turns world events into visuals; `fx.ts` pooled effects; `fighterView.ts`, `wreck.ts`, `crates.ts`, `models.ts`, `shake.ts`, `hud.ts`, `icons.ts`. `main.ts` only wires them.
+- To add a weapon: numbers in `config.ts`, a file in `weapons/`, a line in `weapons/index.ts`, a model and an icon.
+- For Milestone 3: inputs are controls only, crate rolls are seeded, damage settles together at the end of a tick, and all state except `arena` is plain data. Tests resume a fight identically from a JSON copy. There is no networking yet.
+- Unchanged: `kart.ts`, `tuning.ts`, `chaseCamera.ts`, solids and layout. `map.ts` gained 8 crate points and 7 more spawns. Scripted lap and weave tests take the same tick counts as before.
+
+Choices worth reviewing:
+
+- An armed kart leaves crates alone (from the brief). An active shield still fills the slot.
+- Karts now bump each other. Shields and spawn protection stop damage, not shoves.
+- Brief numbers used for rocket and grenade: 60 splash over 4 m, 100 within 2 m falling to zero at 6 m. Grenades drop beside a kart they hit and bounce off everything else.
+- Your own rocket, grenade and mines can hurt you and score nothing. A mine ignores you until you drive clear.
+- Spawn protection is 1.5 s and ends when you fire. Shots cannot leave over the perimeter wall.
+- Camera shake only rotates the view, by about one degree at most, and is off with reduced motion.
+
+Verified on Apple M5, macOS, headless Chrome, 1080p:
+
+- 57 simulation tests and 23 browser tests pass, with no console errors. Fights are identical at 30, 60 and 144 FPS.
+- Steady 60 FPS, 99th percentile 16.8 ms, during constant fighting. Uncapped: 660 FPS before combat, 598 driving with dummies, 592 fighting (99th percentile 3.0, 3.2 and 5.0 ms).
+- JavaScript 184 kB gzipped, was 164 kB.
+
+Not verified: weapon feel and balance by a person, other browsers, integrated graphics. The dummies never shoot, so being hit by an opponent was tested through development hooks and simulation only.
 
 ## Milestone 1.5 verification (2026-12-24)
+
+Written while the original look still existed. The before and after screenshots are in Git history (commit 3c36a72, `graphics-comparison/`).
 
 - No handling, camera, collision or map changes. The same scene, animated kart, effects and chase camera remain live across switches. `src/client/cel.ts` caches toon materials and outline hulls. Production uses the cel look only.
 - Type check, build, 17 simulation tests, production driving smoke test and comparison viewer passed. Verified three paired 1920 × 1080 screenshots with the game paused and camera state unchanged.
@@ -38,12 +119,14 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 
 Conventions: forward is `(sin yaw, cos yaw)` in `(x, z)`; steer +1 is right, which lowers yaw; yaw is never wrapped, so interpolation is safe. Solids are point-symmetric about the centre. Box `height` already feeds the camera sight-line test and can serve bombs and cover in Milestone 2.
 
-Development only: `window.kartDev` (state, place, script, info) and `?fps=30`. Neither is in the production build.
+Test and practice tools, in every build: `window.kartDev` (state, place, script, info, combat, equip, hurt, pose), number keys 0 to 8, the practice panel, `?dummies=0` and `?fps=30`.
 
 ## Decisions
 
+- The team link gets everything the local game has: practice panel, number keys, debug readout and every new item, including in crates. Never hold features back as development only (user, 2026-12-24). Online play in Milestone 3 will still need its own rule for these cheats.
+
 - No server or WebSocket proxy yet: Milestone 1 does not need one. `npm run dev` should start both processes from Milestone 3.
-- Space is reserved and does nothing until Milestone 2.
+- Space uses the equipped weapon. A quick tap between ticks still counts once.
 - Escape pauses solo practice. Online play must keep running (Milestone 3).
 - After blur or a menu, a held key must be pressed again. This prevents stuck keys.
 - `npm start` is Vite's preview server until the real server exists.

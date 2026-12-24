@@ -1,0 +1,169 @@
+import { SIM } from '../tuning';
+import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, ROCKET as R, ticks } from './config';
+import { explode, fighterById } from './damage';
+import { createHit, exposed, sweepCircle, sweepCover } from './sweep';
+import type { Arena, Fighter, Mine, Projectile, World } from './types';
+import { ROCKET_LIFE, ROCKET_SAFE } from './weapons/rocket';
+import { throwGrenade } from './weapons/grenade';
+
+const hit = createHit();
+const FUSE = ticks(G.fuse);
+const ARMED = ticks(L.armTime);
+const MINE_LIFE = ticks(L.life);
+
+/** Earliest kart met this tick, allowing for the kart's own movement. Returns its time or -1. */
+function sweepKarts(world: World, p: Projectile, radius: number, limit: number, found: { fighter: Fighter | null }) {
+  const { dt } = SIM;
+  let best = -1;
+  found.fighter = null;
+  for (const f of world.fighters) {
+    if (!f.alive || f.id === p.owner) continue;
+    const k = f.kart;
+    // Karts have already moved this tick, so step them back to where they started it.
+    const t = sweepCircle(p.x - (k.x - k.vx * dt), p.z - (k.z - k.vz * dt), (p.vx - k.vx) * dt, (p.vz - k.vz) * dt, radius);
+    if (t < 0 || t > limit || (best >= 0 && t >= best)) continue;
+    if (p.y + p.vy * dt * t > COMBAT.kartHeight) continue;
+    best = t;
+    found.fighter = f;
+  }
+  return best;
+}
+const found: { fighter: Fighter | null } = { fighter: null };
+
+/** Returns false once the rocket is gone. */
+function stepRocket(world: World, p: Projectile): boolean {
+  const { dt } = SIM;
+  const blocked = sweepCover(world.arena, p.x, p.y, p.z, p.vx * dt, 0, p.vz * dt, R.radius, hit);
+  const wall = hit.t;
+  const t = sweepKarts(world, p, COMBAT.hitRadius, wall, found);
+  const end = t >= 0 ? t : wall;
+  p.x += p.vx * dt * end;
+  p.z += p.vz * dt * end;
+  p.age++;
+  if (t < 0 && !blocked && p.age < ROCKET_LIFE) return true;
+  explode(world, p.x, p.y, p.z, {
+    owner: p.owner, weapon: 'rocket', blast: R.blast, spareOwner: p.age <= ROCKET_SAFE,
+    direct: found.fighter ? { target: found.fighter, damage: R.directDamage } : undefined,
+  });
+  return false;
+}
+
+/** Moves a grenade one tick, bouncing off the floor and cover. Reports the hardest bounce speed. */
+export function flyGrenade(arena: Arena, p: Projectile): number {
+  p.vy -= G.gravity * SIM.dt;
+  let left: number = SIM.dt;
+  let hardest = 0;
+  // A few contacts per tick settle corners.
+  for (let i = 0; i < 4 && left > 1e-6; i++) {
+    const [ex, ey, ez] = [p.vx * left, p.vy * left, p.vz * left];
+    sweepCover(arena, p.x, p.y, p.z, ex, ey, ez, G.radius, hit);
+    let touched = hit.t < 1;
+    if (p.y + ey < G.radius) {
+      const floor = ey < 0 ? Math.max(0, (G.radius - p.y) / ey) : 0;
+      if (floor < hit.t) {
+        Object.assign(hit, { t: floor, nx: 0, ny: 1, nz: 0 });
+        touched = true;
+      }
+    }
+    p.x += ex * hit.t + hit.nx * (touched ? 1e-4 : 0);
+    p.y += ey * hit.t + hit.ny * (touched ? 1e-4 : 0);
+    p.z += ez * hit.t + hit.nz * (touched ? 1e-4 : 0);
+    if (!touched) break;
+    hardest = Math.max(hardest, reflect(p, hit.nx, hit.ny, hit.nz));
+    left *= 1 - hit.t;
+  }
+  return hardest;
+}
+
+function reflect(p: Projectile, nx: number, ny: number, nz: number): number {
+  const into = -(p.vx * nx + p.vy * ny + p.vz * nz);
+  if (into <= 0) return 0;
+  // Resting contact neither bounces nor drags, so it rolls smoothly to a stop.
+  const hard = into > 1;
+  const back = into * (hard ? 1 + G.bounce : 1);
+  p.vx += nx * back;
+  p.vy += ny * back;
+  p.vz += nz * back;
+  const keep = hard ? G.slide : 0.97;
+  if (ny > 0.5) {
+    p.vx *= keep;
+    p.vz *= keep;
+  }
+  return hard ? into : 0;
+}
+
+function stepGrenade(world: World, p: Projectile): boolean {
+  const t = sweepKarts(world, p, COMBAT.hitRadius, 1, found);
+  if (t >= 0 && found.fighter) {
+    const k = found.fighter.kart;
+    const d = Math.hypot(p.x - k.x, p.z - k.z) || 1;
+    const nx = (p.x - k.x) / d;
+    const nz = (p.z - k.z) / d;
+    const into = -((p.vx - k.vx) * nx + (p.vz - k.vz) * nz);
+    if (into > 0) {
+      p.vx += nx * into * (1 + G.kartBounce);
+      p.vz += nz * into * (1 + G.kartBounce);
+      world.events.push({ type: 'bounce', x: p.x, y: p.y, z: p.z, speed: into });
+    }
+  }
+  const speed = flyGrenade(world.arena, p);
+  if (speed > 0) world.events.push({ type: 'bounce', x: p.x, y: p.y, z: p.z, speed });
+  if (++p.age < FUSE) return true;
+  explode(world, p.x, p.y, p.z, { owner: p.owner, weapon: 'grenade', blast: G.blast });
+  return false;
+}
+
+/** Where a grenade thrown now would go off, plus evenly spaced points on the way. Changes nothing. */
+export function predictGrenade(arena: Arena, f: Fighter, path: { x: number; y: number; z: number }[]): Projectile {
+  const p = throwGrenade(f, -1);
+  for (let i = 0; i < FUSE; i++) {
+    const slot = Math.floor((i * path.length) / FUSE);
+    if (slot < path.length) Object.assign(path[slot], { x: p.x, y: p.y, z: p.z });
+    flyGrenade(arena, p);
+  }
+  return p;
+}
+
+export function stepProjectiles(world: World) {
+  world.projectiles = world.projectiles.filter((p) => (p.kind === 'rocket' ? stepRocket(world, p) : stepGrenade(world, p)));
+}
+
+/** Slides a pushed mine, stopping it against cover. */
+function slideMine(world: World, m: Mine) {
+  const speed = Math.hypot(m.vx, m.vz);
+  if (speed === 0) return;
+  const { dt } = SIM;
+  const blocked = sweepCover(world.arena, m.x, 0.2, m.z, m.vx * dt, 0, m.vz * dt, 0.35, hit);
+  m.x += m.vx * dt * hit.t;
+  m.z += m.vz * dt * hit.t;
+  const keep = blocked ? 0 : Math.max(0, 1 - (MINE_DRAG * dt) / speed);
+  m.vx *= keep;
+  m.vz *= keep;
+}
+
+export function stepMines(world: World) {
+  world.mines = world.mines.filter((m) => {
+    m.age++;
+    const [fromX, fromZ] = [m.x, m.z];
+    slideMine(world, m);
+    const owner = fighterById(world, m.owner);
+    if (!m.ownerLeft) {
+      m.ownerLeft = !owner?.alive || Math.hypot(owner.kart.x - m.x, owner.kart.z - m.z) > L.triggerRadius + 0.5;
+    }
+    if (m.age >= ARMED) {
+      for (const f of world.fighters) {
+        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft)) continue;
+        const { x, z, vx, vz } = f.kart;
+        const [ex, ez] = [vx * SIM.dt, vz * SIM.dt];
+        // Both may be moving.
+        if (sweepCircle(x - ex - fromX, z - ez - fromZ, ex - (m.x - fromX), ez - (m.z - fromZ), L.triggerRadius) < 0) continue;
+        if (!exposed(world.arena, m.x, 0.3, m.z, f)) continue;
+        explode(world, m.x, 0.3, m.z, { owner: m.owner, weapon: 'landmine', blast: L.blast });
+        return false;
+      }
+    }
+    if (m.age < MINE_LIFE) return true;
+    world.events.push({ type: 'mineExpired', x: m.x, z: m.z });
+    return false;
+  });
+}

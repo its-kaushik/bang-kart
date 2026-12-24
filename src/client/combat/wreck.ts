@@ -1,0 +1,100 @@
+import { CapsuleGeometry, CylinderGeometry, Group, Mesh, Vector3, type BufferGeometry, type Scene } from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import type { KartState } from '../../shared/kart';
+import type { Graphics } from '../cel';
+import { Batch } from '../geometry';
+import { frontWheel, glossPaint, mattPaint, rearWheel } from '../kartView';
+
+const LIFE = 1.9;
+const GRAVITY = 21;
+
+interface Piece { mesh: Mesh; home: Vector3; v: Vector3; spin: Vector3; rest: number }
+
+let common: { geometry: BufferGeometry; at: [number, number, number]; rest: number }[] | null = null;
+/** Unpainted parts, built once for all karts. */
+function parts() {
+  const DARK = 0x252b34;
+  const YELLOW = 0xf6b820;
+  return (common ??= [
+    { geometry: frontWheel(), at: [0.6, 0.3, 0.7], rest: 0.16 },
+    { geometry: frontWheel(), at: [-0.6, 0.3, 0.7], rest: 0.16 },
+    { geometry: rearWheel(), at: [0.66, 0.4, -0.64], rest: 0.2 },
+    { geometry: rearWheel(), at: [-0.66, 0.4, -0.64], rest: 0.2 },
+    { geometry: new Batch().add(new CapsuleGeometry(0.085, 0.98, 4, 10).rotateZ(Math.PI / 2), YELLOW).build(), at: [0, 0.3, 1.05], rest: 0.09 },
+    {
+      geometry: new Batch()
+        .add(new CylinderGeometry(0.035, 0.035, 0.95, 8), DARK, 0.31, 0, 0).add(new CylinderGeometry(0.035, 0.035, 0.95, 8), DARK, -0.31, 0, 0)
+        .add(new CapsuleGeometry(0.035, 0.6, 3, 8).rotateZ(Math.PI / 2), DARK, 0, 0.47, 0).build(),
+      at: [0, 1, -0.6], rest: 0.05,
+    },
+    { geometry: new Batch().add(new CylinderGeometry(0.075, 0.06, 0.52, 12), 0xaeb8c2).build(), at: [0.23, 0.84, -0.98], rest: 0.07 },
+  ]);
+}
+
+/** The pieces one kart breaks into. Cosmetic only: they are never part of the simulation. */
+export class Wreck {
+  private root = new Group();
+  private pieces: Piece[] = [];
+  private age = LIFE;
+
+  constructor(scene: Scene, paint: number, graphics: Graphics) {
+    const add = (geometry: BufferGeometry, at: [number, number, number], rest: number, painted = false) => {
+      const mesh = new Mesh(geometry, painted ? glossPaint() : mattPaint());
+      mesh.castShadow = true;
+      graphics.outline(mesh, geometry);
+      this.root.add(mesh);
+      this.pieces.push({ mesh, home: new Vector3(...at), v: new Vector3(), spin: new Vector3(), rest });
+    };
+    for (const p of parts()) add(p.geometry, p.at, p.rest);
+    const panel = (w: number, h: number, d: number) =>
+      new Batch().add(new RoundedBoxGeometry(w, h, d, 2, 0.05), paint).box(0xfff1d6, w * 0.2, h * 1.04, d * 0.8, 0, 0.005, 0).build();
+    const fender = panel(0.5, 0.16, 0.85);
+    add(fender, [0.6, 0.88, -0.64], 0.09, true);
+    add(fender, [-0.6, 0.88, -0.64], 0.09, true);
+    add(panel(0.56, 0.2, 0.8), [0, 0.5, 0.7], 0.11, true);
+    add(panel(1, 0.24, 0.3), [0, 0.5, -0.95], 0.13, true);
+    graphics.shade(this.root);
+    this.root.visible = false;
+    scene.add(this.root);
+  }
+
+  burst(k: KartState, vx: number, vz: number) {
+    this.age = 0;
+    this.root.visible = true;
+    const [s, c] = [Math.sin(k.yaw), Math.cos(k.yaw)];
+    for (const p of this.pieces) {
+      const x = p.home.x * c + p.home.z * s;
+      const z = -p.home.x * s + p.home.z * c;
+      p.mesh.position.set(k.x + x, p.home.y, k.z + z);
+      p.mesh.rotation.set(0, k.yaw, 0);
+      p.mesh.scale.setScalar(1);
+      const out = 4 + Math.random() * 3.5;
+      p.v.set(x * out + vx * 0.4 + Math.random() - 0.5, 6 + Math.random() * 5, z * out + vz * 0.4 + Math.random() - 0.5);
+      p.spin.set(Math.random() * 16 - 8, Math.random() * 16 - 8, Math.random() * 16 - 8);
+    }
+  }
+
+  update(dt: number) {
+    if (!this.root.visible) return;
+    this.age += dt;
+    if (this.age >= LIFE) return this.clear();
+    for (const { mesh, v, spin, rest } of this.pieces) {
+      v.y -= GRAVITY * dt;
+      mesh.position.addScaledVector(v, dt);
+      if (mesh.position.y < rest) {
+        mesh.position.y = rest;
+        v.set(v.x * 0.62, v.y < -1.5 ? -v.y * 0.42 : 0, v.z * 0.62);
+        spin.multiplyScalar(0.6);
+      }
+      mesh.rotation.x += spin.x * dt;
+      mesh.rotation.y += spin.y * dt;
+      mesh.rotation.z += spin.z * dt;
+      mesh.scale.setScalar(Math.min(1, (LIFE - this.age) / 0.35));
+    }
+  }
+
+  clear() {
+    this.age = LIFE;
+    this.root.visible = false;
+  }
+}

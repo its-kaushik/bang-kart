@@ -13,7 +13,8 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(({ page }) => expect(problems.get(page), 'console problems').toEqual([]));
 
-const open = async (page: Page, url = '/') => {
+// These tests measure driving, so they run without practice dummies in the way.
+const open = async (page: Page, url = '/?dummies=0') => {
   await page.goto(url);
   await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
 };
@@ -165,38 +166,19 @@ test('same inputs give the same drive at 30 and 60 rendered FPS', async ({ conte
     await page.close();
     return { end, fps: ((to.f - from.f) * 1000) / (to.t - from.t) };
   };
-  const slow = await drive('/?fps=30');
-  const fast = await drive('/');
+  const slow = await drive('/?fps=30&dummies=0');
+  const fast = await drive('/?dummies=0');
   console.log('fps', slow.fps.toFixed(1), fast.fps.toFixed(1));
   expect(slow.fps).toBeLessThan(35);
   expect(fast.fps).toBeGreaterThan(45);
   expect(slow.end).toEqual(fast.end);
 });
 
-test('switches graphics in motion and reuses warmed resources', async ({ page }) => {
+test('F1 and F2 do nothing: there is one look', async ({ page }) => {
   await open(page);
-  await page.keyboard.down('w');
-  await expect.poll(async () => (await state(page)).speed).toBeGreaterThan(5);
-  const moving = await state(page);
-  await page.keyboard.press('F1');
-  expect(await page.evaluate(() => kartDev.info().cel)).toBe(false);
-  await expect(page.locator('#debug')).toContainText('F1 Original');
-  await expect.poll(async () => (await state(page)).x).toBeGreaterThan(moving.x);
-  await page.keyboard.press('F2');
-  await expect(page.locator('#debug')).toContainText('F2 Cel-shaded');
-  expect(await page.evaluate(() => kartDev.input().throttle)).toBe(true);
-  await page.keyboard.up('w');
-  await page.keyboard.press('Escape');
-  const frozen = await state(page);
-  const cycle = () => page.evaluate(async () => {
-    for (const code of ['F1', 'F2']) {
-      window.dispatchEvent(new KeyboardEvent('keydown', { code }));
-      await new Promise(requestAnimationFrame);
-    }
-    const { geometries, textures } = kartDev.info();
-    return { geometries, textures };
-  });
-  const warmed = await cycle();
-  for (let i = 0; i < 10; i++) expect(await cycle()).toEqual(warmed);
-  expect(await state(page)).toEqual(frozen);
+  // Headless Chrome has no help page to open, so an ignored key is simply one nobody cancels.
+  const ignored = () => page.evaluate(() => ['F1', 'F2'].every((code) => dispatchEvent(new KeyboardEvent('keydown', { code, cancelable: true }))));
+  expect(await ignored()).toBe(true);
+  await expect(page.locator('#debug')).toContainText('fps');
+  await expect(page.locator('#debug')).not.toContainText(/F1|F2|Original|Cel/);
 });

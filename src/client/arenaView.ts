@@ -1,13 +1,12 @@
 import {
-  BackSide, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, FrontSide, Group,
-  HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry,
+  BackSide, BufferGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, FrontSide, Group,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry,
 } from 'three';
 import { CONTAINER, PAINT, type ArenaMap, type Solid } from '../shared/map';
 import { Batch, FloorPaint } from './geometry';
 import type { Graphics } from './cel';
-import { asphalt, depotPaving, summerSky, sign, type SignStyle } from './textures';
+import { depotPaving, summerSky, sign, type SignStyle } from './textures';
 
-const HAZE = 0xcfe3e6;
 const INK = 0x2a323d;
 const CONCRETE = 0xc9c5ba;
 const WHITE = 0xf4efe2;
@@ -61,20 +60,12 @@ function containerGeometry(length: number): BufferGeometry {
 export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics) {
   const root = new Group();
   scene.add(root);
-  scene.fog = new Fog(HAZE, 90, 330);
+  scene.fog = new Fog(0x99ddff, 32, 190);
 
-  // Sky and light: a clear, warm late afternoon.
-  const sky = new Mesh(new SphereGeometry(400, 24, 12), new ShaderMaterial({
-    side: BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new Color(0x4fa3d9) }, low: { value: new Color(HAZE) } },
-    vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'uniform vec3 top; uniform vec3 low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(.02, .55, h)), 1.);\n#include <colorspace_fragment>\n}',
-  }));
-  root.add(sky);
-  root.add(new HemisphereLight(0xd9efff, 0x9a8f80, 1.55));
   const sun = new DirectionalLight(0xffe6bd, 2.6);
   sun.position.set(-48, 72, 40);
   sun.castShadow = true;
+  sun.shadow.radius = .7;
   sun.shadow.mapSize.set(4096, 4096);
   Object.assign(sun.shadow.camera, { left: -66, right: 66, top: 56, bottom: -56, near: 10, far: 180 });
   sun.shadow.bias = -0.0004;
@@ -86,7 +77,7 @@ export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics) {
     vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
 
-  const floor = new Mesh(new PlaneGeometry(420, 420), new MeshStandardMaterial({ map: asphalt(60, 60), roughness: 0.95 }));
+  const floor = new Mesh(new PlaneGeometry(420, 420), new MeshStandardMaterial({ map: depotPaving() }));
   floor.rotation.x = -QUARTER;
   floor.receiveShadow = true;
   root.add(floor);
@@ -108,9 +99,9 @@ export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics) {
   root.add(new Mesh(buildSurroundings(long).build(), painted));
   addSigns(root, map);
 
-  addSummerDetails(root, map, graphics, painted);
-  graphics.shade(root, floor, depotPaving());
-  const summer = new ShaderMaterial({
+  addSummerDetails(root, map, painted);
+  graphics.shade(root);
+  const sky = new Mesh(new SphereGeometry(400, 24, 12), new ShaderMaterial({
     side: BackSide, depthWrite: false,
     uniforms: { panorama: { value: summerSky() } },
     vertexShader: `
@@ -134,15 +125,8 @@ export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics) {
         gl_FragColor = textureGrad(panorama, uv, dx, dy);
         #include <colorspace_fragment>
       }`,
-  });
-  const haze = new Fog(0x99ddff, 32, 190);
-  const originalFog = scene.fog;
-  const originalSky = sky.material;
-  graphics.bind(on => {
-    scene.fog = on ? haze : originalFog;
-    sky.material = on ? summer : originalSky;
-    sun.shadow.radius = on ? .7 : 1;
-  });
+  }));
+  root.add(sky);
 
   // Closed proxy boxes omit ribs and paint seams from the ink.
   const silhouettes = new Batch();
@@ -157,7 +141,7 @@ export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics) {
   graphics.outline(root, silhouettes.build(), false);
 }
 
-function addSummerDetails(root: Group, map: ArenaMap, graphics: Graphics, painted: MeshStandardMaterial) {
+function addSummerDetails(root: Group, map: ArenaMap, painted: MeshStandardMaterial) {
   const details = new Batch();
   for (const s of map.solids) {
     if (s.kind !== 'container') continue;
@@ -190,7 +174,6 @@ function addSummerDetails(root: Group, map: ArenaMap, graphics: Graphics, painte
   const trim = new Mesh(details.build(), painted);
   trim.receiveShadow = true;
   root.add(trim);
-  graphics.only(trim);
 
   const grove = new Batch();
   const leaf = new SphereGeometry(1, 8, 6);
@@ -217,7 +200,6 @@ function addSummerDetails(root: Group, map: ArenaMap, graphics: Graphics, painte
   const trees = new Mesh(grove.build(), painted);
   trees.castShadow = true;
   root.add(trees);
-  graphics.only(trees);
 }
 
 function addSolid(b: Batch, s: Solid, long: BufferGeometry, short: BufferGeometry) {

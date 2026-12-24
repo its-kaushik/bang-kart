@@ -1,0 +1,112 @@
+import { COMBAT, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
+import { exposed } from './sweep';
+import type { Fighter, World } from './types';
+
+export const fighterById = (world: World, id: number) => world.fighters.find((f) => f.id === id);
+
+/** Records damage. It takes effect when the tick settles. */
+export function hurt(world: World, target: Fighter, attacker: number, weapon: WeaponId, amount: number, x: number, z: number, burn = false) {
+  if (target.alive && amount > 0) world.pending.push({ target: target.id, attacker, weapon, amount, x, z, burn });
+}
+
+function shove(f: Fighter, x: number, z: number, speed: number) {
+  let dx = f.kart.x - x;
+  let dz = f.kart.z - z;
+  const d = Math.hypot(dx, dz);
+  if (d > 1e-3) {
+    dx /= d;
+    dz /= d;
+  } else {
+    dx = Math.sin(f.kart.yaw);
+    dz = Math.cos(f.kart.yaw);
+  }
+  f.kart.vx += dx * speed;
+  f.kart.vz += dz * speed;
+  f.kart.grip = Math.min(f.kart.grip, COMBAT.knockGrip);
+}
+
+/** Harmless push along a unit direction, for bats and horns. */
+export function push(f: Fighter, dx: number, dz: number, speed: number) {
+  const k = f.kart;
+  k.vx += dx * speed;
+  k.vz += dz * speed;
+  const over = Math.hypot(k.vx, k.vz) / MAX_KNOCK_SPEED;
+  if (over > 1) {
+    k.vx /= over;
+    k.vz /= over;
+  }
+  k.grip = Math.min(k.grip, COMBAT.knockGrip);
+}
+
+export interface ExplosionOptions {
+  owner: number;
+  weapon: WeaponId;
+  blast: Blast;
+  /** Kart struck directly, and what that costs it. */
+  direct?: { target: Fighter; damage: number };
+  /** The owner was still too close to launch safely. */
+  spareOwner?: boolean;
+}
+
+/** Damages and shoves every exposed kart once, using the highest damage that applies to it. */
+export function explode(world: World, x: number, y: number, z: number, o: ExplosionOptions) {
+  world.events.push({ type: 'explosion', weapon: o.weapon, x, y, z, radius: o.blast.radius });
+  for (const f of world.fighters) {
+    if (!f.alive || (o.spareOwner && f.id === o.owner)) continue;
+    const direct = o.direct?.target === f ? o.direct.damage : 0;
+    const d = Math.hypot(f.kart.x - x, f.kart.z - z, COMBAT.bodyHeight - y);
+    if (!direct && (d >= o.blast.radius || !exposed(world.arena, x, y, z, f))) continue;
+    const share = d <= o.blast.inner ? 1 : Math.max(0, 1 - (d - o.blast.inner) / (o.blast.radius - o.blast.inner));
+    hurt(world, f, o.owner, o.weapon, Math.max(direct, o.blast.damage * share), x, z);
+    shove(f, x, z, o.blast.knockback * share);
+  }
+}
+
+/** Applies all damage found this tick at once, so two karts can knock each other out. */
+export function settleDamage(world: World) {
+  for (const p of world.pending) {
+    const f = fighterById(world, p.target);
+    if (!f?.alive) continue;
+    const { target, attacker, weapon, x, z } = p;
+    if (f.shield > 0 || f.protection > 0) {
+      world.events.push({ type: 'blocked', target, attacker, weapon, x, z });
+      continue;
+    }
+    f.hp -= p.amount;
+    // Per-tick flame damage adds up in fractions, so absorb the rounding.
+    if (f.hp < 1e-6) f.hp = 0;
+    world.events.push({ type: 'damage', target, attacker, weapon, amount: p.amount, x, z, burn: p.burn });
+    if (f.hp === 0) knockOut(world, f, attacker, weapon);
+  }
+  world.pending.length = 0;
+}
+
+function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) {
+  world.events.push({ type: 'ko', target: f.id, attacker, weapon, vx: f.kart.vx, vz: f.kart.vz });
+  f.alive = false;
+  f.respawn = ticks(COMBAT.respawnDelay);
+  f.deaths++;
+  f.kart.vx = f.kart.vz = f.kart.yawRate = 0;
+  clearWeapon(f);
+  clearBurn(f);
+  // Knocking yourself out scores nothing.
+  const scorer = attacker === f.id ? undefined : fighterById(world, attacker);
+  if (scorer) scorer.kos++;
+}
+
+export function clearWeapon(f: Fighter) {
+  f.weapon = null;
+  f.ammo = 0;
+  f.cooldown = 0;
+  f.shield = 0;
+  f.flaming = false;
+  f.heat = 0;
+  f.swing = 0;
+  f.struck = [];
+  f.announced = false;
+}
+
+export function clearBurn(f: Fighter) {
+  f.burn = f.burnFrom = f.trailing = 0;
+  f.scorched = false;
+}

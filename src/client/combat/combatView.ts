@@ -1,0 +1,462 @@
+import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, Color } from 'three';
+import { BAT, FLAMETHROWER, GRENADE, HORN, LANDMINE, ticks } from '../../shared/combat/config';
+import { fighterById } from '../../shared/combat/damage';
+import { predictGrenade } from '../../shared/combat/projectiles';
+import { createHit, sweepCover } from '../../shared/combat/sweep';
+import type { CombatEvent, CombatInput, Fighter, World } from '../../shared/combat/types';
+import { WEAPONS } from '../../shared/combat/weapons';
+import { flameAngle } from '../../shared/combat/weapons/flamethrower';
+import type { KartState } from '../../shared/kart';
+import { lerp } from '../../shared/math';
+import { SIM } from '../../shared/tuning';
+import type { Graphics } from '../cel';
+import type { ChaseCamera } from '../chaseCamera';
+import { KartView } from '../kartView';
+import { Blaze } from './blaze';
+import { Crates } from './crates';
+import { FighterView } from './fighterView';
+import { CombatFx, PALETTE } from './fx';
+import type { CombatHud } from './hud';
+import { MINE_IDLE, MINE_LIT, WeaponModels } from './models';
+import { ReachMarker, Shockwaves } from './sector';
+import { CameraShake } from './shake';
+
+export interface Livery { paint: number; accent: number }
+
+const MUZZLE = 1;
+const BAT_ZONE = { reach: BAT.reach, halfAngle: BAT.halfArc };
+const HORN_ZONE = { reach: HORN.range, halfAngle: HORN.halfAngle };
+const ARC_DOTS = 12;
+const spread = (n: number) => (Math.random() - 0.5) * 2 * n;
+
+/** Reuses models for things that come and go, matched to simulation ids. */
+class Pool<T> {
+  private free: T[] = [];
+  readonly used = new Map<number, T>();
+  constructor(private make: () => T, private show: (item: T, on: boolean) => void, warm: number) {
+    for (let i = 0; i < warm; i++) this.add();
+  }
+  private add() {
+    const item = this.make();
+    this.show(item, false);
+    this.free.push(item);
+  }
+  sync(items: readonly { id: number }[]) {
+    for (const [id, item] of this.used) {
+      if (items.some((i) => i.id === id)) continue;
+      this.show(item, false);
+      this.used.delete(id);
+      this.free.push(item);
+    }
+    for (const { id } of items) {
+      if (this.used.has(id)) continue;
+      if (!this.free.length) this.add();
+      const item = this.free.pop()!;
+      this.show(item, true);
+      this.used.set(id, item);
+    }
+  }
+}
+
+/** Draws the combat world and turns its events into effects. Never changes the simulation. */
+export class CombatView {
+  readonly fx: CombatFx;
+  private shake = new CameraShake();
+  private views = new Map<number, FighterView>();
+  private previous = new Map<number, KartState>();
+  private shown = new Map<number, KartState>();
+  private inputs: ReadonlyMap<number, CombatInput> = new Map();
+  private crates: Crates;
+  private rockets: Pool<Mesh>;
+  private grenades: Pool<Mesh>;
+  private mines: Pool<ReturnType<WeaponModels['mine']>>;
+  private waves: Shockwaves;
+  private zone = new ReachMarker();
+  private blaze: Blaze;
+  private aim: Mesh<PlaneGeometry, ShaderMaterial>;
+  private dots: InstancedMesh;
+  private arc = Array.from({ length: ARC_DOTS }, () => ({ x: 0, y: 0, z: 0 }));
+  private matrix = new Matrix4();
+  private hit = createHit();
+  private time = 0;
+
+  constructor(
+    scene: Scene, graphics: Graphics, private world: World, private me: Fighter,
+    private chase: ChaseCamera, private hud: CombatHud, livery: (f: Fighter, index: number) => Livery,
+  ) {
+    const models = new WeaponModels(graphics);
+    world.fighters.forEach((f, i) => {
+      const { paint, accent } = livery(f, i);
+      this.views.set(f.id, new FighterView(scene, graphics, models, paint, accent, f !== me));
+      this.previous.set(f.id, { ...f.kart });
+      this.shown.set(f.id, { ...f.kart });
+    });
+    this.crates = new Crates(scene, world.pickups, graphics);
+    const mesh = (make: () => Mesh) => () => {
+      const m = make();
+      scene.add(m);
+      return m;
+    };
+    const showMesh = (m: Mesh, on: boolean) => { m.visible = on; };
+    this.rockets = new Pool(mesh(() => models.rocket()), showMesh, 4);
+    this.grenades = new Pool(mesh(() => models.grenade()), showMesh, 6);
+    this.mines = new Pool(() => {
+      const m = models.mine();
+      scene.add(m.root);
+      return m;
+    }, (m, on) => { m.root.visible = on; }, 6);
+
+    this.fx = new CombatFx(scene);
+    this.waves = new Shockwaves(scene);
+    this.blaze = new Blaze(scene);
+    scene.add(this.zone.mesh);
+    this.aim = new Mesh(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
+      uniforms: { time: { value: 0 }, red: { value: new Color(0xff4a2a) }, inner: { value: GRENADE.blast.inner / GRENADE.blast.radius } },
+      vertexShader: 'varying vec2 p; void main(){ p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: /* glsl */ `
+        varying vec2 p; uniform float time; uniform vec3 red; uniform float inner;
+        void main() {
+          float r = length(p);
+          float dash = step(.35, fract(atan(p.y, p.x) * 24. / 6.2831853 + time * .8));
+          float edge = step(.95, r) * step(r, 1.) * dash;
+          float kill = step(inner - .035, r) * step(r, inner);
+          float dot_ = step(r, .05);
+          float a = max(max(edge, kill) * .95, max(dot_, step(r, inner) * .22));
+          if (a < .01) discard;
+          gl_FragColor = vec4(red, a);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.aim.scale.setScalar(GRENADE.blast.radius);
+    this.aim.position.y = 0.04;
+    this.aim.visible = false;
+    this.dots = new InstancedMesh(new SphereGeometry(0.085, 8, 6), new MeshBasicMaterial({ color: 0xffe9d8, toneMapped: false }), ARC_DOTS);
+    this.dots.frustumCulled = false;
+    this.dots.visible = false;
+    scene.add(this.aim, this.dots);
+  }
+
+  shownKart(f: Fighter) {
+    return this.shown.get(f.id)!;
+  }
+
+  /** Jumps to the simulation's positions with no blending. */
+  snap(f: Fighter) {
+    Object.assign(this.previous.get(f.id)!, f.kart);
+    Object.assign(this.shown.get(f.id)!, f.kart);
+  }
+
+  /** Puts a kart back on screen at rest, undoing any wreckage. */
+  settle(f: Fighter) {
+    this.snap(f);
+    const view = this.views.get(f.id)!;
+    view.wreck.clear();
+    view.respawn(f.kart);
+  }
+
+  clear() {
+    this.fx.clear();
+    this.waves.clear();
+    this.shake.clear();
+    this.hud.reset();
+  }
+
+  /** Call right before each tick. */
+  beforeTick() {
+    for (const f of this.world.fighters) Object.assign(this.previous.get(f.id)!, f.kart);
+  }
+
+  /** Call right after each tick. Effects start here, so their density never depends on frame rate. */
+  afterTick(inputs: ReadonlyMap<number, CombatInput>) {
+    this.inputs = inputs;
+    for (const e of this.world.events) this.play(e);
+    for (const p of this.world.projectiles) {
+      if (p.kind !== 'rocket') continue;
+      // A shot sent back faster than it was launched burns brighter.
+      const look = Math.hypot(p.vx, p.vz) > p.launch * 1.05 ? PALETTE.flame : PALETTE.trail;
+      this.fx.puffs.add(look, p.x - p.vx * 0.012, p.y, p.z - p.vz * 0.012, spread(0.5), 0.3 + Math.random() * 0.4, spread(0.5), 0.17, 0.42, 0.7, 0.5, 1.5);
+    }
+    for (const f of this.world.fighters) {
+      if (!f.alive) continue;
+      const view = this.views.get(f.id)!;
+      if (f.contact.impact > 3) view.kart.hit(f.contact.impact);
+      if (f.flaming) this.flames(f);
+      if (f.burn > 0) this.burning(f);
+      this.ailing(f);
+    }
+  }
+
+  /** World position of a point on the equipped weapon, `ahead` metres along the barrel. */
+  private muzzle(k: KartState, ahead: number) {
+    const { x, y, z } = KartView.MOUNT;
+    const [s, c] = [Math.sin(k.yaw), Math.cos(k.yaw)];
+    return { x: k.x + x * c + (z + ahead) * s, y: y + 0.12, z: k.z - x * s + (z + ahead) * c };
+  }
+
+  private flames(f: Fighter) {
+    const k = f.kart;
+    const from = this.muzzle(k, 0.85);
+    const life = 0.36;
+    const angle = flameAngle(f);
+    // More flames as the cone opens, so it never looks thin.
+    const count = angle > (FLAMETHROWER.halfAngle + FLAMETHROWER.wideHalfAngle) / 2 ? 4 : 3;
+    for (let i = 0; i < count; i++) {
+      const yaw = k.yaw + spread(angle * 0.8);
+      const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+      sweepCover(this.world.arena, k.x, 0.75, k.z, s * FLAMETHROWER.range, 0, c * FLAMETHROWER.range, 0, this.hit);
+      // Fire visibly stops at the same cover that stops the damage.
+      const reach = Math.max(0.4, FLAMETHROWER.range * this.hit.t - 1);
+      const speed = reach / life;
+      this.fx.puffs.add(PALETTE.flame, from.x, from.y, from.z, s * speed + k.vx, spread(1.1) - 0.8, c * speed + k.vz,
+        0.12, 0.42 + Math.random() * 0.34, life + Math.random() * 0.06, 5, 0.1);
+    }
+  }
+
+  private burning(f: Fighter) {
+    if ((this.world.tick + f.id) % 4) return;
+    const k = f.kart;
+    this.fx.puffs.add(PALETTE.flame, k.x + spread(0.7), 0.6 + Math.random() * 0.5, k.z + spread(0.7), k.vx * 0.8, 2.2, k.vz * 0.8, 0.16, 0.36, 0.34, 3, 1);
+  }
+
+  /** Smoke, then fire, as a kart nears destruction. */
+  private ailing(f: Fighter) {
+    if (f.hp > 50) return;
+    const every = f.hp <= 25 ? 4 : 9;
+    if ((this.world.tick + f.id * 3) % every) return;
+    const k = f.kart;
+    const x = k.x - Math.sin(k.yaw) * 0.8;
+    const z = k.z - Math.cos(k.yaw) * 0.8;
+    this.fx.puffs.add(PALETTE.soot, x + spread(0.2), 1, z + spread(0.2), k.vx * 0.35, 1.8, k.vz * 0.35, 0.1, 0.27, 0.6, 1.4, 1.2);
+    if (f.hp <= 25) this.fx.puffs.add(PALETTE.flame, x + spread(0.3), 0.9, z + spread(0.3), k.vx * 0.8, 1.6, k.vz * 0.8, 0.2, 0.1, 0.25, 2, 1);
+  }
+
+  /** Closer blasts shake more. Nothing beyond about 30 m does. */
+  private rumble(x: number, z: number, strength: number) {
+    const d = Math.hypot(x - this.me.kart.x, z - this.me.kart.z);
+    this.shake.add(strength * Math.max(0, 1 - d / 30));
+  }
+
+  private play(e: CombatEvent) {
+    const { fx, me, world } = this;
+    const view = (id: number) => this.views.get(id)!;
+    const fighter = (id: number) => fighterById(world, id)!;
+    switch (e.type) {
+      case 'pickup': {
+        const k = fighter(e.fighter).kart;
+        this.crates.collect(e.pickup, k.x, k.z);
+        fx.collect(world.pickups[e.pickup].x, world.pickups[e.pickup].z);
+        break;
+      }
+      case 'pickupReady': {
+        const p = world.pickups[e.pickup];
+        fx.ring(p.x, p.z, 1.8, 0xffe14a, 0xa678ff);
+        break;
+      }
+      case 'fire': {
+        const k = fighter(e.fighter).kart;
+        view(e.fighter).fired();
+        if (e.weapon === 'bat') view(e.fighter).swing();
+        else if (e.weapon === 'horn') {
+          this.waves.blast(k.x, k.z, k.yaw);
+          const m = this.muzzle(k, 0.7);
+          fx.muzzle(m.x, m.y, m.z, 1.3);
+          view(e.fighter).kart.hit(7);
+          this.rumble(k.x, k.z, 0.7);
+        } else if (e.weapon === 'rocket') {
+          const m = this.muzzle(k, MUZZLE);
+          fx.muzzle(m.x, m.y, m.z, 1.1);
+          const back = this.muzzle(k, -0.7);
+          for (let i = 0; i < 5; i++) {
+            fx.puffs.add(PALETTE.smoke, back.x, back.y, back.z, -Math.sin(k.yaw) * 5 + spread(1.5), 0.5, -Math.cos(k.yaw) * 5 + spread(1.5), 0.12, 0.35, 0.4, 1, 4);
+          }
+          if (e.fighter === me.id) this.shake.add(0.3);
+        } else if (e.weapon === 'shield') fx.ring(k.x, k.z, 3, 0xffffff, 0x4fd6ff);
+        break;
+      }
+      case 'shot': {
+        const k = fighter(e.fighter).kart;
+        view(e.fighter).fired();
+        const m = this.muzzle(k, MUZZLE);
+        fx.muzzle(m.x, m.y, m.z, 0.6 + Math.random() * 0.2);
+        fx.tracer(m.x, m.y, m.z, e.tx, 0.75, e.tz);
+        if (e.hit !== 'none') fx.impact(e.tx, 0.8, e.tz, e.hit === 'kart' ? 0.7 : 0.45);
+        if (e.hit !== 'none') fx.sparks(e.tx, 0.8, e.tz, 3, 5);
+        if (e.fighter === me.id) this.shake.add(0.09);
+        break;
+      }
+      case 'batHit': {
+        view(e.fighter).struck(e.perfect);
+        fx.impact(e.x, e.y, e.z, e.perfect ? 2.2 : 1.1, e.perfect ? 0xffc02e : 0xffffff);
+        fx.sparks(e.x, e.y, e.z, e.perfect ? 18 : 7, e.perfect ? 12 : 7);
+        if (e.perfect) fx.ring(e.x, e.z, 4.5, 0xffffff, 0xffc02e, 0.4);
+        if (e.fighter !== me.id) break;
+        this.shake.add(e.perfect ? 0.6 : 0.3);
+        if (e.perfect) this.hud.shout('SIXER!', 'six');
+        else if (e.target !== 'kart') this.hud.shout(e.late > 0 ? 'Returned. A touch late' : 'Returned. A touch early', 'note');
+        break;
+      }
+      case 'batMiss':
+        if (e.fighter === me.id) this.hud.shout(e.early ? 'Missed! Too early' : 'Missed!', 'miss');
+        break;
+      case 'hornPush':
+        fx.impact(e.x, e.y, e.z, e.target === 'kart' ? 0.9 : 0.6, 0xffe14a);
+        if (e.target === 'kart') fx.sparks(e.x, e.y, e.z, 5, 6);
+        break;
+      case 'ignite': {
+        const k = fighter(e.target).kart;
+        fx.impact(k.x, 1, k.z, 1.4, 0xff8a24);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * 6.28;
+          fx.puffs.add(PALETTE.flame, k.x, 0.6, k.z, Math.cos(a) * 3 + k.vx, 2.5, Math.sin(a) * 3 + k.vz, 0.2, 0.55, 0.36, 2, 3);
+        }
+        break;
+      }
+      case 'activate':
+      case 'flameStart':
+      case 'flameStop':
+        // Heard rather than seen. See cues.ts.
+        break;
+      case 'bounce':
+        if (e.speed > 3) fx.impact(e.x, e.y, e.z, 0.3, 0xffffff);
+        break;
+      case 'explosion':
+        fx.explosion(e.x, e.y, e.z, e.radius);
+        this.rumble(e.x, e.z, 0.75);
+        break;
+      case 'mineExpired':
+        for (let i = 0; i < 4; i++) fx.puffs.add(PALETTE.smoke, e.x, 0.3, e.z, spread(1), 1, spread(1), 0.1, 0.3, 0.5);
+        break;
+      case 'damage': {
+        if (e.burn) {
+          view(e.target).smoulder();
+          if (e.target === me.id) this.hud.smoulder();
+          break;
+        }
+        view(e.target).damaged(e.amount);
+        if (e.target !== me.id) break;
+        const [dx, dz] = [e.x - me.kart.x, e.z - me.kart.z];
+        this.hud.damaged(e.amount, Math.hypot(dx, dz) > 0.3 ? Math.atan2(dx, dz) : null);
+        this.shake.add(Math.min(0.5, e.amount / 60));
+        break;
+      }
+      case 'blocked': {
+        const f = fighter(e.target);
+        if (f.shield > 0) view(e.target).blocked();
+        // Continuous fire would otherwise spark on every tick.
+        if (e.weapon === 'flamethrower' && world.tick % 8) break;
+        const a = Math.atan2(e.x - f.kart.x, e.z - f.kart.z);
+        fx.shieldHit(f.kart.x + Math.sin(a) * 1.7, 1, f.kart.z + Math.cos(a) * 1.7);
+        break;
+      }
+      case 'ko': {
+        const f = fighter(e.target);
+        view(e.target).destroy(f.kart, e.vx, e.vz);
+        fx.explosion(f.kart.x, 0.7, f.kart.z, 5);
+        this.rumble(f.kart.x, f.kart.z, 0.6);
+        const self = e.attacker === e.target;
+        const weapon = WEAPONS[e.weapon].noun ?? WEAPONS[e.weapon].name;
+        if (e.target === me.id) this.hud.knockedOut(self ? `Caught by your own ${weapon.toLowerCase()}.` : `${fighter(e.attacker).name} got you with a ${weapon.toLowerCase()}.`);
+        else if (e.attacker === me.id) this.hud.say(`You knocked out ${f.name}`);
+        break;
+      }
+      case 'respawn': {
+        const f = fighter(e.fighter);
+        this.snap(f);
+        view(e.fighter).respawn(f.kart);
+        fx.ring(f.kart.x, f.kart.z, 2.6, 0xffffff, 0x7fe9ff);
+        if (f === me) {
+          this.chase.snap(f.kart);
+          this.shake.clear();
+        }
+        break;
+      }
+      case 'bump':
+        if (e.speed > 3) {
+          fx.sparks(e.x, 0.5, e.z, Math.min(8, Math.round(e.speed / 2)), 5);
+          for (const id of [e.a, e.b]) view(id).kart.hit(e.speed);
+        }
+        break;
+      case 'weaponEmpty':
+        break;
+    }
+  }
+
+  /** Blends every kart and projectile between ticks. `alpha` runs from 0 to 1. */
+  update(alpha: number, dt: number) {
+    this.time += dt;
+    const { world, time } = this;
+    for (const f of world.fighters) {
+      const from = this.previous.get(f.id)!;
+      const shown = this.shown.get(f.id)!;
+      for (const key of Object.keys(shown) as (keyof KartState)[]) shown[key] = lerp(from[key], f.kart[key], alpha);
+      this.views.get(f.id)!.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time);
+    }
+    this.crates.update(world.pickups, dt, time);
+
+    const back = (1 - alpha) * SIM.dt;
+    this.rockets.sync(world.projectiles.filter((p) => p.kind === 'rocket'));
+    this.grenades.sync(world.projectiles.filter((p) => p.kind === 'grenade'));
+    for (const p of world.projectiles) {
+      const mesh = (p.kind === 'rocket' ? this.rockets : this.grenades).used.get(p.id)!;
+      mesh.position.set(p.x - p.vx * back, p.y - p.vy * back, p.z - p.vz * back);
+      if (p.kind === 'rocket') {
+        mesh.rotation.set(0, Math.atan2(p.vx, p.vz), time * 9, 'YXZ');
+      } else {
+        const speed = Math.hypot(p.vx, p.vz);
+        mesh.rotation.set(mesh.rotation.x + speed * dt * 0.9, Math.atan2(p.vx, p.vz), 0, 'YXZ');
+        // Throbs faster as the fuse burns down.
+        const t = p.age / ticks(GRENADE.fuse);
+        mesh.scale.setScalar(1 + 0.18 * t * Math.max(0, Math.sin(time * (14 + 30 * t))));
+      }
+    }
+    this.mines.sync(world.mines);
+    for (const m of world.mines) {
+      const { root, light } = this.mines.used.get(m.id)!;
+      const armed = m.age >= ticks(LANDMINE.armTime);
+      const t = Math.min(1, m.age / 9);
+      root.position.set(m.x - m.vx * back, (1 - t) * 0.6, m.z - m.vz * back);
+      const left = ticks(LANDMINE.life) - m.age;
+      const lit = armed && Math.floor(m.age / (left < 120 ? 5 : 16)) % 2 === 0;
+      light.material = lit ? MINE_LIT : MINE_IDLE;
+      light.scale.setScalar(lit ? 1.35 : 1);
+    }
+    this.aimGrenade();
+    this.markReach();
+    this.blaze.update(world.fires, time);
+    this.waves.update(dt);
+    this.fx.update(dt);
+  }
+
+  /** Floor marking for what the bat or horn in hand can reach. */
+  private markReach() {
+    const f = this.me;
+    const spec = f.weapon === 'bat' ? BAT_ZONE : f.weapon === 'horn' ? HORN_ZONE : null;
+    this.zone.mesh.visible = f.alive && spec !== null;
+    if (spec) this.zone.place(this.shown.get(f.id)!, spec.reach, spec.halfAngle);
+  }
+
+  private aimGrenade() {
+    const f = this.me;
+    const on = f.alive && f.weapon === 'grenade';
+    this.aim.visible = this.dots.visible = on;
+    if (!on) return;
+    const shown = this.shown.get(f.id)!;
+    const end = predictGrenade(this.world.arena, { ...f, kart: shown }, this.arc);
+    this.aim.position.x = end.x;
+    this.aim.position.z = end.z;
+    this.aim.material.uniforms.time.value = this.time;
+    this.arc.forEach((p, i) => this.dots.setMatrixAt(i, this.matrix.makeTranslation(p.x, p.y, p.z)));
+    this.dots.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Call after the chase camera has moved. */
+  afterCamera(dt: number) {
+    const { camera } = this.chase;
+    const e = camera.matrixWorld.elements;
+    this.shake.apply(camera, dt);
+    this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt);
+  }
+}
+
+const IDLE: CombatInput = { throttle: false, brake: false, steer: 0, handbrake: false, fire: false };

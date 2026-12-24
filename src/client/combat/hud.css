@@ -1,0 +1,71 @@
+#hud { position: fixed; inset: 0; pointer-events: none; font-weight: 800; user-select: none; }
+#hud .card {
+  background: var(--paper); border: 3px solid #14172e; border-radius: 14px; box-shadow: 0 4px 0 #14172e;
+}
+
+#hud .kos { position: absolute; top: 14px; left: 16px; display: flex; align-items: center; gap: 8px; padding: 5px 14px 3px 12px; font-size: 17px; }
+#hud .kos b { font-size: 30px; line-height: 1; min-width: 20px; text-align: center; }
+#hud .kos.bump b { animation: hud-pop .35s; }
+
+#hud .gear { position: absolute; right: 20px; bottom: 22px; width: 264px; display: grid; gap: 10px; }
+#hud .weapon { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 10px; padding: 7px; min-height: 78px; }
+#hud .icon { width: 62px; height: 62px; border-radius: 9px; background: #6a37d8; display: grid; place-items: center; }
+#hud .icon svg { width: 52px; height: 52px; overflow: visible; }
+#hud .weapon.empty .icon { background: #1d273322; }
+#hud .weapon.pop .icon { animation: hud-pop .4s; }
+#hud .name { font-size: 17px; line-height: 1.15; }
+#hud .count { font-size: 28px; line-height: 1; }
+#hud .count small { font-size: 15px; font-weight: 700; }
+#hud .weapon.empty .name { font-weight: 700; }
+#hud .fuel { height: 10px; margin-top: 3px; border-radius: 5px; background: #1d273333; overflow: hidden; }
+#hud .fuel i { display: block; height: 100%; background: #ff8a24; transform-origin: left; }
+#hud .weapon.shield .fuel i { background: #1f9fe6; }
+
+#hud .health { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 6px 12px 5px 8px; }
+#hud .track { position: relative; height: 22px; border-radius: 7px; background: #2b2f48; overflow: hidden; }
+#hud .track i { position: absolute; inset: 0; transform-origin: left; }
+#hud .track .lost { background: #fff; transition: transform .5s .18s; }
+#hud .track .now { background: linear-gradient(#5fe06b 50%, #35b84a 50%); }
+#hud .health.mid .now { background: linear-gradient(#ffb638 50%, #f0901c 50%); }
+#hud .health.low .now { background: linear-gradient(#ff5b45 50%, #dc3324 50%); }
+#hud .health b { font-size: 26px; line-height: 1; min-width: 44px; text-align: right; }
+
+#hud .hits { position: absolute; inset: 0; }
+#hud .hits i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+#hud .hits i::before {
+  content: ''; position: absolute; left: -95px; top: calc(-1 * min(36vh, 36vw)); width: 190px; height: 56px;
+  background: #ff3b2a; clip-path: polygon(50% 0, 100% 100%, 76% 80%, 50% 72%, 24% 80%, 0 100%);
+}
+#hud .hits { filter: drop-shadow(0 0 1.5px #14172e) drop-shadow(0 0 1.5px #14172e); }
+#hud .edge { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 90px 18px #ff2d1c; }
+
+#hud .down { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%); padding: 10px 30px 8px; text-align: center; }
+#hud .down p { margin: 0; font-size: 20px; line-height: 1.25; }
+#hud .down b { display: block; font-size: 60px; line-height: 1; }
+
+#hud .feed { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); padding: 4px 18px 2px; font-size: 19px; white-space: nowrap; opacity: 0; transition: opacity .2s; }
+#hud .feed.on { opacity: 1; }
+
+#hud .health.burning { border-color: #f0501a; box-shadow: 0 4px 0 #14172e, 0 0 0 4px #ffb638; }
+#hud .health.burning::before { content: 'On fire'; position: absolute; right: 12px; bottom: calc(100% - 4px); padding: 1px 10px 0; border-radius: 8px; background: #f0501a; color: #fff; font-size: 14px; }
+#hud .health { position: relative; }
+
+#hud .shout {
+  position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); opacity: 0; white-space: nowrap; font-size: 26px; line-height: 1;
+  color: #fff; -webkit-text-stroke: 7px #14172e; paint-order: stroke fill;
+}
+#hud .shout.on { opacity: 1; animation: hud-shout .3s; }
+#hud .shout.six { font-size: clamp(56px, 10vw, 104px); color: #ffd23a; -webkit-text-stroke-width: 14px; }
+#hud .shout.miss { font-size: 32px; color: #ff7a5c; }
+@keyframes hud-shout { 0% { transform: translate(-50%, -50%) scale(.4); } 60% { transform: translate(-50%, -50%) scale(1.15); } 100% { transform: translate(-50%, -50%) scale(1); } }
+
+@keyframes hud-pop { 0% { transform: scale(.4); } 55% { transform: scale(1.28); } 100% { transform: scale(1); } }
+@media (max-width: 760px), (max-height: 520px) {
+  #hud .gear { right: 10px; bottom: 12px; width: 206px; gap: 7px; }
+  #hud .weapon { grid-template-columns: 46px 1fr; min-height: 58px; padding: 5px; }
+  #hud .icon { width: 46px; height: 46px; }
+  #hud .icon svg { width: 40px; height: 40px; }
+  #hud .name { font-size: 14px; }
+  #hud .count { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { #hud * { animation: none !important; } }

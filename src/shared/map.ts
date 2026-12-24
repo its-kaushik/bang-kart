@@ -15,12 +15,16 @@ export interface Solid extends Box {
 
 export interface Spawn { x: number; z: number; yaw: number }
 
+export interface PickupPoint { x: number; z: number }
+
 export interface ArenaMap {
   name: string;
   halfX: number;
   halfZ: number;
   solids: Solid[];
+  /** The first is the practice start. */
   spawns: Spawn[];
+  pickups: PickupPoint[];
 }
 
 export const CONTAINER = { length: 12.2, short: 6.1, width: 2.44, height: 2.6 } as const;
@@ -87,5 +91,15 @@ export const DEPOT_07: ArenaMap = {
   halfX: HALF_X,
   halfZ: HALF_Z,
   solids,
-  spawns: [{ x: -26, z: 34, yaw: QUARTER }],
+  spawns: [
+    { x: -26, z: 34, yaw: QUARTER }, { x: 26, z: -34, yaw: -QUARTER },
+    { x: -26, z: -34, yaw: QUARTER }, { x: 26, z: 34, yaw: -QUARTER },
+    { x: -44, z: -4, yaw: Math.PI }, { x: 44, z: 4, yaw: 0 },
+    { x: 0, z: 15, yaw: Math.PI }, { x: 0, z: -15, yaw: 0 },
+  ],
+  // Mystery crates: two on the long straights, two in the end lanes, four around the crossing.
+  pickups: [
+    { x: -4, z: 34 }, { x: 4, z: -34 }, { x: -44, z: -20 }, { x: 44, z: 20 },
+    { x: -26, z: 0 }, { x: 26, z: 0 }, { x: -12, z: 10 }, { x: 12, z: -10 },
+  ],
 };

@@ -3,23 +3,38 @@ import '@fontsource/baloo-2/latin-700.css';
 import '@fontsource/baloo-2/latin-800.css';
 import '@fontsource/baloo-2/devanagari-800.css';
 import './style.css';
-import { NeutralToneMapping, PCFShadowMap, PMREMGenerator, Scene, WebGLRenderer } from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { NeutralToneMapping, PCFShadowMap, Scene, WebGLRenderer } from 'three';
 import { FixedLoop } from '../shared/fixedLoop';
-import { createEvents, createKart, forwardSpeed, NO_INPUT, sideSpeed, stepKart, type KartInput, type KartState } from '../shared/kart';
-import { DEPOT_07 } from '../shared/map';
+import type { WeaponId } from '../shared/combat/config';
+import { fighterById, hurt } from '../shared/combat/damage';
+import { addDummies, steerDummy } from '../shared/combat/practice';
+import type { CombatInput } from '../shared/combat/types';
+import { ITEM_IDS } from '../shared/combat/weapons';
+import { addFighter, createWorld, equip, NO_COMBAT_INPUT, spawnFighter, stepWorld } from '../shared/combat/world';
+import { createKart, forwardSpeed, sideSpeed, type KartInput } from '../shared/kart';
+import { DEPOT_07, PAINT } from '../shared/map';
 import { lerp } from '../shared/math';
 import { SIM } from '../shared/tuning';
+import { CombatAudio } from './audio/combatAudio';
+import { AudioManager } from './audio/manager';
+import { SettingsStore } from './audio/settings';
+import { buildSoundSettings } from './audio/settingsPanel';
+import { AudioTestPanel } from './audio/testPanel';
 import { buildArena } from './arenaView';
 import { Graphics } from './cel';
 import { ChaseCamera } from './chaseCamera';
+import { CombatHud } from './combat/hud';
+import { CombatView } from './combat/combatView';
+import { Cues } from './combat/cues';
+import { PracticeTools } from './combat/practiceTools';
 import { Effects } from './effects';
 import { Keyboard } from './input';
-import { KartView } from './kartView';
 import { softDisc } from './textures';
 import { DebugReadout, fail, Ui } from './ui';
 
 const MAX_PIXEL_RATIO = 1.5;
+const RED = { paint: 0xd9402b, accent: 0xff3024 };
+const DUMMY_COLOURS = [PAINT.teal, PAINT.orange, PAINT.pink, PAINT.green, PAINT.yellow];
 
 async function start() {
   // Signs are drawn to canvas, so the fonts must be ready. Never block play on them.
@@ -41,38 +56,43 @@ async function start() {
   renderer.shadowMap.type = PCFShadowMap;
 
   const scene = new Scene();
-  if (import.meta.env.DEV) {
-    const pmrem = new PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.28;
-    pmrem.dispose();
-  }
-
   const graphics = new Graphics();
   buildArena(scene, DEPOT_07, graphics);
-  const disc = softDisc();
-  const view = new KartView(0xd9402b, disc, graphics);
-  scene.add(view.root);
-  const effects = new Effects(scene, disc);
+  const effects = new Effects(scene, softDisc());
   const chase = new ChaseCamera(DEPOT_07.solids);
 
   const spawn = DEPOT_07.spawns[0];
-  const kart = createKart(spawn.x, spawn.z, spawn.yaw);
-  const previous: KartState = { ...kart };
-  const shown: KartState = { ...kart };
-  const events = createEvents();
+  const query = new URLSearchParams(location.search);
+  const world = createWorld(DEPOT_07, Date.now());
+  const player = addFighter(world, { name: 'You', at: spawn });
+  const { kart } = player;
+  // ?dummies=0 empties the arena for driving tests.
+  const dummies = query.get('dummies') === '0' ? [] : addDummies(world);
+  const combat = new CombatView(scene, graphics, world, player, chase, new CombatHud(), (f, i) => {
+    const colour = DUMMY_COLOURS[(i - 1) % DUMMY_COLOURS.length];
+    return f === player ? RED : { paint: colour, accent: colour };
+  });
+  const cues = new Cues(world, player.id);
+  const audio = new AudioManager(new SettingsStore());
+  const sound = new CombatAudio(audio, world, player, cues, (f) => combat.shownKart(f));
+  buildSoundSettings(audio);
+  // The game may stop ticking while the page is away, so it cannot be left to end its own loops.
+  addEventListener('blur', () => cues.silence());
+  document.addEventListener('visibilitychange', () => cues.silence());
+  const inputs = new Map<number, CombatInput>();
   const loop = new FixedLoop();
   let ticks = 0;
-  let input: KartInput = { ...NO_INPUT };
-  let script: ((tick: number) => KartInput) | null = null;
+  let input: CombatInput = { ...NO_COMBAT_INPUT };
+  let script: ((tick: number) => KartInput & { fire?: boolean }) | null = null;
 
   const reset = () => {
-    Object.assign(kart, createKart(spawn.x, spawn.z, spawn.yaw));
-    Object.assign(previous, kart);
-    Object.assign(shown, kart);
+    // A practice drill has its own starting spot.
+    spawnFighter(world, player, player.home ?? spawn);
+    combat.settle(player);
+    cues.silence();
     loop.reset();
     effects.clear();
-    view.settle(kart);
+    combat.clear();
     chase.snap(kart);
   };
   const ui = new Ui({
@@ -80,6 +100,7 @@ async function start() {
     menuChanged: (open) => {
       keyboard.enabled = !open;
       keyboard.clear();
+      cues.silence();
     },
   });
   const keyboard = new Keyboard({ reset, menu: () => ui.setMenu(!ui.menuOpen) });
@@ -96,28 +117,50 @@ async function start() {
   resize();
   reset();
 
-  // Warm the original shaders before play so the first F1 doesn't stall a turn.
-  if (import.meta.env.DEV) {
-    graphics.set(false);
-    renderer.compile(scene, chase.camera);
-  }
-  graphics.set(true);
+  // Build every shader now, so the first explosion does not stall.
+  renderer.compile(scene, chase.camera);
 
   const tick = () => {
-    Object.assign(previous, kart);
-    if (script) input = script(ticks);
-    stepKart(kart, input, DEPOT_07.solids, SIM.dt, events);
-    if (events.impact > 3) view.hit(events.impact);
-    effects.tick(kart, input, events, ticks++);
+    combat.beforeTick();
+    if (script) input = { fire: false, ...script(ticks) };
+    inputs.set(player.id, input);
+    for (const d of dummies) inputs.set(d.fighter.id, steerDummy(d));
+    stepWorld(world, inputs);
+    combat.afterTick(inputs);
+    cues.tick();
+    if (player.alive) effects.tick(kart, input, player.contact, ticks);
+    ticks++;
+    // A tap counts once, even when several ticks share a frame.
+    keyboard.ticked();
+    if (!script) input = keyboard.read();
   };
 
-  const debug = import.meta.env.DEV ? new DebugReadout() : null;
-  debug?.graphics(graphics.cel);
-  // Development only: ?fps=30 caps rendering to compare feel at lower frame rates.
-  const cap = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('fps')) || 0 : 0;
+  // Item picker, drills and dummy shots. Every build has them, so shared links play the same as a local one.
+  const practice = new PracticeTools({
+    scene, world, player, dummies, cues,
+    busy: () => ui.menuOpen,
+    moved: () => {
+      for (const f of world.fighters) combat.settle(f);
+      loop.reset();
+      effects.clear();
+      combat.clear();
+      cues.silence();
+      chase.snap(kart);
+    },
+  });
+
+  audio.onLine((v) => practice.caption(v.line));
+  const cameraYaw = () => {
+    const e = chase.camera.matrixWorld.elements;
+    return Math.atan2(-e[8], -e[10]);
+  };
+  const audioTest = new AudioTestPanel(audio, () => ({ x: kart.x, z: kart.z, yaw: cameraYaw() }));
+
+  const debug = new DebugReadout();
+  // ?fps=30 caps rendering to compare feel at lower frame rates.
+  const cap = Number(query.get('fps')) || 0;
   let last = performance.now();
   let cpu = 0;
-  let clock = 0;
 
   const frame = (now: number) => {
     requestAnimationFrame(frame);
@@ -128,45 +171,67 @@ async function start() {
     const begin = performance.now();
 
     if (!ui.menuOpen) {
-      clock += dt;
       if (!script) input = keyboard.read();
       const alpha = loop.advance(dt, tick);
-      for (const key of Object.keys(shown) as (keyof KartState)[]) shown[key] = lerp(previous[key], kart[key], alpha);
-      view.update(shown, input, dt, clock);
+      combat.update(alpha, dt);
       effects.frame(dt);
-      chase.update(shown, dt);
+      chase.update(combat.shownKart(player), dt);
+      combat.afterCamera(dt);
+      practice.frame(dt);
     }
+    sound.frame(cameraYaw());
+    audioTest.frame(dt);
     renderer.render(scene, chase.camera);
     cpu = lerp(cpu, performance.now() - begin, 0.1);
-    debug?.frame(elapsed, cpu, () =>
+    debug.frame(elapsed, cpu, () =>
       `speed  ${forwardSpeed(kart).toFixed(1)} m/s\nslide  ${sideSpeed(kart).toFixed(1)} m/s\ndraws  ${renderer.info.render.calls}  tris ${(renderer.info.render.triangles / 1000).toFixed(0)}k`);
   };
   requestAnimationFrame(frame);
 
-  if (import.meta.env.DEV) {
-    addEventListener('keydown', event => {
-      if (event.code !== 'F1' && event.code !== 'F2') return;
-      if (event.ctrlKey || event.altKey || event.metaKey) return;
-      event.preventDefault();
-      if (event.repeat) return;
-      graphics.set(event.code === 'F2');
-      debug?.graphics(graphics.cel);
-    });
-    Object.assign(window, {
-      kartDev: {
-        state: () => ({ ...kart, ticks, speed: forwardSpeed(kart), camera: chase.camera.position.toArray(), menu: ui.menuOpen }),
-        input: () => keyboard.read(),
-        place: (x: number, z: number, yaw: number) => {
-          Object.assign(kart, createKart(x, z, yaw));
-          Object.assign(previous, kart);
-          loop.reset();
-          chase.snap(kart);
-        },
-        script: (fn: ((tick: number) => KartInput) | null) => { ticks = 0; script = fn; },
-        info: () => ({ ...renderer.info.render, ...renderer.info.memory, cel: graphics.cel }),
+  // 1 to 8 equip an item, 0 empties the slot.
+  addEventListener('keydown', (event) => {
+    const n = /^Digit([0-8])$/.exec(event.code)?.[1];
+    if (!n || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.target instanceof HTMLInputElement || ui.menuOpen || !player.alive) return;
+    equip(player, n === '0' ? null : ITEM_IDS[Number(n) - 1]);
+  });
+  /** Every distinct geometry in the scene, seen yet or not. Constant unless something leaks. */
+  const builtGeometries = () => {
+    const all = new Set<unknown>();
+    scene.traverse((o) => { if ('geometry' in o) all.add(o.geometry); });
+    return all.size;
+  };
+  Object.assign(window, {
+    kartDev: {
+      state: () => ({ ...kart, ticks, speed: forwardSpeed(kart), camera: chase.camera.position.toArray(), menu: ui.menuOpen }),
+      input: () => keyboard.read(),
+      place: (x: number, z: number, yaw: number) => {
+        Object.assign(kart, createKart(x, z, yaw));
+        combat.snap(player);
+        loop.reset();
+        chase.snap(kart);
       },
-    });
-  }
+      script: (fn: ((tick: number) => KartInput) | null) => { ticks = 0; script = fn; },
+      /** A copy of the combat state, without the map. */
+      combat: () => { const { arena: _, ...state } = world; return structuredClone({ ...state, me: player }); },
+      practice,
+      audio,
+      equip: (weapon: WeaponId | null) => equip(player, weapon),
+      hurt: (id: number, amount: number, x: number, z: number) => {
+        const f = fighterById(world, id);
+        if (f) hurt(world, f, player.id, 'machineGun', amount, x, z);
+      },
+      /** Holds a dummy still at a spot. */
+      pose: (index: number, x: number, z: number, yaw = 0) => {
+        const d = dummies[index];
+        d.route = [];
+        spawnFighter(world, d.fighter, { x, z, yaw });
+        d.fighter.home = { x, z, yaw };
+        combat.snap(d.fighter);
+      },
+      info: () => ({ ...renderer.info.render, ...renderer.info.memory, built: builtGeometries() }),
+    },
+  });
 }
 
 void start();

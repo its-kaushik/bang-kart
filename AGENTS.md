@@ -12,7 +12,7 @@ Build an original, fast, browser-based multiplayer kart game. Keep driving respo
 ## Product decisions
 
 - Milestone 1 driving is the accepted baseline. Preserve steering, braking, grip, controls, camera, collision shapes and map layout unless the assignment explicitly changes them.
-- Milestone 1.5 uses option B, cel-shaded 3D. Use clean contours, two or three lighting bands, saturated colours and clear silhouettes. Keep the original and cel-shaded comparison modes until the owner approves removal. Preserve game state when switching. Compare from the same camera pose.
+- Milestone 1.5 uses option B, cel-shaded 3D. Use clean contours, two or three lighting bands, saturated colours and clear silhouettes. It is the only look: the owner approved removing the original on 2026-12-24. Compare visual changes from the same camera pose.
 - Milestone 2 starts with rocket, machine gun, mine and lobbed bomb in solo practice. Use the project brief for balance. Custom weapons, Indian meme cues, boosters and racing are ideas until explicitly assigned. Do not add them during unrelated work.
 - Later milestones cover private multiplayer, timed rounds and browser release. Keep the current milestone in PROGRESS.md. Do not advance it automatically.
 
@@ -51,7 +51,7 @@ Run relevant existing tests, type checks and builds for the changes. Use the rep
 
 | Area | Minimum useful check |
 | --- | --- |
-| Graphics | Same-view comparison, movement, wall approach and repeated style switching without resetting the kart |
+| Graphics | Same-view comparison, movement and wall approach |
 | Combat | Pickup contention, ammo, cooldowns, blocked shots, single damage application and respawn |
 | UI | Empty and armed states, damage and respawn, readable at small and large desktop sizes |
 | Multiplayer | Two independent clients, separate rooms, disconnect and reconnect |

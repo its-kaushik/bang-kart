@@ -8,6 +8,7 @@
   </head>
   <body>
     <canvas id="view" aria-label="Kart Arena game view"></canvas>
+    <div id="hud" hidden></div>
     <aside id="hint" hidden>
       <button id="hint-close" type="button" aria-label="Dismiss controls">×</button>
       <dl class="keys">
@@ -15,6 +16,7 @@
         <div><dt><kbd>S</kbd><kbd>↓</kbd></dt><dd>Brake, reverse</dd></div>
         <div><dt><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>Steer</dd></div>
         <div><dt><kbd>Shift</kbd></dt><dd>Handbrake slide</dd></div>
+        <div><dt><kbd>Space</kbd></dt><dd>Use weapon</dd></div>
         <div><dt><kbd>R</kbd></dt><dd>Reset kart</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Menu</dd></div>
       </dl>
@@ -25,6 +27,7 @@
         <button id="menu-resume" type="button">Resume</button>
         <button id="menu-reset" type="button">Reset kart</button>
         <button id="menu-hint" type="button">Show controls</button>
+        <fieldset id="menu-sound"><legend>Sound</legend></fieldset>
       </div>
     </div>
     <pre id="debug" hidden></pre>

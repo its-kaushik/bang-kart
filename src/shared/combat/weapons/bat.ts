@@ -1,0 +1,107 @@
+import { segmentHitsBox } from '../../collision';
+import { wrapAngle } from '../../math';
+import { SIM } from '../../tuning';
+import { BAT as B, COMBAT, ticks } from '../config';
+import { push } from '../damage';
+import { redirect } from '../deflect';
+import { exposed, sweepCircle, sweepCover } from '../sweep';
+import type { Fighter, Projectile, World } from '../types';
+import type { Weapon } from './weapon';
+import { announce, hit, useUp } from './weapon';
+
+const ACTIVE = ticks(B.active);
+const CENTRE = (B.active * SIM.tickRate) / 2;
+const PERFECT = (B.perfect * SIM.tickRate) / 2;
+
+/** A shot that is closing in from the front, for telling an early swing from a hopeless one. */
+function incoming(world: World, f: Fighter): boolean {
+  const { x, z, yaw, vx, vz } = f.kart;
+  return world.projectiles.some((p) => {
+    const [dx, dz] = [p.x - x, p.z - z];
+    return p.owner !== f.id && Math.hypot(dx, dz) < B.earlyRange && dx * (p.vx - vx) + dz * (p.vz - vz) < 0
+      && Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw)) < B.halfArc;
+  });
+}
+
+/** Returns one projectile if the bat meets it during this tick. */
+function returnShot(world: World, f: Fighter, p: Projectile) {
+  const { dt } = SIM;
+  const k = f.kart;
+  // The kart has already moved this tick and the shot has not, so step the kart back.
+  const rx = p.x - (k.x - k.vx * dt);
+  const rz = p.z - (k.z - k.vz * dt);
+  const mx = (p.vx - k.vx) * dt;
+  const mz = (p.vz - k.vz) * dt;
+  const closing = rx * mx + rz * mz < 0;
+  if (!closing && (p.kind === 'rocket' || p.owner === f.id)) return;
+  const t = sweepCircle(rx, rz, mx, mz, B.reach);
+  if (t < 0) return;
+  if (Math.abs(wrapAngle(Math.atan2(rx + mx * t, rz + mz * t) - k.yaw)) > B.halfArc) return;
+  const [ex, ey, ez] = [p.vx * dt * t, p.vy * dt * t, p.vz * dt * t];
+  if (p.y + ey > B.height) return;
+  // Neither the shot nor the bat reaches through cover.
+  if (sweepCover(world.arena, p.x, p.y, p.z, ex, ey, ez, 0, hit)) return;
+  const [x, y, z] = [p.x + ex, p.y + ey, p.z + ez];
+  if (world.arena.cover.some((box) => segmentHitsBox(k.x, COMBAT.bodyHeight, k.z, x, y, z, box, 0))) return;
+
+  // Ticks from contact to the middle of the swing. A shot met before the middle means the swing came late.
+  const late = CENTRE - (f.swing - 1 + t);
+  const perfect = Math.abs(late) <= PERFECT;
+  const arriving = Math.hypot(p.vx, p.vy, p.vz);
+  let speed = perfect ? Math.min(arriving * B.perfectBoost, p.launch * B.maxBoost) : arriving;
+  if (p.kind === 'grenade') speed = Math.max(speed, B.minGrenadeSpeed);
+  const loft = p.kind === 'grenade' ? B.grenadeLoft : 0;
+  const flat = Math.cos(loft) * speed;
+  Object.assign(p, { x, y, z });
+  redirect(p, f.id, Math.sin(k.yaw) * flat, Math.sin(loft) * speed, Math.cos(k.yaw) * flat);
+  f.struck.push(p.id);
+  world.events.push({ type: 'batHit', fighter: f.id, target: p.kind, perfect, late: late / SIM.tickRate, x, y, z });
+}
+
+function knockKart(world: World, f: Fighter, other: Fighter) {
+  const k = f.kart;
+  const dx = other.kart.x - k.x;
+  const dz = other.kart.z - k.z;
+  const d = Math.hypot(dx, dz);
+  if (d > B.reach + 0.3 || d < 1e-6) return;
+  const cover = Math.asin(Math.min(1, COMBAT.hitRadius / d));
+  if (Math.abs(wrapAngle(Math.atan2(dx, dz) - k.yaw)) > B.halfArc + cover * 0.5) return;
+  if (!exposed(world.arena, k.x, COMBAT.bodyHeight, k.z, other)) return;
+  push(other, dx / d, dz / d, B.knockback);
+  f.struck.push(other.id);
+  world.events.push({
+    type: 'batHit', fighter: f.id, target: 'kart', perfect: false, late: 0, x: k.x + dx * 0.6, y: 0.9, z: k.z + dz * 0.6,
+  });
+}
+
+export const bat: Weapon = {
+  name: 'Gully Cricket',
+  power: 16,
+  ammo: B.swings,
+  unit: 'rounds',
+  step(world, f, { pressed }) {
+    if (pressed && f.cooldown === 0 && f.ammo > 0) {
+      announce(world, f);
+      world.events.push({ type: 'fire', fighter: f.id, weapon: 'bat' });
+      f.protection = 0;
+      f.ammo--;
+      f.cooldown = ticks(B.interval);
+      f.swing = 1;
+      f.struck = [];
+    } else if (f.swing > 0 && ++f.swing > ACTIVE) {
+      if (!f.struck.length) world.events.push({ type: 'batMiss', fighter: f.id, early: incoming(world, f) });
+      f.swing = 0;
+    }
+    if (f.swing > 0) {
+      for (const p of world.projectiles) if (!f.struck.includes(p.id)) returnShot(world, f, p);
+      // Karts are struck once the bat has come round to the front.
+      if (f.swing > CENTRE - PERFECT) {
+        for (const other of world.fighters) {
+          if (other !== f && other.alive && !f.struck.includes(other.id)) knockKart(world, f, other);
+        }
+      }
+    }
+    // The last swing keeps the slot until its follow-through ends.
+    if (f.ammo === 0 && f.cooldown === 0) useUp(world, f);
+  },
+};

@@ -1,0 +1,60 @@
+import { segmentHitsBox } from '../../collision';
+import { wrapAngle } from '../../math';
+import { COMBAT, HORN as H } from '../config';
+import { push } from '../damage';
+import { redirect } from '../deflect';
+import type { Weapon } from './weapon';
+import { announce, spend } from './weapon';
+
+export const horn: Weapon = {
+  name: 'Jaldi Wahan Se Hato',
+  power: 13,
+  ammo: H.ammo,
+  unit: 'rounds',
+  step(world, f, { pressed }) {
+    if (!pressed || f.cooldown > 0) return;
+    const { x, z, yaw } = f.kart;
+    /** Outward direction and distance to a point in the wave, or null when it is missed or behind cover. */
+    const reach = (tx: number, ty: number, tz: number, size = 0) => {
+      const [dx, dz] = [tx - x, tz - z];
+      const d = Math.hypot(dx, dz);
+      if (d - size > H.range) return null;
+      if (d < 1e-6) return { dx: Math.sin(yaw), dz: Math.cos(yaw), d };
+      const cover = Math.asin(Math.min(1, size / d));
+      if (Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw)) > H.halfAngle + cover) return null;
+      if (world.arena.cover.some((box) => segmentHitsBox(x, H.height, z, tx, ty, tz, box, 0))) return null;
+      return { dx: dx / d, dz: dz / d, d };
+    };
+    announce(world, f);
+    world.events.push({ type: 'fire', fighter: f.id, weapon: 'horn' });
+
+    for (const o of world.fighters) {
+      if (o === f || !o.alive) continue;
+      const r = reach(o.kart.x, COMBAT.bodyHeight, o.kart.z, COMBAT.hitRadius);
+      if (!r) continue;
+      push(o, r.dx, r.dz, H.knockback * (1 - (1 - H.farShare) * Math.min(1, r.d / H.range)));
+      world.events.push({ type: 'hornPush', fighter: f.id, target: 'kart', x: o.kart.x, y: 0.9, z: o.kart.z });
+    }
+    for (const p of world.projectiles) {
+      const r = reach(p.x, p.y, p.z);
+      if (!r) continue;
+      if (p.kind === 'rocket') {
+        const speed = Math.hypot(p.vx, p.vz);
+        redirect(p, f.id, r.dx * speed, 0, r.dz * speed);
+      } else {
+        const speed = Math.max(H.grenadeSpeed, Math.hypot(p.vx, p.vz));
+        redirect(p, f.id, r.dx * speed, Math.max(p.vy, H.grenadeUp), r.dz * speed);
+      }
+      world.events.push({ type: 'hornPush', fighter: f.id, target: p.kind, x: p.x, y: p.y, z: p.z });
+    }
+    for (const m of world.mines) {
+      const r = reach(m.x, 0.3, m.z);
+      if (!r) continue;
+      m.vx = r.dx * H.mineSpeed;
+      m.vz = r.dz * H.mineSpeed;
+      world.events.push({ type: 'hornPush', fighter: f.id, target: 'mine', x: m.x, y: 0.3, z: m.z });
+    }
+    push(f, -Math.sin(yaw), -Math.cos(yaw), H.recoil);
+    spend(world, f, 0);
+  },
+};

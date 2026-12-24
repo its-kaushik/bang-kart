@@ -1,6 +1,6 @@
 import {
   CapsuleGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry,
-  Shape, SphereGeometry, TorusGeometry, type Texture,
+  MeshBasicMaterial, Shape, SphereGeometry, TorusGeometry, type BufferGeometry, type Material,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { forwardSpeed, sideSpeed, type KartInput, type KartState } from '../shared/kart';
@@ -15,6 +15,13 @@ const STEEL = 0xaeb8c2;
 const YELLOW = 0xf6b820;
 const CREAM = 0xfff1d6;
 const QUARTER = Math.PI / 2;
+
+const cache = new Map<string, unknown>();
+/** Karts share every model and material that does not depend on their paint. */
+function shared<T>(key: string, make: () => T): T {
+  if (!cache.has(key)) cache.set(key, make());
+  return cache.get(key) as T;
+}
 
 const rounded = (w: number, h: number, d: number, r = 0.06) => new RoundedBoxGeometry(w, h, d, 3, r);
 
@@ -34,6 +41,14 @@ function wheel(radius: number, width: number) {
   return b.build();
 }
 
+export const frontWheel = () => shared('frontWheel', () => wheel(0.3, 0.27));
+export const rearWheel = () => shared('rearWheel', () => wheel(0.38, 0.36));
+export const mattPaint = () => shared('matt', () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }));
+export const glossPaint = () => shared('gloss', () => new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.2 }));
+
+const FLASH = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+const FLASH_TIME = 0.07;
+
 /** An original depot runabout: wedge nose, tall roll hoop, amber beacon and chunky tyres. Faces +Z. */
 export class KartView {
   readonly root = new Group();
@@ -51,10 +66,18 @@ export class KartView {
   private bumpSpeed = 0;
   private lastFwd = 0;
   private turn = 0;
+  private skin: Mesh[] = [];
+  private flashed: { mesh: Mesh; material: Material | Material[] }[] = [];
+  private flashLeft = 0;
+  private flashWait = 0;
+  /** Equipped weapon models hang here, above the right rear wheel, and lean with the chassis. */
+  readonly mount = new Group();
+  static readonly MOUNT = { x: -0.66, y: 1.05, z: -0.42 } as const;
 
-  constructor(paint: number, disc: Texture, graphics: Graphics) {
-    const matt = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 });
-    const gloss = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.2 });
+  /** `accent` colours the wider rear fairings. */
+  constructor(paint: number, graphics: Graphics, accent = paint) {
+    const matt = mattPaint();
+    const gloss = glossPaint();
 
     const profile = new Shape();
     profile.moveTo(1.02, 0.2);
@@ -108,52 +131,64 @@ export class KartView {
     helmet.add(rounded(0.09, 0.05, 0.42, 0.02), YELLOW, 0, 0.345, -0.02);
     helmet.add(rounded(0.3, 0.1, 0.16, 0.04), CREAM, 0, -0.02, 0.14);
 
-    const mesh = (g: Batch, m: MeshStandardMaterial) => {
-      const out = new Mesh(g.build(), m);
+    const mesh = (key: string, g: Batch, m: MeshStandardMaterial) => {
+      const out = new Mesh(shared<BufferGeometry>(key, () => g.build()), m);
       out.castShadow = true;
       out.receiveShadow = true;
       return out;
     };
-    this.head.position.set(0, 1.08, -0.24);
-    this.head.add(mesh(helmet, gloss));
+    this.head.position.set(0, 1.13, -0.24);
+    this.head.scale.setScalar(1.39);
+    this.head.add(mesh('helmet', helmet, gloss));
     this.steering.position.set(0, 0.8, 0.24);
     this.steering.rotation.x = -0.75;
     const rim = new Batch().add(new TorusGeometry(0.14, 0.025, 8, 20), DARK).box(STEEL, 0.26, 0.03, 0.02, 0, 0, 0);
-    this.steering.add(mesh(rim, matt));
-    const beacon = new Mesh(new CapsuleGeometry(0.06, 0.05, 4, 12), new MeshStandardMaterial({ color: 0xff9d1c, emissive: 0xff7a00, emissiveIntensity: 1.6 }));
+    this.steering.add(mesh('rim', rim, matt));
+    const beacon = new Mesh(
+      shared('beacon', () => new CapsuleGeometry(0.06, 0.05, 4, 12)),
+      shared('beaconGlow', () => new MeshStandardMaterial({ color: 0xff9d1c, emissive: 0xff7a00, emissiveIntensity: 1.6 })),
+    );
     beacon.position.set(0, 1.58, -0.6);
-    const plate = new Mesh(new PlaneGeometry(0.42, 0.16), new MeshStandardMaterial({
+    const plate = new Mesh(shared('plate', () => new PlaneGeometry(0.42, 0.16)), shared('plateSign', () => new MeshStandardMaterial({
       map: sign(2.6, { fg: '#1d2733', bg: '#f6b820', border: '#1d2733', lines: [{ text: 'डिपो ०७', size: 0.8 }] }, 128),
-    }));
+    })));
     plate.position.set(0, 0.66, -1.036);
     plate.rotation.y = Math.PI;
-    this.chassis.add(mesh(body, gloss), mesh(trim, matt), mesh(driver, matt), this.head, this.steering, beacon, plate);
+    this.chassis.add(mesh(`body${paint}`, body, gloss), mesh('trim', trim, matt), mesh('driver', driver, matt), this.head, this.steering, beacon, plate);
 
-    const frontWheel = wheel(0.3, 0.27);
-    const rearWheel = wheel(0.38, 0.36);
     for (const s of [1, -1]) {
       const pivot = new Group();
       pivot.position.set(s * 0.6, 0.3, 0.7);
-      const spin = new Mesh(frontWheel, matt);
+      const spin = new Mesh(frontWheel(), matt);
       spin.castShadow = true;
+      spin.scale.x = 1.26;
       pivot.add(spin);
       this.front.push({ pivot, spin });
-      const back = new Mesh(rearWheel, matt);
-      back.position.set(s * 0.66, 0.38, -0.64);
+      const back = new Mesh(rearWheel(), matt);
+      back.position.set(s * 0.66, 0.41, -0.64);
+      back.scale.set(1.31, 1.09, 1.09);
       back.castShadow = true;
       this.rear.push(back);
       this.root.add(pivot, back);
     }
 
-    const blob = new Mesh(new PlaneGeometry(2.5, 3.1).rotateX(-QUARTER), contactShadowMaterial(disc));
+    const blob = new Mesh(
+      shared('blob', () => new PlaneGeometry(2.5, 3.1).rotateX(-QUARTER)), shared('patch', () => {
+        const m = contactShadowMaterial(contactPatch());
+        m.opacity = .56;
+        m.color.setHex(0x191632);
+        return m;
+      }),
+    );
     blob.position.y = 0.02;
+    blob.scale.setScalar(.83);
     this.root.add(this.chassis, blob);
 
     // Wider rear fairings, cream pinstripes, inset tail lamps and stack rims.
     const fairing = new Batch();
     for (const side of [-1, 1]) {
       const x = side * .64;
-      fairing.add(rounded(.51,.16,.9,.078), 0xff3024, x,.876,-.64,0,-.07);
+      fairing.add(rounded(.51,.16,.9,.078), accent, x,.876,-.64,0,-.07);
       fairing.add(rounded(.095,.025,.79,.012), CREAM, x,.953,-.64,0,-.07);
       fairing.add(rounded(.34,.108,.08,.04), DARK, x,.84,-1.065);
       fairing.add(rounded(.26,.063,.06,.03), 0xff4827, x,.842,-1.09);
@@ -161,24 +196,12 @@ export class KartView {
     }
     fairing.add(rounded(1.14,.14,.19,.065), paint,0,.405,-1.105);
     fairing.add(rounded(.56,.045,.04,.02), CREAM,0,.408,-1.187);
-    const shell = mesh(fairing, gloss);
-    this.chassis.add(shell);
-    graphics.only(shell);
-    const originalShadow = blob.material;
-    const patch = contactShadowMaterial(contactPatch());
-    patch.opacity = .56;
-    patch.color.setHex(0x191632);
-    graphics.bind(on => {
-      this.head.scale.setScalar(on ? 1.39 : 1);
-      this.head.position.y = on ? 1.13 : 1.08;
-      for (const wheel of this.rear) {
-        wheel.scale.set(on ? 1.31 : 1, on ? 1.09 : 1, on ? 1.09 : 1);
-        wheel.position.y = on ? .41 : .38;
-      }
-      for (const { spin } of this.front) spin.scale.x = on ? 1.26 : 1;
-      blob.scale.setScalar(on ? .83 : 1);
-      blob.material = on ? patch : originalShadow;
+    this.chassis.add(mesh(`fairing${paint},${accent}`, fairing, gloss));
+    this.root.traverse(obj => {
+      if (obj instanceof Mesh && obj !== blob) this.skin.push(obj);
     });
+    this.mount.position.set(KartView.MOUNT.x, KartView.MOUNT.y, KartView.MOUNT.z);
+    this.chassis.add(this.mount);
     this.root.traverse(obj => {
       if (obj instanceof Mesh && (obj.material === gloss || obj.material === matt || obj === beacon)) {
         graphics.outline(obj, obj.geometry);
@@ -191,7 +214,26 @@ export class KartView {
     this.bumpSpeed += Math.min(speed, 14) * 0.13;
   }
 
+  /** Turns the whole kart white for an instant. Sustained damage makes it flicker rather than stay white. */
+  flash() {
+    if (this.flashLeft > 0 || this.flashWait > 0) return;
+    this.flashLeft = FLASH_TIME;
+    this.flashWait = FLASH_TIME * 2.2;
+    for (const mesh of this.skin) {
+      this.flashed.push({ mesh, material: mesh.material });
+      mesh.material = FLASH;
+    }
+  }
+
+  private unflash() {
+    this.flashLeft = 0;
+    // A graphics switch may already have replaced the white material. Leave that alone.
+    for (const { mesh, material } of this.flashed) if (mesh.material === FLASH) mesh.material = material;
+    this.flashed.length = 0;
+  }
+
   settle(k: KartState) {
+    this.unflash();
     this.roll = this.pitch = this.bump = this.bumpSpeed = this.turn = 0;
     this.lastFwd = forwardSpeed(k);
   }
@@ -200,6 +242,8 @@ export class KartView {
     this.root.position.set(k.x, 0, k.z);
     this.root.rotation.y = k.yaw;
     if (dt <= 0) return;
+    this.flashWait -= dt;
+    if (this.flashLeft > 0 && (this.flashLeft -= dt) <= 0) this.unflash();
 
     const fwd = forwardSpeed(k);
     const accel = clamp((fwd - this.lastFwd) / dt, -35, 20);

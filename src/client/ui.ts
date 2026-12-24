@@ -20,8 +20,8 @@ export class Ui {
     // Keep Tab inside the open menu.
     this.menu.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
-      const buttons = [...this.menu.querySelectorAll('button')];
-      const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const buttons = [...this.menu.querySelectorAll<HTMLElement>('button, input')];
+      const i = buttons.indexOf(document.activeElement as HTMLElement);
       e.preventDefault();
       buttons[(i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
     });
@@ -55,17 +55,12 @@ export function fail(message: string) {
 export class DebugReadout {
   private box = el('debug');
   private stats = document.createTextNode('');
-  private mode = document.createElement('strong');
   private frames: number[] = [];
   private since = 0;
 
   constructor() {
-    this.box.replaceChildren(this.mode, this.stats);
+    this.box.replaceChildren(this.stats);
     this.box.hidden = false;
-  }
-
-  graphics(cel: boolean) {
-    this.mode.textContent = cel ? 'F2 Cel-shaded' : 'F1 Original';
   }
 
   frame(ms: number, cpuMs: number, info: () => string) {
@@ -74,7 +69,7 @@ export class DebugReadout {
     if (this.since < 500) return;
     const sorted = [...this.frames].sort((a, b) => a - b);
     const avg = this.since / this.frames.length;
-    this.stats.data = `\n${info()}\nframe  ${avg.toFixed(1)} ms  (${(1000 / avg).toFixed(0)} fps)\nworst  ${sorted[sorted.length - 1].toFixed(1)} ms\ncpu    ${cpuMs.toFixed(2)} ms`;
+    this.stats.data = `${info()}\nframe  ${avg.toFixed(1)} ms  (${(1000 / avg).toFixed(0)} fps)\nworst  ${sorted[sorted.length - 1].toFixed(1)} ms\ncpu    ${cpuMs.toFixed(2)} ms`;
     this.frames = [];
     this.since = 0;
   }

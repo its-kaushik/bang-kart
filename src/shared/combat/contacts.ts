@@ -1,0 +1,58 @@
+import { circleVsBox, type Contact } from '../collision';
+import { HANDLING } from '../tuning';
+import { COMBAT } from './config';
+import type { World } from './types';
+
+const contact: Contact = { nx: 0, nz: 0, depth: 0, px: 0, pz: 0 };
+const REACH = HANDLING.radius * 2;
+
+/** Kart-to-kart contact between equal masses. Finishes against solids, so nobody is pushed inside one. */
+export function stepContacts(world: World) {
+  const { fighters, arena } = world;
+  for (let pass = 0; pass < 4; pass++) {
+    let touched = false;
+    for (let i = 0; i < fighters.length; i++) for (let j = i + 1; j < fighters.length; j++) {
+      const [a, b] = [fighters[i], fighters[j]];
+      if (!a.alive || !b.alive) continue;
+      let nx = b.kart.x - a.kart.x;
+      let nz = b.kart.z - a.kart.z;
+      const d = Math.hypot(nx, nz);
+      if (d >= REACH) continue;
+      touched = true;
+      if (d > 1e-6) {
+        nx /= d;
+        nz /= d;
+      } else {
+        nx = 1;
+        nz = 0;
+      }
+      const half = (REACH - d) / 2 + 1e-4;
+      a.kart.x -= nx * half;
+      a.kart.z -= nz * half;
+      b.kart.x += nx * half;
+      b.kart.z += nz * half;
+      const closing = (a.kart.vx - b.kart.vx) * nx + (a.kart.vz - b.kart.vz) * nz;
+      if (closing <= 0) continue;
+      const push = (closing * (1 + COMBAT.bumpBounce)) / 2;
+      a.kart.vx -= nx * push;
+      a.kart.vz -= nz * push;
+      b.kart.vx += nx * push;
+      b.kart.vz += nz * push;
+      world.events.push({
+        type: 'bump', a: a.id, b: b.id, speed: closing, x: (a.kart.x + b.kart.x) / 2, z: (a.kart.z + b.kart.z) / 2,
+      });
+    }
+    if (!touched) return;
+    for (const { alive, kart } of fighters) {
+      if (!alive) continue;
+      for (const box of arena.solids) {
+        if (!circleVsBox(kart.x, kart.z, HANDLING.radius, box, contact)) continue;
+        kart.x += contact.nx * contact.depth;
+        kart.z += contact.nz * contact.depth;
+        const into = Math.min(0, kart.vx * contact.nx + kart.vz * contact.nz);
+        kart.vx -= contact.nx * into;
+        kart.vz -= contact.nz * into;
+      }
+    }
+  }
+}

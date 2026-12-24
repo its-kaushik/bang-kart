@@ -1,0 +1,32 @@
+#menu { z-index: 6; }
+#menu .panel { width: min(400px, 94vw); max-height: 96vh; overflow: auto; }
+#menu-sound { margin: 4px 0 0; padding: 10px 0 0; border: 0; border-top: 2px solid #1d273322; display: grid; gap: 7px; font-size: 15px; font-weight: 700; }
+#menu-sound legend { float: left; font-size: 19px; font-weight: 800; line-height: 1.1; }
+#menu-sound > div { display: grid; grid-template-columns: 1fr 74px; gap: 8px; align-items: center; }
+#menu-sound > div > label { display: grid; grid-template-columns: 112px 1fr 44px; gap: 8px; align-items: center; }
+#menu-sound button { padding: 4px 6px 2px; font-size: 14px; }
+#menu-sound button[aria-pressed='true'] { background: #d9311f; color: #fff; }
+#menu-sound .check { display: flex; gap: 8px; align-items: center; }
+#menu-sound output, #audio-test output { text-align: right; font-variant-numeric: tabular-nums; }
+#menu-sound input, #audio-test input { accent-color: #d9402b; min-width: 0; margin: 0; }
+#menu-sound input:focus-visible { outline: 3px solid #2b62c9; outline-offset: 2px; }
+
+#audio-test {
+  position: fixed; top: 12px; right: 12px; bottom: 12px; width: min(480px, 96vw); padding: 14px 16px; overflow: auto; z-index: 5;
+  background: #fff6e3; border-radius: 14px; box-shadow: 0 6px 24px #1d273366; font-size: 13px; font-weight: 600; user-select: none;
+}
+#audio-test header { display: flex; gap: 8px; align-items: center; }
+#audio-test h2 { flex: 1; margin: 0; font-size: 22px; line-height: 1; }
+#audio-test h3 { margin: 12px 0 5px; font-size: 15px; line-height: 1.1; }
+#audio-test p { margin: 8px 0 5px; min-height: 18px; }
+#audio-test button { padding: 5px 9px 3px; border-radius: 7px; background: #1d27331a; font-weight: 700; line-height: 1.15; }
+#audio-test button:hover { background: #1d273330; }
+#audio-test header button:first-of-type { background: #d9311f; color: #fff; }
+#audio-test .meter { height: 8px; border-radius: 4px; background: #1d273322; overflow: hidden; }
+#audio-test .meter i { display: block; height: 100%; background: #35b84a; transform: scaleX(0); transform-origin: left; }
+#audio-test .from { display: flex; gap: 8px; align-items: center; margin-top: 9px; }
+#audio-test select { font: inherit; padding: 2px 4px; }
+#audio-test .mixes { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+#audio-test .rows { display: grid; gap: 4px; margin-bottom: 8px; }
+#audio-test .rows > div { display: grid; grid-template-columns: 50px 1fr; gap: 8px; align-items: center; }
+#audio-test .rows label { display: grid; grid-template-columns: 1fr 100px 42px; gap: 8px; align-items: center; line-height: 1.15; }

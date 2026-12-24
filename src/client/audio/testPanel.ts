@@ -1,0 +1,144 @@
+import './audio.css';
+import { EFFECTS, voiceByKey, VOICES, type VoiceCue } from './catalog';
+import { button, slider } from './controls';
+import type { AudioManager, At } from './manager';
+import type { Ears } from './mix';
+
+const heading = (text: string) => Object.assign(document.createElement('h3'), { textContent: text });
+
+/** F8 test bench for every recording and mix rule. It uses the same calls as the game. */
+export class AudioTestPanel {
+  private root = document.createElement('section');
+  private status = document.createElement('p');
+  private meter = document.createElement('i');
+  private from = document.createElement('select');
+  private timers = new Set<number>();
+  private since = 1;
+
+  constructor(private audio: AudioManager, private ears: () => Ears) {
+    this.root.id = 'audio-test';
+    this.root.hidden = true;
+    const top = document.createElement('header');
+    top.append(Object.assign(document.createElement('h2'), { textContent: 'Audio test' }), button('Stop all sounds', () => this.stop()), button('Close (F8)', () => this.toggle()));
+    const bar = document.createElement('div');
+    bar.className = 'meter';
+    bar.append(this.meter);
+
+    this.from.append(...['You', 'Other kart, 8 m left', 'Other kart, 8 m right', 'Other kart, 20 m ahead', 'Other kart, 30 m ahead'].map((t, i) => new Option(t, String(i))));
+    const where = document.createElement('label');
+    where.className = 'from';
+    where.append('Heard from', this.from);
+
+    const mixes = document.createElement('div');
+    mixes.className = 'mixes';
+    mixes.append(
+      button('Bat: line, swing, hit', () => { this.say('gully_cricket'); this.effect('swing'); this.after(140, () => this.effect('hit')); }),
+      button('Horn: line and blast', () => { this.say('jaldi_hato'); this.effect('horn'); }),
+      button('Flame: line, 3 s fire, ignition', () => { this.say('mkb_aag'); this.burn(3000); this.after(500, () => this.effect('ignite')); }),
+      button('Pile-up: 4 karts at once', () => this.pileUp()),
+      button('Yours cuts off theirs', () => { this.say('freeze', this.spot(-1, 8)); this.after(600, () => this.say('gully_cricket', null)); }),
+      button('Theirs waits for yours', () => { this.say('jaldi_hato', null); this.after(300, () => this.say('decoy', this.spot(1, 8))); }),
+    );
+
+    const effects = document.createElement('div');
+    effects.className = 'rows';
+    for (const e of EFFECTS) {
+      effects.append(this.row(e.key, e.loop ? `${e.key} (2 s of the loop)` : e.key, e.asset, () => (e.loop ? this.burn(2000, e.key) : this.effect(e.key))));
+    }
+    const voices = document.createElement('div');
+    voices.className = 'rows';
+    for (const v of VOICES) voices.append(this.row(v.key, `#${v.id} ${v.name}: ${v.line}`, v.voice, () => this.say(v.key)));
+
+    const reset = button('Reset levels', () => {
+      audio.settings.change((s) => { s.trim = {}; });
+      for (const show of this.shows) show(1);
+    });
+    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Weapon effects'), effects, heading('Meme recordings'), voices, reset);
+    document.body.append(this.root);
+    // Buttons and sliders give focus back, so Space and arrows keep driving the kart.
+    this.root.addEventListener('click', (e) => { if (!(e.target instanceof HTMLSelectElement)) (document.activeElement as HTMLElement | null)?.blur(); });
+    this.from.onchange = () => this.from.blur();
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'F8') return;
+      e.preventDefault();
+      if (!e.repeat) this.toggle();
+    });
+  }
+  private shows: ((v: number) => void)[] = [];
+
+  toggle() {
+    this.root.hidden = !this.root.hidden;
+    if (this.root.hidden) return this.stop();
+    // Only opening this panel downloads recordings for items that are not in the game yet.
+    for (const v of VOICES) if (v.voice) void this.audio.load(v.voice);
+    for (const e of EFFECTS) void this.audio.load(e.asset);
+  }
+
+  private row(key: string, label: string, asset: string | null, play: () => void) {
+    const row = document.createElement('div');
+    const b = button('Play', play);
+    b.setAttribute('aria-label', `Play ${label}`);
+    b.disabled = !asset;
+    const level = slider(label, 2, this.audio.settings.now.trim[key] ?? 1, (v) => this.audio.settings.change((s) => { s.trim[key] = v; }));
+    this.shows.push(level.show);
+    row.append(b, level.row);
+    return row;
+  }
+
+  /** A point beside the listener. `side` is -1 for left, 1 for right and 0 for ahead. */
+  private spot(side: number, metres: number): At {
+    const { x, z, yaw } = this.ears();
+    const a = yaw - (side * Math.PI) / 2;
+    return { x: x + Math.sin(a) * metres, z: z + Math.cos(a) * metres };
+  }
+
+  private get at(): At {
+    return [null, this.spot(-1, 8), this.spot(1, 8), this.spot(0, 20), this.spot(0, 30)][Number(this.from.value)];
+  }
+
+  private say(key: string, at: At = this.at) {
+    this.audio.voice(voiceByKey(key) as VoiceCue, at);
+  }
+
+  private effect(key: string, at: At = this.at) {
+    this.audio.effect(key, at);
+  }
+
+  private burn(ms: number, key = 'flame', id = 'test', at: At = this.at) {
+    this.audio.stopLoop(id);
+    this.audio.loop(id, key, at);
+    this.after(ms, () => this.audio.stopLoop(id));
+  }
+
+  private pileUp() {
+    ['mkb_aag', 'absorb', 'lift', 'tow'].forEach((key, i) => this.say(key, i === 3 ? null : this.spot(i - 1, 8)));
+    for (let i = 0; i < 3; i++) {
+      this.burn(2500, 'flame', `test${i}`, this.spot(i - 1, 8 + i * 4));
+      this.after(i * 120, () => { this.effect('hit', this.spot(i - 1, 6)); this.effect('swing', null); });
+    }
+    this.effect('horn', null);
+    this.effect('ignite', this.spot(1, 5));
+  }
+
+  private after(ms: number, act: () => void) {
+    const t = window.setTimeout(() => { this.timers.delete(t); act(); }, ms);
+    this.timers.add(t);
+  }
+
+  private stop() {
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.clear();
+    this.audio.stopAll();
+  }
+
+  /** Call once per drawn frame. */
+  frame(dt: number) {
+    if (this.root.hidden) return;
+    this.meter.style.transform = `scaleX(${Math.min(1, this.audio.level()).toFixed(3)})`;
+    if ((this.since += dt) < 0.15) return;
+    this.since = 0;
+    const s = this.audio.stats();
+    const missing = Object.keys(s.files).filter((f) => s.files[f] === 'missing');
+    this.status.textContent = `Audio: ${s.context}. Playing ${s.sounds}${s.speaking ? ', speaking' : ''}${s.ducking ? ', effects lowered' : ''}.${missing.length ? ` Missing: ${missing.join(', ')}` : ''}`;
+  }
+}

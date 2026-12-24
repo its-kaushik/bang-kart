@@ -1,0 +1,169 @@
+import { SIM } from '../tuning';
+
+/**
+ * Every combat balance number lives here.
+ * Units are metres, seconds, radians and hit points unless a name says otherwise.
+ */
+export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn';
+
+/** Full damage inside `inner`, then a straight fall to zero at `radius`. */
+export interface Blast {
+  damage: number;
+  inner: number;
+  radius: number;
+  /** Speed added to a kart at the centre, in m/s. */
+  knockback: number;
+}
+
+export const ticks = (seconds: number) => Math.round(seconds * SIM.tickRate);
+
+export const COMBAT = {
+  maxHp: 100,
+  respawnDelay: 2,
+  /** Spawn protection. Ends early when the kart fires. */
+  protection: 1.5,
+  /** Hit circle for shots. Slightly larger than the physical kart, so near misses feel fair. */
+  hitRadius: 1.2,
+  /** Karts are treated as upright cylinders this tall. */
+  kartHeight: 1.7,
+  /** Height on the kart that cover must hide for it to be safe from fire and blasts. */
+  bodyHeight: 0.7,
+  /** Grip left right after a knock, so the shove is felt. It recovers with HANDLING.gripRecovery. */
+  knockGrip: 1.5,
+  /** Bounciness of kart-to-kart contact. */
+  bumpBounce: 0.25,
+  /** Never respawn this close to a live kart if another spot exists. */
+  spawnClearance: 4,
+} as const;
+
+export const PICKUPS = {
+  radius: 1.9,
+  respawn: 5,
+  /** Relative odds of each weapon. Zero keeps it out of crates. */
+  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1 } as Record<WeaponId, number>,
+} as const;
+
+export const ROCKET = {
+  ammo: 1,
+  speed: 42,
+  radius: 0.2,
+  height: 0.75,
+  /** Distance ahead of the kart centre where the rocket appears. */
+  muzzle: 1.3,
+  life: 3,
+  directDamage: 100,
+  /** A rocket that explodes sooner than this cannot hurt whoever fired it. */
+  safeTime: 0.06,
+  blast: { damage: 60, inner: 0, radius: 4, knockback: 11 } as Blast,
+} as const;
+
+export const MACHINE_GUN = {
+  ammo: 20,
+  damage: 10,
+  /** Seconds between rounds. */
+  interval: 0.1,
+  range: 48,
+  height: 0.75,
+} as const;
+
+export const GRENADE = {
+  ammo: 2,
+  cooldown: 0.4,
+  fuse: 1.6,
+  radius: 0.2,
+  /** Release height, forward speed on top of the kart's own, and upward speed. */
+  height: 1.25,
+  throwSpeed: 13,
+  throwUp: 6.5,
+  gravity: 18,
+  /** Speed kept across and along a surface after each bounce. */
+  bounce: 0.48,
+  slide: 0.74,
+  /** Bounciness off karts. None, so a well-aimed grenade drops beside its target. */
+  kartBounce: 0,
+  blast: { damage: 100, inner: 2, radius: 6, knockback: 15 } as Blast,
+} as const;
+
+export const LANDMINE = {
+  ammo: 3,
+  cooldown: 0.4,
+  /** Distance behind the kart centre. */
+  drop: 1.9,
+  armTime: 0.8,
+  life: 15,
+  triggerRadius: 2,
+  /** The oldest mine is retired beyond this many per kart. */
+  maxPerKart: 6,
+  blast: { damage: 100, inner: 2.4, radius: 4.5, knockback: 13 } as Blast,
+} as const;
+
+export const FLAMETHROWER = {
+  /** Seconds of fuel, used only while firing. */
+  fuel: 5,
+  damagePerSecond: 40,
+  range: 8,
+  /** Half of the cone's opening angle: at first, and after `widenTime` seconds of unbroken fire. */
+  halfAngle: 0.3,
+  wideHalfAngle: 0.52,
+  widenTime: 1.5,
+  /** Backward push in m/s², growing with the cone. Always weaker than the engine. */
+  recoil: 3,
+  /** Lingering burn, once the flames themselves have moved off. */
+  burnTime: 2,
+  burnPerSecond: 5,
+  /** Fire left behind by a kart that was lit directly. */
+  trail: { life: 1.5, spacing: 1.2, radius: 1.5, max: 24 },
+} as const;
+
+export const SHIELD = {
+  duration: 5,
+  /** The barrier cracks and flickers for this long before it goes. */
+  warning: 1.5,
+} as const;
+
+/** #16 Gully Cricket. */
+export const BAT = {
+  swings: 3,
+  /** The bat can connect for this long after a press, and perfectly in the middle of it. */
+  active: 0.25,
+  perfect: 0.1,
+  /** Shortest time between swings. */
+  interval: 0.45,
+  /** Reach from the kart centre, half of the arc, and the highest a ball can be. */
+  reach: 3,
+  halfArc: 1.2,
+  height: 2.8,
+  /** Speed gained on perfect contact, and its limit as a multiple of the original launch speed. */
+  perfectBoost: 1.5,
+  maxBoost: 2,
+  /** A grenade lying still has no speed to return, so it leaves at least this fast. */
+  minGrenadeSpeed: 12,
+  /** Upward angle of a returned grenade. */
+  grenadeLoft: 0.3,
+  /** Speed given to a kart that is hit. No damage. */
+  knockback: 12,
+  /** An attack this close when the swing ends means it was swung too early. */
+  earlyRange: 14,
+} as const;
+
+/** #13 Jaldi Wahan Se Hato. */
+export const HORN = {
+  ammo: 1,
+  range: 12,
+  /** Half of the 90 degree cone. */
+  halfAngle: Math.PI / 4,
+  height: 0.9,
+  recoil: 3.5,
+  /** Kart shove up close, fading to `farShare` of it at full range. No damage. */
+  knockback: 15,
+  farShare: 0.5,
+  /** Slowest a grenade leaves, and its upward speed. */
+  grenadeSpeed: 15,
+  grenadeUp: 4,
+  mineSpeed: 13,
+} as const;
+
+/** Friction on a mine that has been pushed, in m/s². */
+export const MINE_DRAG = 18;
+/** No bat or horn shove can leave a kart sliding faster than this, so none can tunnel through a wall. */
+export const MAX_KNOCK_SPEED = 30;

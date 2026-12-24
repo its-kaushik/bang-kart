@@ -1,0 +1,395 @@
+{
+  "version": 3,
+  "items": [
+    {
+      "id": 16,
+      "key": "gully_cricket",
+      "name": "Gully Cricket",
+      "line": "Sahi khel gaya!",
+      "activation": "first swing",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/gully_cricket.wav",
+      "voiceSlot": "audio/vo_original/gully_cricket.wav",
+      "effects": [
+        {
+          "key": "swing",
+          "asset": "audio/sfx/swing.wav",
+          "loop": false
+        },
+        {
+          "key": "hit",
+          "asset": "audio/sfx/hit.wav",
+          "loop": false
+        }
+      ],
+      "notes": "Play a swish for each swing. Add the crack only on contact. No further VO for the other swings.",
+      "recordingMatch": "Alternate",
+      "durationMs": 869
+    },
+    {
+      "id": 13,
+      "key": "jaldi_hato",
+      "name": "Jaldi Wahan Se Hato",
+      "line": "Jaldi wahan se hato!",
+      "activation": "shockwave fired",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/jaldi_hato.wav",
+      "voiceSlot": "audio/vo_original/jaldi_hato.wav",
+      "effects": [
+        {
+          "key": "horn",
+          "asset": "audio/sfx/horn.wav",
+          "loop": false
+        }
+      ],
+      "notes": "One horn blast per wave, not per target. Keep the thump under the shout.",
+      "recordingMatch": "Match",
+      "durationMs": 1227
+    },
+    {
+      "id": 6,
+      "key": "mkb_aag",
+      "name": "MKB Aag",
+      "line": "Maa ka bhosda, aag!",
+      "activation": "first fuel use",
+      "scope": "owner_and_nearby",
+      "explicit": true,
+      "voice": "audio/vo_original/mkb_aag.wav",
+      "voiceSlot": "audio/vo_original/mkb_aag.wav",
+      "effects": [
+        {
+          "key": "flame",
+          "asset": "audio/sfx/flame.wav",
+          "loop": true
+        },
+        {
+          "key": "ignite",
+          "asset": "audio/sfx/ignite.wav",
+          "loop": false
+        }
+      ],
+      "notes": "Loop only while firing. Play the pop on fresh ignition of a target, never per damage tick. Three trigger taps on one tank still have one line.",
+      "recordingMatch": "Match",
+      "durationMs": 1988
+    },
+    {
+      "id": 2,
+      "key": "chappal",
+      "name": "Legendary Chappal",
+      "line": "Ab tu gaya beta!",
+      "activation": "first throw",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/chappal.wav",
+      "voiceSlot": "audio/vo_original/chappal.wav",
+      "effects": [
+        {
+          "key": "spin_loop",
+          "asset": null,
+          "loop": true
+        },
+        {
+          "key": "slap",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "catch",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "Follow the slipper. No repeated VO on catches, golden form, copies or deflections.",
+      "recordingMatch": "Match",
+      "durationMs": 866
+    },
+    {
+      "id": 3,
+      "key": "parcel",
+      "name": "Pass the Parcel",
+      "line": "Abhi maza aayega na bhidu!",
+      "activation": "launch",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/parcel.wav",
+      "voiceSlot": "audio/vo_original/parcel.wav",
+      "effects": [
+        {
+          "key": "latch",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "tick",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "blast",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "Move one ticking source with the real carrier. Accelerate against remaining fuse time. Do not restart on transfer.",
+      "recordingMatch": "Match",
+      "durationMs": 1829
+    },
+    {
+      "id": 5,
+      "key": "tow",
+      "name": "Delhi Traffic Police",
+      "line": "Oye pols aa gayi pols!",
+      "activation": "hook fired",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/tow.wav",
+      "voiceSlot": "audio/vo_original/tow.wav",
+      "effects": [
+        {
+          "key": "hook",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "chain_loop",
+          "asset": null,
+          "loop": true
+        },
+        {
+          "key": "siren",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "release",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "One short siren on latch. Chain follows tension and stops on break, expiry or death.",
+      "recordingMatch": "Alternate",
+      "durationMs": 1448
+    },
+    {
+      "id": 12,
+      "key": "control",
+      "name": "Control Uday, Control",
+      "line": "Control… Control Uday!",
+      "activation": "confusion shot",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/control.wav",
+      "voiceSlot": "audio/vo_original/control.wav",
+      "effects": [
+        {
+          "key": "spring",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "squeal",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "One spring on hit. Tyre chirp on reversal. Keep engine and directional audio normal.",
+      "recordingMatch": "Wording variant",
+      "durationMs": 2150
+    },
+    {
+      "id": 1,
+      "key": "freeze",
+      "name": "Ruko Zara, Sabar Karo",
+      "line": "Ruko zara, sabar karo!",
+      "activation": "field begins",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/freeze.wav",
+      "voiceSlot": "audio/vo_original/freeze.wav",
+      "effects": [
+        {
+          "key": "freeze",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "clock_loop",
+          "asset": null,
+          "loop": true
+        },
+        {
+          "key": "unfreeze",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "One field sound even for ten projectiles. End the loop on release. Parcel ticking stays independent.",
+      "recordingMatch": "Match",
+      "durationMs": 2198
+    },
+    {
+      "id": 4,
+      "key": "double",
+      "name": "Paisa Double",
+      "line": "Paisa hi paisa hoga!",
+      "activation": "gate placement",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/double.wav",
+      "voiceSlot": "audio/vo_original/double.wav",
+      "effects": [
+        {
+          "key": "register",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "copy",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "Play register once. Rate-limit copy pops to one per 100 ms per gate.",
+      "recordingMatch": "Alternate",
+      "durationMs": 1411
+    },
+    {
+      "id": 9,
+      "key": "absorb",
+      "name": "Maaro Mujhe Maaro",
+      "line": "Maaro mujhe maaro!",
+      "activation": "absorption starts",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/absorb.wav",
+      "voiceSlot": "audio/vo_original/absorb.wav",
+      "effects": [
+        {
+          "key": "charge_loop",
+          "asset": null,
+          "loop": true
+        },
+        {
+          "key": "pulse",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "Let charge intensity follow absorbed damage. Use one release pulse.",
+      "recordingMatch": "Match",
+      "durationMs": 1058
+    },
+    {
+      "id": 7,
+      "key": "strike",
+      "name": "Airstrike",
+      "line": "Khatam! Bye bye! Tata!",
+      "activation": "strike confirmed",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/strike.wav",
+      "voiceSlot": "audio/vo_original/strike.wav",
+      "effects": [
+        {
+          "key": "danger",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "jet",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "impact",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "Targeted players hear a full two-second warning on confirmation. Cancelled aiming is silent. Keep warning audible under voice.",
+      "recordingMatch": "Wording variant",
+      "durationMs": 2188
+    },
+    {
+      "id": 8,
+      "key": "invisible",
+      "name": "Mr. India",
+      "line": "Mereko jaana padega!",
+      "activation": "cloak starts",
+      "scope": "owner",
+      "explicit": false,
+      "voice": "audio/vo_original/invisible.wav",
+      "voiceSlot": "audio/vo_original/invisible.wav",
+      "effects": [
+        {
+          "key": "shimmer",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "Private voice and shimmer. No remote activation audio or spatial cue revealing the kart. Keep normal engine noise and real Parcel timer.",
+      "recordingMatch": "Alternate",
+      "durationMs": 1938
+    },
+    {
+      "id": 14,
+      "key": "decoy",
+      "name": "Teen Guna Lagaan",
+      "line": "Yeh sab doglapan hai!",
+      "activation": "real kart splits",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/decoy.wav",
+      "voiceSlot": "audio/vo_original/decoy.wav",
+      "effects": [
+        {
+          "key": "split",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "confetti",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "One line for the entire group. No voice on swap. Clones never emit real Parcel ticks.",
+      "recordingMatch": "Match",
+      "durationMs": 1063
+    },
+    {
+      "id": 10,
+      "key": "lift",
+      "name": "Utha Le Re Baba",
+      "line": "Utha le re baba!",
+      "activation": "lift begins",
+      "scope": "owner_and_nearby",
+      "explicit": false,
+      "voice": "audio/vo_original/lift.wav",
+      "voiceSlot": "audio/vo_original/lift.wav",
+      "effects": [
+        {
+          "key": "lift",
+          "asset": null,
+          "loop": false
+        },
+        {
+          "key": "wind_loop",
+          "asset": null,
+          "loop": true
+        },
+        {
+          "key": "slam",
+          "asset": null,
+          "loop": false
+        }
+      ],
+      "notes": "Transition into rushing wind. Release wind before the single landing impact.",
+      "recordingMatch": "Match",
+      "durationMs": 1079
+    }
+  ],
+  "voicePolicy": "Original meme recordings only. Use only non-null voice paths. No generated, synthetic, re-enacted or fallback speech."
+}

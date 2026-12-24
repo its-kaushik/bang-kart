@@ -1,0 +1,51 @@
+import type { Hit } from '../sweep';
+import { createHit } from '../sweep';
+import { clearWeapon } from '../damage';
+import type { Fighter, World } from '../types';
+
+export interface Trigger {
+  /** Fire is down now. */
+  held: boolean;
+  /** Fire went down on this tick. */
+  pressed: boolean;
+}
+
+/** One equippable weapon. Add a file, then list it in `weapons/index.ts`. */
+export interface Weapon {
+  name: string;
+  /** What a knockout message calls it, when that differs from the name. */
+  noun?: string;
+  /** The owner's Phase 2B number. */
+  power?: number;
+  /** Starting `Fighter.ammo`. */
+  ammo: number;
+  /** How to read `Fighter.ammo`: a count of rounds, or ticks of use. */
+  unit: 'rounds' | 'ticks';
+  /** Runs every tick while equipped. */
+  step(world: World, f: Fighter, trigger: Trigger): void;
+}
+
+/** Shared scratch. Never keep a reference between calls. */
+export const hit: Hit = createHit();
+
+/** Reports the first use of the equipped item, once per pickup. */
+export function announce(world: World, f: Fighter) {
+  if (f.announced || !f.weapon) return;
+  f.announced = true;
+  world.events.push({ type: 'activate', fighter: f.id, weapon: f.weapon });
+}
+
+/** Takes the finished item out of the slot. */
+export function useUp(world: World, f: Fighter) {
+  if (!f.weapon) return;
+  world.events.push({ type: 'weaponEmpty', fighter: f.id, weapon: f.weapon });
+  clearWeapon(f);
+}
+
+/** Common bookkeeping for firing: ends spawn protection, spends ammo and empties the slot. */
+export function spend(world: World, f: Fighter, cooldown: number) {
+  f.protection = 0;
+  f.cooldown = cooldown;
+  f.ammo--;
+  if (f.ammo <= 0) useUp(world, f);
+}
