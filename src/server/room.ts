@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { COMBAT } from '../shared/combat/config';
-import { clearBurn, clearWeapon, fighterById } from '../shared/combat/damage';
+import { clearWeapon, fighterById } from '../shared/combat/damage';
 import type { CombatEvent, CombatInput, Fighter, World } from '../shared/combat/types';
 import { addFighter, chooseSpawn, createWorld, equip, revealCrates, spawnFighter, stepWorld } from '../shared/combat/world';
 import { DEFAULT_MAP, findMap, isMap } from '../shared/maps';
@@ -9,7 +9,7 @@ import { encodeWorld } from '../shared/net/codec';
 import type { Look } from '../shared/net/looks';
 import { uniqueName } from '../shared/net/names';
 import type { DevCommand, LeftReason, MemberView, Notice, Phase, ResultRow, RoomView, ServerToClient } from '../shared/net/protocol';
-import { endTick, FIRE_BIT, inputAt, rank } from '../shared/net/rules';
+import { endTick, FIRE_BIT, held, inputAt, rank } from '../shared/net/rules';
 import { createKart } from '../shared/kart';
 import { SIM } from '../shared/tuning';
 
@@ -27,6 +27,10 @@ export interface Member {
   link: Link | null;
   droppedAt: number;
   fighter: number;
+  /** The match tick at which their kart was taken off the track. */
+  parkedAt: number;
+  /** Their kart has been on the track in this match since the countdown ended. */
+  played: boolean;
   ping: number;
   /** Controls received but not yet used, by the tick they are for. */
   inputs: Map<number, number>;
@@ -54,6 +58,8 @@ export class Room {
   seconds: number = MATCH.duration;
   world: World | null = null;
   results: ResultRow[] | null = null;
+  /** Final scores of those who played in this match and then left for good. Never members, so never counted as players. */
+  private departed: Omit<ResultRow, 'rank'>[] = [];
   /** What the next match is played on. */
   map = findMap(DEFAULT_MAP);
   /** Milliseconds spent on each recent tick is reported here. */
@@ -105,7 +111,7 @@ export class Room {
     while (slots.has(slot)) slot++;
     const m: Member = {
       id: this.nextMember++, slot, name: uniqueName(name, this.members.map((o) => o.name)), look, token: randomBytes(24).toString('base64url'),
-      link, droppedAt: 0, fighter: 0, ping: 0, inputs: new Map(), newest: 0, bits: 0, quiet: 0, tap: false, missed: 0,
+      link, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, bits: 0, quiet: 0, tap: false, missed: 0,
     };
     this.members.push(m);
     if (!this.members.some((o) => o.id === this.host)) this.host = m.id;
@@ -119,7 +125,9 @@ export class Room {
     m.link = link;
     this.freshInputs(m);
     const f = this.fighterOf(m);
-    if (this.world && f?.away) spawnFighter(this.world, f, chooseSpawn(this.world, f), COMBAT.protection);
+    if (f?.away) this.unpark(m, f);
+    // Marked as missing when the match ended, but here after all.
+    this.results = this.results?.map((r) => (r.id === m.id ? { ...r, away: false } : r)) ?? null;
   }
 
   drop(m: Member, now: number) {
@@ -137,6 +145,7 @@ export class Room {
     m.link = null;
     this.members.splice(i, 1);
     if (this.world) {
+      if (m.played) this.departed.push(this.row(m, true));
       this.world.fighters = this.world.fighters.filter((f) => f.id !== m.fighter);
       this.bits.delete(m.fighter);
       this.controls.delete(m.fighter);
@@ -178,6 +187,7 @@ export class Room {
     this.match++;
     this.phase = 'playing';
     this.results = null;
+    this.departed = [];
     this.world = createWorld(this.map, randomInt(2 ** 32));
     this.events = [];
     this.nextEvent = 1;
@@ -193,8 +203,12 @@ export class Room {
     this.members.forEach((m, i) => {
       const f = addFighter(this.world!, { name: m.name, at: spawns[i] });
       m.fighter = f.id;
+      m.played = false;
       this.freshInputs(m);
-      if (!m.link) this.park(f);
+      if (m.link) return;
+      this.park(m, f);
+      // Not on the track yet in this match, so they enter it like a late arrival.
+      f.respawn = 1;
     });
     this.share();
     if (again) this.tell('match-restarted');
@@ -204,21 +218,24 @@ export class Room {
     this.phase = 'lobby';
     this.world = null;
     this.results = null;
+    this.departed = [];
     this.solo = false;
     for (const m of this.members) m.fighter = 0;
     this.share();
   }
 
   private finish() {
-    const rows = this.members.map((m) => {
-      const f = this.fighterOf(m);
-      return { id: m.id, slot: m.slot, name: m.name, look: m.look, kos: f?.kos ?? 0, deaths: f?.deaths ?? 0 };
-    });
-    this.results = rank(rows);
+    this.results = rank([...this.members.filter((m) => m.played).map((m) => this.row(m, !m.link)), ...this.departed]);
+    this.departed = [];
     this.phase = 'results';
     this.world = null;
     for (const m of this.members) m.fighter = 0;
     this.share();
+  }
+
+  private row(m: Member, away: boolean): Omit<ResultRow, 'rank'> {
+    const f = this.fighterOf(m);
+    return { id: m.id, slot: m.slot, name: m.name, look: m.look, kos: f?.kos ?? 0, deaths: f?.deaths ?? 0, away };
   }
 
   private fighterOf(m: Member): Fighter | undefined {
@@ -230,16 +247,34 @@ export class Room {
     if (!world) return;
     const f = addFighter(world, { name: m.name, at: this.map.spawns[0] });
     m.fighter = f.id;
+    m.played = false;
     spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
   }
 
-  /** Off the track: nothing can hit it, and it blocks nobody. Its score stays. */
-  private park(f: Fighter) {
+  /** Off the track: nothing can hit it, and it blocks nobody. Everything else about it waits as it was. */
+  private park(m: Member, f: Fighter) {
+    m.parkedAt = this.world!.tick;
     f.alive = false;
     f.away = true;
     f.kart.vx = f.kart.vz = f.kart.yawRate = 0;
-    clearWeapon(f);
-    clearBurn(f);
+  }
+
+  /** Back where it was, no better off than if it had stayed. Timers have run on with the match, but a burn still has to be sat out. */
+  private unpark(m: Member, f: Fighter) {
+    const gone = this.world!.tick - m.parkedAt;
+    f.away = false;
+    if (f.respawn > 0) {
+      // Knocked out before it was parked. The next tick respawns it if that is due.
+      f.respawn = Math.max(1, f.respawn - gone);
+      return;
+    }
+    f.alive = true;
+    f.protection = Math.max(0, f.protection - gone);
+    f.cooldown = Math.max(0, f.cooldown - gone);
+    if (f.shield > gone) {
+      f.shield -= gone;
+      f.ammo -= gone;
+    } else if (f.shield > 0) clearWeapon(f);
   }
 
   // Controls
@@ -293,7 +328,7 @@ export class Room {
       if (now - m.droppedAt >= ROOM.grace * 1000) this.remove(m);
       else if (now - m.droppedAt >= ROOM.parkAfter * 1000) {
         const f = this.fighterOf(m);
-        if (f && !f.away) this.park(f);
+        if (f && !f.away) this.park(m, f);
       }
     }
     // With nobody watching, the match waits.
@@ -324,6 +359,7 @@ export class Room {
     }
     stepWorld(world, this.controls);
     for (const e of world.events) this.record(e);
+    if (!held(tick)) for (const m of this.members) m.played ||= this.fighterOf(m)?.away === false;
     if (tick >= endTick(this.seconds)) {
       this.send();
       this.finish();

@@ -7,6 +7,7 @@ import { cleanCode, cleanName } from '../../shared/net/names';
 import { findBody } from '../bodies';
 import { DRIVERS } from '../drivers';
 import { seatColour } from './colours';
+import { howToPlay, matchHelp } from './controls';
 import { back, copy, crown, h, tick } from './dom';
 
 export type Screen = 'home' | 'create' | 'join' | 'settings' | 'lobby' | 'results' | 'pause' | 'none';
@@ -70,6 +71,8 @@ export class Screens {
   private toastTimer = 0;
   private under: Screen = 'home';
   private invite = '';
+  /** The newest request to create or join, and whether the player has since backed out of it. */
+  private request = { dropped: false };
   /** The code from an invite link, until it is used or dismissed. */
   code = '';
   /** The map this player last chose. */
@@ -120,7 +123,10 @@ export class Screens {
     if (!box.width) return { left: 0, top: 0, width: innerWidth, height: innerHeight };
     if (narrow) return { left: 12, top: 10, width: innerWidth - 24, height: Math.max(80, box.top - 20) };
     const pad = 40;
-    return box.left > innerWidth / 2 - 60 ? { left: pad, top: innerHeight * 0.16, width: box.left - pad * 2, height: innerHeight * 0.7 }
+    const top = innerHeight * 0.16;
+    // The lobby's controls lie along the bottom of the same space.
+    const floor = Math.min(innerHeight * 0.86, (this.panel.querySelector('.s-help')?.getBoundingClientRect().top ?? innerHeight) - 8);
+    return box.left > innerWidth / 2 - 60 ? { left: pad, top, width: box.left - pad * 2, height: floor - top }
       : { left: box.right + pad, top: innerHeight * 0.16, width: innerWidth - box.right - pad * 2, height: innerHeight * 0.7 };
   }
 
@@ -232,8 +238,11 @@ export class Screens {
       error.hidden = true;
       const text = pressed.textContent;
       pressed.textContent = 'Connecting…';
+      const request = this.request = { dropped: false };
       const failed = await act(n);
       busy = false;
+      // Backed out while it was connecting: hand the seat straight back.
+      if (!failed && request.dropped && request === this.request) return this.on.leave();
       pressed.textContent = text;
       if (!failed) return;
       // "Closed" and the like are about the link, so do not offer it again.
@@ -253,10 +262,7 @@ export class Screens {
     const title = { create: 'Create room', join: this.code ? 'You are invited' : 'Join room' }[mode];
     this.put(mode, 's-form', title);
     this.panel.replaceChildren(
-      this.withBack(title, () => {
-        this.code = '';
-        this.home();
-      }),
+      this.withBack(title, () => this.escape()),
       h('label', { for: 's-name' }, 'Your name'), name,
       ...(mode === 'create' ? [] : [h('label', { for: 's-code' }, 'Room code'), code, join]),
       ...(mode === 'join' ? [] : [create]),
@@ -280,6 +286,7 @@ export class Screens {
       return true;
     }
     if (this.current === 'create' || this.current === 'join') {
+      this.request.dropped = true;
       this.code = '';
       this.home();
       return true;
@@ -319,6 +326,7 @@ export class Screens {
         host && m.id !== you && h('button', { type: 'button', class: 's-kick', 'data-key': `kick${m.id}`, 'aria-label': `Remove ${m.name}`, onclick: () => this.on.kick(m.id) }, 'Remove'),
       ))),
       host ? this.maps(room.map, this.on.map) : h('p', { class: 's-hint s-map' }, 'Map: ', h('b', {}, findMap(room.map).name)),
+      h('aside', { class: 's-help', 'aria-label': 'Controls' }, ...howToPlay()),
       h('footer', {},
         host ? start : h('p', { class: 's-wait' }, `Waiting for ${room.members.find((m) => m.id === room.host)?.name ?? 'the host'} to start`),
         host && waiting && h('p', { class: 's-hint' }, 'You need at least one friend to start.'),
@@ -351,11 +359,16 @@ export class Screens {
   /** The match carries on behind this. */
   pause(host = this.hosting) {
     this.hosting = host;
+    matchHelp.toggle.onclick = () => {
+      matchHelp.show(!matchHelp.open);
+      this.on.resume();
+    };
     this.put('pause', 's-pause', 'Menu');
     this.panel.append(
       h('p', { class: 's-hint' }, 'The match is still running.'),
       button('Resume', this.on.resume, 's-main'),
       button('Settings', () => this.settings('pause')),
+      matchHelp.toggle,
       ...(host ? [h('div', { class: 's-pair' }, button('Restart match', this.on.start), button('All to lobby', this.on.lobby))] : []),
       button('Leave match', this.on.leave),
     );
@@ -389,7 +402,7 @@ export function scoreTable(rows: readonly TableRow[], you: number) {
     h('thead', {}, h('tr', {}, ...['Rank', 'Player', 'KOs', 'Deaths', ...(ping ? ['Ping'] : [])].map((t) => h('th', { scope: 'col' }, t)))),
     h('tbody', {}, ...rows.map((r) => h('tr', { class: `${r.id === you ? 'you' : ''} ${r.away ? 'away' : ''}`, 'data-member': r.id },
       h('td', {}, String(r.rank)),
-      h('td', {}, h('i', { style: `background:${seatColour(r.slot)}` }), h('span', {}, r.name), r.id === you && h('small', {}, 'You')),
+      h('td', {}, h('i', { style: `background:${seatColour(r.slot)}` }), h('span', {}, r.name), r.id === you && h('small', {}, 'You'), !ping && r.away && h('small', {}, 'Left')),
       h('td', {}, String(r.kos)), h('td', {}, String(r.deaths)),
       ping && h('td', {}, r.away || r.ping === null || r.ping < 0 ? '–' : `${r.ping}`)))));
 }

@@ -9,6 +9,7 @@ import { SIM } from '../../shared/tuning';
 import { Vector3, type PerspectiveCamera } from 'three';
 import { ICONS } from '../combat/icons';
 import { seatColour } from '../screens/colours';
+import { matchHelp } from '../screens/controls';
 import { h } from '../screens/dom';
 import { ordinal, scoreTable } from '../screens/screens';
 
@@ -25,7 +26,7 @@ export class MatchHud {
   private count = h('div', { class: 'm-count', role: 'status' });
   private board = h('div', { class: 'm-board card', hidden: true });
   private names = h('div', { class: 'm-names', 'aria-hidden': 'true' });
-  private root = h('div', { id: 'match', hidden: true }, this.names, this.clock, this.score, this.standings, this.net, this.feed, this.count, this.board);
+  private root = h('div', { id: 'match', hidden: true }, this.names, this.clock, this.score, this.standings, this.net, this.feed, this.count, matchHelp.root, this.board);
   private tags = new Map<number, HTMLElement>();
   private seen = new Map<string, string>();
   private boardAt = 0;
@@ -46,6 +47,7 @@ export class MatchHud {
     this.tags.clear();
     this.seen.clear();
     this.count.textContent = '';
+    matchHelp.begin();
   }
 
   private changed(key: string, value: string) {
@@ -88,6 +90,7 @@ export class MatchHud {
       void this.count.offsetWidth;
       this.count.classList.toggle('on', count !== '');
     }
+    matchHelp.update(tick, count !== '');
 
     const rows = this.rows(room, world, pings);
     const mine = rows.find((r) => r.id === you);
