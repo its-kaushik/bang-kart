@@ -3,13 +3,14 @@ import type { CombatEvent, Fighter, World } from '../../shared/combat/types';
 import { forwardSpeed, sideSpeed, type KartInput, type KartState } from '../../shared/kart';
 import { HANDLING as H } from '../../shared/tuning';
 import type { BodyId } from '../bodies';
-import { ENGINES, targetRevs } from './engines';
+import { blend, ENGINES, shift, targetRevs } from './engines';
 import type { GameSoundKey } from './gameSounds';
 import type { AudioManager, At, EffectShape } from './manager';
 
-/** Bat, horn and flamethrower have recordings, played by CombatAudio. */
+/** Bat, horn and flamethrower come with voice lines, so CombatAudio plays them. */
 const FIRE: Partial<Record<WeaponId, GameSoundKey>> = { rocket: 'rocket_launch', grenade: 'grenade_throw', landmine: 'mine_drop', shield: 'shield_on' };
 const BLAST: Partial<Record<WeaponId, GameSoundKey>> = { rocket: 'explosion_rocket', grenade: 'explosion_grenade', landmine: 'explosion_mine' };
+const MOST_LAYERS = 5;
 /** Explosions carry across the arena. */
 const FAR = 75;
 const LOW_HP = 30;
@@ -21,7 +22,7 @@ const ramp = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v
 /** Slight changes of pitch stop repeated sounds from feeling mechanical. */
 const vary = (by = 0.06) => 1 + (Math.random() * 2 - 1) * by;
 
-interface Rig { revs: number; load: number; scrape: number; shielded: boolean }
+interface Rig { gear: number; revs: number; load: number; scrape: number; shielded: boolean }
 interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined }
 
 /** Engines, tyres, collisions, weapons and player feedback. Only listens: it never changes the game. */
@@ -36,7 +37,7 @@ export class GameAudio {
 
   private rig(f: Fighter) {
     let r = this.rigs.get(f.id);
-    if (!r) this.rigs.set(f.id, r = { revs: 0, load: 0, scrape: 0, shielded: false });
+    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, scrape: 0, shielded: false });
     return r;
   }
 
@@ -140,12 +141,14 @@ export class GameAudio {
   }
 
   private engine(id: string, body: BodyId, revs: number, load: number, loudness: number, at: At) {
-    const e = ENGINES[body];
-    const rate = e.idle + (e.top - e.idle) * revs;
-    const shape = { rate, at, bus: 'engine' as const, cutoff: 900 + 7000 * revs + 3500 * load };
-    const gain = e.gain * loudness * (0.55 + 0.45 * revs);
-    this.audio.stream(`${id}.on`, `engine.${body}.on`, { ...shape, gain: gain * Math.sqrt(load) });
-    this.audio.stream(`${id}.off`, `engine.${body}.off`, { ...shape, gain: gain * 0.75 * Math.sqrt(1 - load) });
+    const gain = ENGINES[body].gain * loudness * (0.5 + 0.5 * revs) * (0.5 + 0.5 * load);
+    // Off the throttle, an engine goes quiet and dull before it slows down.
+    const cutoff = 1400 + 3000 * revs + 14000 * load ** 2;
+    for (const [i, layer] of blend(body, revs).entries()) {
+      this.audio.stream(`${id}.${i}`, layer.key, { gain: gain * layer.share, rate: layer.rate, cutoff, at, bus: 'engine' });
+    }
+    // Karts have different numbers of recordings, so a swap can leave one behind.
+    for (let i = blend(body, 0).length; i < MOST_LAYERS; i++) this.audio.stopStream(`${id}.${i}`);
   }
 
   private kart(f: Fighter, dt: number, silent: boolean) {
@@ -158,8 +161,10 @@ export class GameAudio {
     const at: At = mine ? null : this.from.shown(f);
     const on = silent ? 0 : 1;
 
-    const goal = silent ? 0 : targetRevs({ speed, throttle, brake, handbrake }, H.topSpeed, H.reverseSpeed);
-    const eager = ENGINES[body].eager;
+    const { eager, gears } = ENGINES[body];
+    // A respawn or a new kart starts again in first.
+    r.gear = silent ? 0 : shift(Math.min(r.gear, gears - 1), speed / H.topSpeed, gears);
+    const goal = silent ? 0 : targetRevs({ speed, throttle, brake, handbrake }, r.gear, gears, H.topSpeed, H.reverseSpeed);
     r.revs += (goal - r.revs) * (1 - Math.exp(-dt * (goal > r.revs ? eager : eager * 0.6)));
     const reversing = speed < -0.3;
     const pulling = !silent && ((throttle && !brake) || (brake && reversing));

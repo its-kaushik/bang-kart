@@ -1,56 +1,71 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BODIES } from '../../src/client/bodies';
-import { ENGINES, renderEngine, targetRevs } from '../../src/client/audio/engines';
+import { blend, layersOf, shift, targetRevs } from '../../src/client/audio/engines';
 import { GameAudio } from '../../src/client/audio/gameAudio';
-import { GAME_SOUNDS } from '../../src/client/audio/gameSounds';
+import { assetOf, GAME_SOUNDS, loopOf, RECORDINGS } from '../../src/client/audio/gameSounds';
 import type { AudioManager } from '../../src/client/audio/manager';
-import { RATE } from '../../src/client/audio/synth';
 import { equip, NO_COMBAT_INPUT, stepWorld } from '../../src/shared/combat/world';
 import type { CombatInput } from '../../src/shared/combat/types';
 import { HANDLING as H } from '../../src/shared/tuning';
 import { field, FIRE, join } from '../combat/helpers';
 
-const peak = (s: Float32Array) => s.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
-const rms = (s: Float32Array) => Math.sqrt(s.reduce((m, v) => m + v * v, 0) / s.length);
-/** The jump where a loop repeats, next to the largest jump inside it. */
-const seam = (s: Float32Array) => {
-  let inside = 0;
-  for (let i = 1; i < s.length; i++) inside = Math.max(inside, Math.abs(s[i] - s[i - 1]));
-  return Math.abs(s[0] - s[s.length - 1]) / inside;
-};
-
-describe('sounds made in code', () => {
-  it.each(Object.entries(GAME_SOUNDS))('%s is audible, clean and unclipped', (_, sound) => {
-    const s = sound.make();
-    expect(s.every(Number.isFinite)).toBe(true);
-    expect(peak(s)).toBeGreaterThan(0.5);
-    expect(peak(s)).toBeLessThanOrEqual(0.901);
-    expect(rms(s)).toBeGreaterThan(0.02);
-    if (sound.loop) expect(seam(s)).toBeLessThanOrEqual(1);
-    else expect(Math.abs(s[0]) + Math.abs(s[s.length - 1])).toBeLessThan(0.01);
+describe('recordings', () => {
+  it('all exist, are small, and none is left unused', () => {
+    const used = [...Object.values(GAME_SOUNDS).flatMap((s) => s.files), ...BODIES.flatMap((b) => layersOf(b.id))];
+    expect([...used].sort()).toEqual([...RECORDINGS].sort());
+    const files = readdirSync('public/audio/game').map((f) => f.replace('.mp3', '')).sort();
+    expect(files).toEqual([...RECORDINGS].sort());
+    const bytes = RECORDINGS.reduce((sum, f) => sum + statSync(`public/${assetOf(f)}`).size, 0);
+    expect(bytes).toBeLessThan(2.5e6);
   });
-  it('gives every kart its own seamless engine', () => {
-    expect(Object.keys(ENGINES).sort()).toEqual(BODIES.map((b) => b.id).sort());
-    const all = Object.values(ENGINES).map((e) => [renderEngine(e, true), renderEngine(e, false)]);
-    for (const s of all.flat()) {
-      expect(peak(s)).toBeCloseTo(0.9, 2);
-      expect(rms(s)).toBeGreaterThan(0.05);
-      expect(seam(s)).toBeLessThanOrEqual(1);
-      expect(s.length / RATE).toBeGreaterThan(0.8);
-    }
-    expect(new Set(all.map(([on]) => on.length)).size).toBe(BODIES.length);
+  it('have a known origin', () => {
+    const sources = JSON.parse(readFileSync('tools/audio/sources.json', 'utf8'));
+    const recipe = readFileSync('tools/audio/build.py', 'utf8');
+    const named = [...recipe.matchAll(/(?:cut|engine)\('(\w+)'/g)].map((m) => m[1]);
+    expect(named.length).toBeGreaterThan(60);
+    for (const n of named) expect(sources[n]?.file, n).toBeTruthy();
+  });
+  it('loop exactly the sounds the game sustains', () => {
+    expect(Object.entries(GAME_SOUNDS).filter(([, s]) => s.loop).map(([k]) => k).sort())
+      .toEqual(['brake', 'flame', 'reverse', 'rocket_fly', 'scrape', 'shield_hum', 'skid', 'wind']);
+    for (const b of BODIES) for (const f of layersOf(b.id)) expect(loopOf(f), f).toBeGreaterThan(0.8);
   });
 });
 
-describe('engine revs', () => {
-  const at = (speed: number, keys = {}) => targetRevs({ speed, throttle: false, brake: false, handbrake: false, ...keys }, H.topSpeed, H.reverseSpeed);
-  it('idle at rest, climb with speed, and drop off the throttle', () => {
-    expect(at(0)).toBe(0);
-    expect(at(0, { throttle: true })).toBeGreaterThan(0.1);
-    expect(at(H.topSpeed, { throttle: true })).toBeCloseTo(1);
-    expect(at(15)).toBeLessThan(at(15, { throttle: true }));
-    expect(at(-H.reverseSpeed, { brake: true })).toBeGreaterThan(at(-1, { brake: true }));
-    expect(at(-H.reverseSpeed, { brake: true })).toBeLessThan(0.6);
+describe('engines', () => {
+  it.each(BODIES.map((b) => b.id))('%s blends smoothly from idle to flat out', (id) => {
+    let last = blend(id, 0);
+    for (let revs = 0; revs <= 1.0001; revs += 0.01) {
+      const now = blend(id, revs);
+      const heard = now.filter((l) => l.share > 0);
+      expect(heard.length).toBeLessThanOrEqual(2);
+      expect(heard.reduce((sum, l) => sum + l.share ** 2, 0)).toBeCloseTo(1);
+      // Stretching a recording too far makes it sound like a toy.
+      if (id !== 'phantom') for (const l of heard) { expect(l.rate).toBeGreaterThan(0.55); expect(l.rate).toBeLessThan(1.75); }
+      now.forEach((l, i) => expect(Math.abs(l.share ** 2 - last[i].share ** 2)).toBeLessThan(0.15));
+      last = now;
+    }
+  });
+  const at = (speed: number, gear: number, keys = {}) => targetRevs({ speed, throttle: false, brake: false, handbrake: false, ...keys }, gear, 4, H.topSpeed, H.reverseSpeed);
+  it('idle at rest, climb in gear, and drop on a change up', () => {
+    expect(at(0, 0)).toBe(0);
+    expect(at(0, 0, { throttle: true })).toBeGreaterThan(0.1);
+    expect(at(H.topSpeed, 3, { throttle: true })).toBeCloseTo(1);
+    expect(at(5, 0, { throttle: true })).toBeGreaterThan(at(6, 1, { throttle: true }));
+    expect(at(15, 2)).toBeLessThan(at(15, 2, { throttle: true }));
+    expect(at(-H.reverseSpeed, 0, { brake: true })).toBeGreaterThan(at(-1, 0, { brake: true }));
+  });
+  it('changes gear once at each step, without flickering', () => {
+    let gear = 0;
+    let changes = 0;
+    const go = (share: number) => { const next = shift(gear, share, 4); changes += Number(next !== gear); gear = next; };
+    for (let s = 0; s <= 1; s += 0.005) go(s);
+    expect([gear, changes]).toEqual([3, 3]);
+    for (let i = 0; i < 50; i++) go(0.72 + (i % 2) * 0.03);
+    expect(changes).toBe(3);
+    for (let s = 1; s >= 0; s -= 0.005) go(s);
+    expect([gear, changes]).toEqual([0, 6]);
   });
 });
 
@@ -102,7 +117,7 @@ describe('game sounds', () => {
     const { me, streams, game, run } = setup();
     run(20, { ...NO_COMBAT_INPUT, throttle: true });
     const [id] = [`kart${me.id}`];
-    expect(streams.get(`${id}.on`)).toBeGreaterThan(0.05);
+    expect([0, 1, 2, 3].reduce((sum, i) => sum + streams.get(`${id}.${i}`)!, 0)).toBeGreaterThan(0.05);
     expect(streams.get(`${id}.reverse`)).toBe(0);
     run(120, { ...NO_COMBAT_INPUT, brake: true });
     expect(streams.get(`${id}.reverse`)).toBeGreaterThan(0.5);

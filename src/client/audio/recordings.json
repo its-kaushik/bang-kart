@@ -1,0 +1,151 @@
+{
+ "engine_apex_0": {
+  "loop": 2.20229,
+  "hz": 10.8
+ },
+ "engine_apex_1": {
+  "loop": 1.640159,
+  "hz": 18.3
+ },
+ "engine_apex_2": {
+  "loop": 1.568889,
+  "hz": 30.65
+ },
+ "engine_apex_3": {
+  "loop": 1.614467,
+  "hz": 39.1
+ },
+ "engine_viper_0": {
+  "loop": 1.61941,
+  "hz": 43.2
+ },
+ "engine_viper_1": {
+  "loop": 1.567166,
+  "hz": 66.6
+ },
+ "engine_viper_2": {
+  "loop": 1.64356,
+  "hz": 115
+ },
+ "engine_viper_3": {
+  "loop": 1.594399,
+  "hz": 163
+ },
+ "engine_viper_4": {
+  "loop": 1.56322,
+  "hz": 242
+ },
+ "engine_ruckus_0": {
+  "loop": 1.158118,
+  "hz": 29.5
+ },
+ "engine_ruckus_1": {
+  "loop": 0.955374,
+  "hz": 40.5
+ },
+ "engine_ruckus_2": {
+  "loop": 0.960703,
+  "hz": 50.0
+ },
+ "engine_ruckus_3": {
+  "loop": 0.937143,
+  "hz": 63.25
+ },
+ "engine_phantom_0": {
+  "loop": 2.446576,
+  "hz": 225
+ },
+ "engine_checkout_0": {
+  "loop": 1.375624,
+  "hz": 49.75
+ },
+ "engine_checkout_1": {
+  "loop": 1.196032,
+  "hz": 71.3
+ },
+ "engine_checkout_2": {
+  "loop": 1.005465,
+  "hz": 93.0
+ },
+ "engine_checkout_3": {
+  "loop": 1.388549,
+  "hz": 126.0
+ },
+ "engine_bunker_0": {
+  "loop": 1.97059,
+  "hz": 13.3
+ },
+ "engine_bunker_1": {
+  "loop": 1.636054,
+  "hz": 18.95
+ },
+ "engine_bunker_2": {
+  "loop": 1.647029,
+  "hz": 21.96
+ },
+ "engine_bunker_3": {
+  "loop": 1.564853,
+  "hz": 26.8
+ },
+ "skid": {
+  "loop": 3.0
+ },
+ "brake": {
+  "loop": 1.6
+ },
+ "wind": {
+  "loop": 5.0
+ },
+ "scrape": {
+  "loop": 2.6
+ },
+ "reverse": {
+  "loop": 1.399977
+ },
+ "wall_light": {},
+ "wall_heavy": {},
+ "bump": {},
+ "rocket_launch": {},
+ "rocket_fly": {
+  "loop": 1.8
+ },
+ "explosion_rocket": {},
+ "explosion_grenade": {},
+ "explosion_mine": {},
+ "gun_shot_0": {},
+ "gun_shot_1": {},
+ "gun_hit_kart": {},
+ "gun_hit_wall": {},
+ "grenade_throw": {},
+ "grenade_bounce": {},
+ "mine_drop": {},
+ "mine_fizzle": {},
+ "shield_on": {},
+ "shield_hum": {
+  "loop": 4.0
+ },
+ "shield_block": {},
+ "shield_off": {},
+ "crate_pickup": {},
+ "crate_back": {},
+ "hit_confirm": {},
+ "hurt": {},
+ "low_health": {},
+ "empty": {},
+ "ko": {},
+ "ko_yours": {},
+ "respawn": {},
+ "ui_hover": {},
+ "ui_click": {},
+ "ui_open": {},
+ "ui_back": {},
+ "ui_select": {},
+ "ui_confirm": {},
+ "flame": {
+  "loop": 4.0
+ },
+ "ignite": {},
+ "horn": {},
+ "swing": {},
+ "hit": {}
+}

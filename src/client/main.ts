@@ -85,7 +85,7 @@ async function start() {
   const driving = new GameAudio(audio, world, player, {
     body: (f) => combat.bodyOf(f), shown: (f) => combat.shownKart(f), input: (f) => inputs.get(f.id),
   });
-  void audio.makeSounds();
+  void audio.loadGame();
   buildSoundSettings(audio, () => driving.rev(combat.bodyOf(player)));
   bindMenuSounds(audio);
   // The game may stop ticking while the page is away, so it cannot be left to end its own loops.

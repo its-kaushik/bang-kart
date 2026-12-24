@@ -1,9 +1,7 @@
-import { effectByKey, effectGain, VOICE_GAIN, type VoiceCue } from './catalog';
-import { ENGINES, renderEngine } from './engines';
-import { GAME_SOUNDS, type GameSound } from './gameSounds';
+import { VOICE_GAIN, type VoiceCue } from './catalog';
+import { assetOf, GAME_SOUNDS, loopOf, RECORDINGS, type GameSound } from './gameSounds';
 import { place, RANGE, VoiceGate, type Ears } from './mix';
 import { BUSES, type Bus, type SettingsStore } from './settings';
-import { RATE } from './synth';
 
 /** A place in the arena, or null for the local player: centred and close. */
 export type At = { x: number; z: number } | null;
@@ -44,9 +42,6 @@ export class AudioManager {
   private buffers = new Map<string, AudioBuffer | null>();
   private sounds = new Set<Sound>();
   private loops = new Map<string, Loop>();
-  /** Sounds made in code, by key. Engines are `engine.<body>.on` and `.off`. */
-  private made = new Map<string, AudioBuffer>();
-  private making = false;
   private streams = new Map<string, Stream>();
   private line: Sound | null = null;
   private gate = new VoiceGate();
@@ -98,23 +93,25 @@ export class AudioManager {
     return response.ok ? this.decoder.decodeAudioData(await response.arrayBuffer()) : null;
   }
 
-  /** Builds every sound that is made in code, one per task, so the game keeps drawing meanwhile. */
-  async makeSounds() {
-    if (this.making || !this.decoder) return;
-    this.making = true;
-    const jobs: [string, () => Float32Array<ArrayBuffer>][] = Object.entries(gameSounds).map(([key, s]) => [key, () => s.make()]);
-    // Engines first: they are the first thing anyone hears.
-    jobs.unshift(...Object.entries(ENGINES).flatMap(([id, e]): typeof jobs =>
-      [[`engine.${id}.on`, () => renderEngine(e, true)], [`engine.${id}.off`, () => renderEngine(e, false)]]));
-    for (const [key, make] of jobs) {
-      await new Promise((r) => setTimeout(r));
-      if (this.stops.signal.aborted) return;
-      const samples = make();
-      const buffer = new AudioBuffer({ length: samples.length, sampleRate: RATE, numberOfChannels: 1 });
-      buffer.copyToChannel(samples, 0);
-      this.made.set(key, buffer);
-    }
-    this.making = false;
+  /** Fetches every recording the game uses. Engines come first: they are the first thing anyone hears. */
+  loadGame() {
+    return Promise.all(RECORDINGS.map((file) => this.load(assetOf(file))));
+  }
+
+  /** The decoded file and level for a sound or engine recording, if it has arrived. */
+  private find(key: string) {
+    const sound = gameSounds[key];
+    const files = sound?.files ?? [key];
+    const file = files[Math.floor(Math.random() * files.length)];
+    const buffer = this.buffers.get(assetOf(file));
+    return buffer ? { buffer, file, gain: sound?.gain ?? 1 } : null;
+  }
+
+  /** A looping source. The files carry spare audio at both ends, so the loop is taken from inside. */
+  private looping(c: AudioContext, buffer: AudioBuffer, file: string) {
+    const length = loopOf(file) ?? buffer.duration;
+    const loopStart = Math.max(0, (buffer.duration - length) / 2);
+    return { source: new AudioBufferSourceNode(c, { buffer, loop: true, loopStart, loopEnd: loopStart + length }), loopStart, length };
   }
 
   status(asset: string): 'none' | 'loading' | 'ready' | 'missing' {
@@ -174,8 +171,9 @@ export class AudioManager {
     return this.settings.now.trim[key] ?? 1;
   }
 
-  private start(c: AudioContext, buffer: AudioBuffer, bus: GainNode, gain: number, at: At, range: number, loop: boolean): Sound {
-    const source = new AudioBufferSourceNode(c, { buffer, loop });
+  private start(c: AudioContext, buffer: AudioBuffer, bus: GainNode, gain: number, at: At, range: number, loop?: string): Sound {
+    const round = loop ? this.looping(c, buffer, loop) : null;
+    const source = round?.source ?? new AudioBufferSourceNode(c, { buffer });
     const envelope = c.createGain();
     const level = c.createGain();
     const pan = at ? c.createStereoPanner() : null;
@@ -196,7 +194,7 @@ export class AudioManager {
       envelope.gain.setValueAtTime(0, c.currentTime);
       envelope.gain.linearRampToValueAtTime(1, c.currentTime + LOOP_IN);
     }
-    source.start();
+    source.start(0, round?.loopStart ?? 0);
     return sound;
   }
 
@@ -213,14 +211,12 @@ export class AudioManager {
   /** Plays a one-shot effect. Unknown, unrecorded or out-of-range effects are silent. */
   effect(key: string, at: At = null, { gain = 1, rate = 1, range = RANGE.effect }: EffectShape = {}) {
     const c = this.ready();
-    const spec = effectByKey(key);
-    const buffer = spec ? this.buffers.get(spec.asset) : this.made.get(key);
-    if (!c || !buffer) return;
+    const found = this.find(key);
+    if (!c || !found) return;
     if (at && place(this.ears, at.x, at.z, range).gain === 0) return;
     // Your own sounds always get through a pile-up.
     if (at && this.sounds.size >= MAX_SOUNDS) return;
-    const base = spec ? effectGain(key) : gameSounds[key].gain;
-    this.start(c, buffer, this.buses!.effects, base * gain * this.trim(key), at, range, false).source.playbackRate.value = rate;
+    this.start(c, found.buffer, this.buses!.effects, found.gain * gain * this.trim(key), at, range).source.playbackRate.value = rate;
   }
 
   /** Starts or moves a loop. `id` names who is making it. Safe to call every frame. */
@@ -257,19 +253,20 @@ export class AudioManager {
       s = undefined;
     }
     const c = this.ready();
-    const buffer = this.made.get(key);
-    if (!c || !buffer || loudness < SILENT) return;
+    const found = this.find(key);
+    if (!c || !found || loudness < SILENT) return;
     // Bluetooth headsets can run at a low sample rate, which limits how high a filter may go.
     const frequency = Math.min(cutoff, c.sampleRate * 0.49);
     if (!s) {
-      const source = new AudioBufferSourceNode(c, { buffer, loop: true, playbackRate: rate });
+      const { source, loopStart, length } = this.looping(c, found.buffer, found.file);
+      source.playbackRate.value = rate;
       const filter = new BiquadFilterNode(c, { type: 'lowpass', frequency, Q: 0.5 });
       const level = new GainNode(c, { gain: 0 });
       const pan = new StereoPannerNode(c, { pan: spot?.pan ?? 0 });
       source.connect(filter).connect(level).connect(pan).connect(bus === 'engine' ? this.buses!.humming : this.buses!.sustained);
       source.onended = () => { for (const n of [source, filter, level, pan]) n.disconnect(); };
       // Karts with the same engine must not run in step, or they sound like one loud kart.
-      source.start(0, Math.random() * buffer.duration);
+      source.start(0, loopStart + Math.random() * length);
       s = { key, source, filter, level, pan };
       this.streams.set(id, s);
     }
@@ -301,12 +298,11 @@ export class AudioManager {
     const c = this.ready();
     if (!c) return;
     for (const l of this.loops.values()) {
-      const spec = effectByKey(l.key);
-      const buffer = spec && this.buffers.get(spec.asset);
-      if (!buffer) continue;
-      const gain = effectGain(l.key) * this.trim(l.key);
+      const found = this.find(l.key);
+      if (!found) continue;
+      const gain = found.gain * this.trim(l.key);
       if (!l.sound) {
-        l.sound = this.start(c, buffer, this.buses!.sustained, gain, l.at, RANGE.effect, true);
+        l.sound = this.start(c, found.buffer, this.buses!.sustained, gain, l.at, RANGE.effect, found.file);
         continue;
       }
       const spot = l.at && place(this.ears, l.at.x, l.at.z, RANGE.effect);
@@ -333,7 +329,7 @@ export class AudioManager {
     const buffer = v.voice && this.buffers.get(v.voice);
     if (!c || !buffer) return true;
     if (this.settings.gain('voice') === 0) return true;
-    this.line = this.start(c, buffer, this.buses!.voice, VOICE_GAIN * this.trim(v.key), at, RANGE.voice, false);
+    this.line = this.start(c, buffer, this.buses!.voice, VOICE_GAIN * this.trim(v.key), at, RANGE.voice);
     this.duck(true, buffer.duration);
     return true;
   }
@@ -383,8 +379,6 @@ export class AudioManager {
       sounds: this.sounds.size,
       loops: this.loops.size,
       streams: [...this.streams.keys()],
-      made: this.made.size,
-      making: this.making,
       speaking: this.line !== null,
       ducking: (this.buses?.sustained.gain.value ?? 1) < 0.99,
       files: Object.fromEntries([...this.files.keys()].map((f) => [f, this.status(f)])),
@@ -398,6 +392,5 @@ export class AudioManager {
     this.context = this.buses = this.meter = null;
     this.files.clear();
     this.buffers.clear();
-    this.made.clear();
   }
 }

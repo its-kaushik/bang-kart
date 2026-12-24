@@ -1,0 +1,198 @@
+{
+ "barrel": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "BlueZone - Heavy Metal Impact Sound Effects/Bluezone_BC0251_heavy_metal_impact_steel_barrel_01.wav"
+ },
+ "barrier": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "SoundMorph - ENERGY/Energy - defense barrier activation idle&stop.wav"
+ },
+ "btn": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "3maze -  Buttons and Switches/button_on_off_064.wav"
+ },
+ "bul_concrete": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Gamemaster Audio -  Bullet Impact Sounds/bullet_impact_concrete_brick_01.wav"
+ },
+ "bul_metal": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Gamemaster Audio -  Bullet Impact Sounds/bullet_impact_metal_heavy_08.wav"
+ },
+ "burner": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Digital Rain Lab - Driving Forces/Gas Burner Stereo 4.wav"
+ },
+ "capshield": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "2496SoundEffects - Super Heroes Sound Design/The Captain's Shield Metal Hit 5.wav"
+ },
+ "carlight": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "SoundMorph - RUPTURE/Rupture - Car_Light_Impact_04.wav"
+ },
+ "carsmash": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Coll Anderson - Car Destruction/EFX EXT Metal Impact Smash Move 07 B.M.wav"
+ },
+ "cock": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Gamemaster Audio -  Gun Sound Pack/gun_semi_auto_rifle_cock_02.wav"
+ },
+ "compup": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "Effectsworks - Tech Future/Computer Device Power Up Activation Conformation Lo-Fi 06.wav"
+ },
+ "eng_cuda": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "Pole Position Production - Plymouth Hemi Cuda 1971/Plymouth_Cuda_Hemi_-71_t2_onboard_startup_idle_blips_steady_rpms_no_gear_driving_constant_rpms_engine_1.wav"
+ },
+ "eng_drone": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Pole Position - Drone DJI Spreading Wings S900/Drone_S900_t4_ext_startup_steady_rpms_shutdown_stationary_MKH8060.wav"
+ },
+ "eng_husa": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Pole Position - Husaberg FE501 500cc 2013 dirtbike/Husaberg_500cc_t3_Onboard_Ramps_Cooler.wav"
+ },
+ "eng_m8": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Pole Position - M8 Greyhound Armored Car\t/M8_t2_onbrd_startup_blips_steady_rpms_in_neutral_shutdown_engine_PZM.wav"
+ },
+ "eng_moped": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Soundreorganized - Keeway TX50 Moped/Keeway_OnBoard_Drive_SpeedUp_SlowDown_Shutdown_Engine.wav"
+ },
+ "eng_s1000": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Pole Position - BMW S1000RR HP4 2012/BMW_S1000RR_t9_onbrd_startup_idle_blips_constant_rpms_in_neutral_shutdown_exhaust_RE50.wav"
+ },
+ "expl_large7": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Gamemaster Audio - Guns, Bullets and Explosions/explosion_large_07.wav"
+ },
+ "expl_large8": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Gamemaster Audio -  Explosion Sound Pack/explosion_large_08.wav"
+ },
+ "expl_med": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Gamemaster Audio -  Explosion Sound Pack/explosion_med_long_tail_01.wav"
+ },
+ "expl_notail": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Gamemaster Audio -  Explosion Sound Pack/explosion_large_no_tail_03.wav"
+ },
+ "flamer": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "SoundMorph - STEAMPUNK WEAPONS/Steampunk Weapons - Firestorm Flamer - set_1.wav"
+ },
+ "forcefield": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "SoundMorph - ENERGY/Energy - force_field_5_loop.wav"
+ },
+ "fw_launch": {
+  "item": "sonniss-gdc-2023-game-audio-bundle-normalized",
+  "file": "InspectorJ - Essentials 03 Fireworks/FRWKComr_InsJ_Fireworks_Launch_Close_01-03.wav"
+ },
+ "gun_m1919": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "Pole Position Production - M1919A4 Browning Machine Gun .30cal on turret/M1919A4_Browning_Machine_Gun_.30cal_on_turret_1m_left_blanks_Triple_shots_x_2.wav"
+ },
+ "hitcrash199": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "SoundBits - Just Impacts - Extension II/Metal_Hit_Crash_199.wav"
+ },
+ "hitcrash90": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "SoundBits - Just Impacts - Extension II/Metal_Hit_Crash_090.wav"
+ },
+ "hornvolvo": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Pole Position - Volvo A30E dump truck/Volvo_dump_truck_t7_ext_horn_idle_shutdown_Schoeps.wav"
+ },
+ "housefire": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Pole Position - The Burning House Library/Burning_House_t2_Fire_high_intensity_with_sizzling_and_some_debris_RE50_1.wav"
+ },
+ "ignition": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Gregor Quendel \u2013 Designed Fire/Designed Fire - Impacts - Large, ignition 03.wav"
+ },
+ "lvlup": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "PMSFX - Forgotten Neons/PM_FN_Events_LvlUps_PowerUps_25.wav"
+ },
+ "metalhit4": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "3maze - FINAL IMPACT/metal_hit_004.wav"
+ },
+ "minebeep": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Bluezone Corporation - War Zone (Designed Explosions)/Bluezone-BC0214-beep-mine-explosion-002.wav"
+ },
+ "pipe": {
+  "item": "sonniss-gdc-2019-game-audio-bundle-normalized",
+  "file": "Airborne Sound - Elements Metal/Metal,Hits,Pipe,Mixed,Fast,Irregular.wav"
+ },
+ "pwrdown": {
+  "item": "sonniss-gdc-2020-game-audio-bundle-normalized",
+  "file": "David Dumais Audio -SCI-FI UI/PowerDown_DDM40_Wav.wav"
+ },
+ "reverse_vette": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Eiravaein Sound - BigBlock/BigBlock,Corvette,1967,driving,passby,reverse,whirring,burst,quick,6ftheight,ORTF.wav"
+ },
+ "rocket_shot": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "SoundMorph - STEAMPUNK WEAPONS/Steampunk Weapons - Rocket Launcher - Shot - 04.wav"
+ },
+ "skid_circles": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Pole Position - Skids & Screeches Tarmac/Skids_Tarmac_t4_exterior_skidding_in_circles_MKH8060_stand.wav"
+ },
+ "skid_wet": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Pole Position - Skids & Screeches Tarmac/Skids_Tarmac_t3_exterior_skidding_wet_tires_CSS5_handheld.wav"
+ },
+ "steeldrag": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Alexander Kopeikin - Black Metal/steel frame dragged long 03.wav"
+ },
+ "stick13": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "The AudioVille - Wooden Staffs and Sword Fight/STICK HIT-13 - WILD.M.wav"
+ },
+ "swish2": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Mechanical Wave - Hits Whoosh/Action Swish_HW 02.wav"
+ },
+ "swish5": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Mechanical Wave - Hits Whoosh/Fast Action Swish_HW 05.wav"
+ },
+ "switch": {
+  "item": "sonniss-gdc-2016-game-audio-bundle-normalized",
+  "file": "3maze -  Buttons and Switches/light_switch_019.wav"
+ },
+ "torch": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Soundrangers - Whooshes And Transitions/torch_whoosh_20.wav"
+ },
+ "uiback": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Kpow Sounds - UI SOUNDPACKS/UI_SoundPack11_Back_v1.wav"
+ },
+ "uiselect": {
+  "item": "sonniss-gdc-2015-game-audio-bundle-normalized",
+  "file": "Kpow Sounds - UI SOUNDPACKS/UI_SoundPack11_Select_v14.wav"
+ },
+ "wind": {
+  "item": "sonniss-gdc-2018-game-audio-bundle-normalized",
+  "file": "Ivo Vicic - Bora wind - European local wind/03 Wind_grass_ strong_hurricane blast 3.wav"
+ },
+ "woodhit": {
+  "item": "sonniss-gdc-2017-game-audio-bundle-normalized",
+  "file": "Double Trouble Audio - Wood Impacts and Debris/Impacts Hard - Short Wobbly Tail 01.wav"
+ }
+}

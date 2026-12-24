@@ -11,7 +11,8 @@ test.beforeEach(({ page }) => {
 });
 const open = async (page: Page, url = '/?dummies=0') => {
   await page.goto(url);
-  await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5 && kartDev.audio.stats().made > 0 && !kartDev.audio.stats().making);
+  await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5
+    && Object.values(kartDev.audio.stats().files).length > 60 && Object.values(kartDev.audio.stats().files).every((s) => s === 'ready'));
   await page.keyboard.press('x');
   await expect.poll(async () => (await stats(page)).context).toBe('running');
 };
@@ -59,7 +60,7 @@ test('every kart engine can be heard in the garage', async ({ page }) => {
   await page.waitForTimeout(400);
   for (const body of ['viper', 'ruckus', 'phantom', 'checkout', 'bunker', 'apex']) {
     await page.locator(`[data-body="${body}"]`).click();
-    await expect.poll(async () => (await stats(page)).streams).toContain('preview.on');
+    await expect.poll(async () => (await stats(page)).streams).toContain('preview.0');
     const l = await levels(page, 1200);
     console.log(body, JSON.stringify(l));
     expect(l.peak, body).toBeGreaterThan(0.05);

@@ -21,15 +21,16 @@ Listen to the three special weapons and the F8 panel in `npm run dev`. Do not st
 
 ## Game audio (2026-12-24)
 
-Every sound here is made in code at load. Nothing is downloaded. Style references were Smash Karts and Rocket League; no audio was copied. **Owner listening test pending.**
+Real recordings, replacing the first version that was made in code and sounded artificial. Sources and licence are in `ASSETS.md`. **Owner listening test pending.**
 
-- `src/client/audio/`: `synth.ts` toolkit; `engines.ts` six engines, one per body, and the rev model; `gameSounds.ts` every other sound and its level; `gameAudio.ts` turns kart state and combat events into sound; `menuSounds.ts` pause menu and garage.
-- `AudioManager.stream()` is for sounds reshaped every frame, such as engines, skids and rockets in flight. Zero gain ends one. `makeSounds()` builds one sound per task, so loading does not freeze drawing.
-- Engines, reverse whine and wind use the new Engines slider. Engines drop 4 dB under a voice line, like flames.
-- To retune: levels are the second argument in `gameSounds.ts`, and `gain`, `idle` and `top` in `engines.ts`.
+- **Engines** (`src/client/audio/engines.ts`): Apex is a Plymouth V8, Viper a BMW superbike, Ruckus a dirt bike, Phantom drone motors, Checkout a 50 cc moped, Bunker an armoured car. All but Phantom have three to five recordings at different revs, blended two at a time. Gear changes are for the sound only and never touch the driving.
+- **Everything else** (`gameSounds.ts`): files share one loudness, so `gain` there sets the balance. `gameAudio.ts` decides when they play, `menuSounds.ts` covers menus.
+- **Changing a sound:** edit its line in `tools/audio/build.py` and run it with a folder for the raw recordings and the sound's name. It writes the MP3 and `recordings.json`.
+- All files load at start, about 1.5 MB. Loops carry spare audio at both ends so MP3 padding cannot make them click.
+- `AudioManager.stream()` is for sounds reshaped every frame. Zero gain ends one. Engines, reverse whine and wind use the Engines slider.
 - Not included: music, boost, jump, countdown and win or lose sounds. Dummies all drive Apex, so they share its engine.
 
-Verified after merging the 2C.4 cosmetics: 448 unit tests, the production build, and the 36 audio, garage and cosmetics browser tests against it. One horn loudness check failed intermittently while the machine was overloaded, and passed at normal load. The driving, combat, specials, driver and body browser tests were not rerun. Not verified: how it sounds to a person, Safari, Firefox and phones.
+Verified: 418 unit tests, the production build and 12 browser audio tests against it. The other browser tests were not rerun. Not verified: how it sounds to a person, Safari, Firefox and phones.
 
 ## Phase 2C.4 · Headgear, wheels and paint · Task B (2026-12-24)
 
