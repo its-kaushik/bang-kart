@@ -1,9 +1,9 @@
 import type { CombatInput } from '../shared/combat/types';
 
-const BINDINGS: Record<string, 'up' | 'down' | 'left' | 'right' | 'slide' | 'fire'> = {
+const BINDINGS: Record<string, 'up' | 'down' | 'left' | 'right' | 'slide' | 'fire' | 'boost'> = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'slide', ShiftRight: 'slide', Space: 'fire',
+  ShiftLeft: 'slide', ShiftRight: 'slide', Space: 'fire', KeyE: 'boost',
 };
 
 /** Sliders and tick boxes take no text, so Escape and driving still work with one focused. */
@@ -36,9 +36,9 @@ export class Keyboard {
   }
 
   read(): CombatInput {
-    const on = { up: false, down: false, left: false, right: false, slide: false, fire: this.tapped };
+    const on = { up: false, down: false, left: false, right: false, slide: false, fire: this.tapped, boost: false };
     for (const code of this.held) on[BINDINGS[code]] = true;
-    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire };
+    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost };
   }
 
   private down = (e: KeyboardEvent) => {

@@ -1,6 +1,8 @@
 import './hud.css';
 import { COMBAT, type WeaponId } from '../../shared/combat/config';
 import type { Fighter } from '../../shared/combat/types';
+import { BoostMeter } from '../boost/meter';
+import { readBoost, type ReadBoost } from '../boost/view';
 import { WEAPONS } from '../../shared/combat/weapons';
 import { SIM } from '../../shared/tuning';
 import { ICONS, NO_ICON } from './icons';
@@ -17,6 +19,9 @@ export class CombatHud {
   private feedLeft = 0;
   private cause = '';
   private shoutLeft = 0;
+  private meter = new BoostMeter();
+  /** Where the boost meter gets its numbers. Tests and previews may replace it. */
+  boost: ReadBoost = readBoost;
 
   constructor() {
     this.root.innerHTML = `
@@ -29,6 +34,7 @@ export class CombatHud {
         <div class="weapon card"><div class="icon"></div><div><div class="name"></div><div class="count"></div><div class="fuel"><i></i></div></div></div>
         <div class="health card"><div class="track"><i class="lost"></i><i class="now"></i></div><b></b></div>
       </div>`;
+    this.find('.gear').append(this.meter.root);
     this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
     this.root.hidden = false;
   }
@@ -98,6 +104,8 @@ export class CombatHud {
       box.classList.toggle('low', hp <= 30);
     }
     this.weapon(f.weapon, f.ammo);
+    const boost = this.boost(f);
+    this.meter.update(boost && !f.alive ? { ...boost, power: 0, spent: false } : boost);
     const burning = f.alive && f.burn > 0;
     if (this.changed('burn', String(burning))) this.find('.health').classList.toggle('burning', burning);
 

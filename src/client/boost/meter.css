@@ -1,0 +1,38 @@
+#hud .boost { position: relative; display: grid; grid-template-columns: auto 1fr 22px; align-items: center; gap: 9px; padding: 5px 13px 5px 8px; }
+#hud .boost kbd {
+  min-width: 27px; padding: 5px 6px 2px; font-size: 17px; font-weight: 800; background: #fccb1a;
+  border: 2px solid #14172e; border-radius: 8px; box-shadow: 0 3px 0 #14172e; transform: translateY(-2px);
+}
+#hud .boost .tank { position: relative; height: 18px; border-radius: 4px; background: #2b2f48; overflow: hidden; transform: skewX(-16deg); }
+#hud .boost .tank i { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(#4fd6ff 50%, #1f9fe6 50%); }
+/* One block for each second of a full burn. */
+#hud .boost .tank em { position: absolute; inset: 0; background: linear-gradient(90deg, #14172e 3px, transparent 3px) -1.5px 0 / 25% 100%; }
+#hud .boost svg { display: block; width: 22px; height: 28px; overflow: visible; transform-origin: 50% 100%; transform: scale(.72); }
+#hud .boost svg path { fill: #1d273340; }
+#hud .boost svg .in { fill: #fff6e3; }
+#hud .boost > span {
+  position: absolute; left: 44px; right: 40px; text-align: center; font-size: 15px; line-height: 1; padding-top: 2px; color: #fff;
+  -webkit-text-stroke: 4px #14172e; paint-order: stroke fill;
+}
+
+#hud .boost.low .tank i { background: linear-gradient(#ffb638 50%, #f0901c 50%); }
+#hud .boost[data-state='burning'] kbd { transform: translateY(1px); box-shadow: 0 0 0 #14172e; background: #ff8a24; }
+#hud .boost[data-state='burning'] svg { transform: scale(1.12); animation: boost-lick .26s steps(2) infinite; }
+#hud .boost[data-state='burning'] svg .out { fill: #ff6a1c; stroke: #14172e; stroke-width: 2.5; }
+#hud .boost[data-state='burning'] svg .in { fill: #ffd23a; }
+/* The shine runs over the fuel alone, so the level stays easy to read. */
+#hud .boost[data-state='burning'] .tank i::after {
+  content: ''; position: absolute; inset: 0 -14px 0 0; background: repeating-linear-gradient(90deg, #ffffff66 0 5px, transparent 5px 14px); animation: boost-run .3s linear infinite;
+}
+#hud .boost:is([data-state='empty'], [data-state='spent']) .tank { background: repeating-linear-gradient(90deg, #2b2f48 0 8px, #464b6b 8px 16px); }
+#hud .boost[data-state='spent'] kbd { background: #fff; animation: boost-nudge .5s steps(2) infinite; }
+
+@keyframes boost-lick { from { transform: scale(1.12, 1.18) skewX(-4deg); } to { transform: scale(1.12, .98) skewX(5deg); } }
+@keyframes boost-run { to { transform: translateX(-14px); } }
+@keyframes boost-nudge { from { transform: translateY(1px); } to { transform: translateY(-3px); } }
+@media (max-width: 760px), (max-height: 520px) {
+  #hud .boost { gap: 7px; padding: 3px 9px 3px 6px; }
+  #hud .boost kbd { min-width: 23px; padding: 4px 4px 1px; font-size: 14px; }
+  #hud .boost .tank { height: 14px; }
+  #hud .boost > span { left: 36px; right: 34px; font-size: 12px; }
+}

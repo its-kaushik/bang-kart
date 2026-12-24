@@ -100,6 +100,26 @@ describe('trails', () => {
     expect(cues.map((c) => `${c.key} ${c.phase}`)).toEqual([`${id} start`, `${id} stop`]);
   });
 
+  it.each(BODIES.map((b) => b.id))('gives %s plain jets without a trail, with one puff at the start and nothing left after', (body) => {
+    const { kit } = setup();
+    const trail = kit.stock(body);
+    expect(trail.id).toBe(FLAIR_DEFAULTS.trail.id);
+    const most = (power: number, from: number, frames: number) => {
+      let n = 0;
+      for (let i = 0; i < frames; i++) { trail.update(DT, drive(from + i * DT), power); kit.update(DT, EYE); n = Math.max(n, kit.stats().motes); }
+      return n;
+    };
+    expect(most(0, 0, 10)).toBe(0);
+    const start = most(1, .2, 6);
+    most(1, .3, 40);
+    const steady = most(1, 1, 30);
+    expect(steady).toBeGreaterThan(0);
+    expect(start).toBeGreaterThan(steady);
+    expect(drawn(kit).length).toBeGreaterThan(0);
+    most(0, 1.5, 60);
+    expect(drawn(kit)).toEqual([]);
+  });
+
   it('draws nothing while there is no boost, for bad power values too', () => {
     const { kit, cues } = setup();
     const trail = kit.trail('starfall', 'viper')!;

@@ -86,7 +86,8 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   f.alive = false;
   f.respawn = ticks(COMBAT.respawnDelay);
   f.deaths++;
-  f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.vy = 0;
+  f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.vy = f.kart.boosting = 0;
+  f.kart.boostLock = 1;
   clearWeapon(f);
   clearBurn(f);
   // Knocking yourself out scores nothing.

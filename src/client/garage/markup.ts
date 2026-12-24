@@ -58,7 +58,7 @@ const PANELS: Record<Tab, { title: string; body: string }> = {
     body: `<ul class="g-grid g-keys" aria-label="Kart bodies">${BODIES.map(({ id, name }) => tile('body', id, name)).join('')}</ul>`,
   },
   style: { title: 'Style', body: STYLE },
-  trail: { title: 'Boost trail', body: flair('trail', 'Boost trails', 'Karts cannot boost yet, so trails only show here for now.', 'No trail', TRAILS) },
+  trail: { title: 'Boost trail', body: flair('trail', 'Boost trails', 'Plays behind your kart while you hold E to boost.', 'No trail', TRAILS) },
   ko: { title: 'KO effect', body: flair('elimination', 'KO effects', 'How you go out when someone knocks you out.', 'The usual explosion', ELIMINATIONS) },
   victory: { title: 'Victory', body: flair('victory', 'Victory animations', 'Plays for everyone when you win an online match.', 'No celebration', VICTORIES) },
 };

@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
 import { attachGame } from '../../src/server/game';
 import type { CombatEvent } from '../../src/shared/combat/types';
+import { PROTOCOL } from '../../src/shared/net/config';
 import { DEFAULT_LOOK, type Look } from '../../src/shared/net/looks';
 import type { ClientToServer, JoinReply, RoomView, ServerToClient, Welcome } from '../../src/shared/net/protocol';
 import { findMap } from '../../src/shared/maps';
@@ -104,9 +105,9 @@ export class Player {
     }
     return r;
   }
-  create = async (name = 'Host', look: Look = DEFAULT_LOOK) => this.take(await this.socket.emitWithAck('create', { name, look }));
-  join = async (code: string, name = 'Guest', look: Look = DEFAULT_LOOK) => this.take(await this.socket.emitWithAck('join', { code, name, look }));
-  resume = async (code: string, token: string) => this.take(await this.socket.emitWithAck('resume', { code, token }));
+  create = async (name = 'Host', look: Look = DEFAULT_LOOK) => this.take(await this.socket.emitWithAck('create', { protocol: PROTOCOL, name, look }));
+  join = async (code: string, name = 'Guest', look: Look = DEFAULT_LOOK) => this.take(await this.socket.emitWithAck('join', { protocol: PROTOCOL, code, name, look }));
+  resume = async (code: string, token: string) => this.take(await this.socket.emitWithAck('resume', { protocol: PROTOCOL, code, token }));
 
   get me() { return this.predictor.me; }
   get world() { return this.predictor.world; }

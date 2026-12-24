@@ -5,6 +5,7 @@ import { slopeAt, type Relief } from '../shared/relief';
 import { forwardSpeed, sideSpeed, type KartState } from '../shared/kart';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../shared/math';
 import { CAMERA as C, HANDLING } from '../shared/tuning';
+import { BoostFeel } from './boost/feel';
 
 const STEPS = 20;
 /** Solids further from the kart than this never touch the boom. */
@@ -27,6 +28,10 @@ export class ChaseCamera {
   private dipSpeed = 0;
   /** Rise per metre in the direction of view, so a climb shows the crest and a descent what is below. */
   private tilt = 0;
+  /** How hard the followed kart is boosting, from 0 to 1. Only widens the view. Set it before `update`. */
+  boost = 0;
+  private feel = new BoostFeel();
+  private calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
   constructor(private solids: readonly Box[]) {}
 
@@ -51,6 +56,7 @@ export class ChaseCamera {
     this.ahead = C.lookAhead;
     this.floor = k.y;
     this.dip = this.dipSpeed = 0;
+    this.feel.reset();
     this.tilt = this.rise(k);
     this.gather(k);
     this.reach = this.clearReach(k, C.clearance);
@@ -66,6 +72,8 @@ export class ChaseCamera {
     const heading = k.yaw + slip * C.driftFollow;
     this.yaw += wrapAngle(heading - this.yaw) * damp(C.yawFollow, dt);
     this.ahead += (C.lookAhead + Math.max(0, fwd) * C.lookAheadSpeed - this.ahead) * damp(C.lookSmooth, dt);
+
+    this.feel.update(dt, this.boost, this.calm?.matches ?? false);
 
     if (this.relief) this.followGround(k, dt);
     this.gather(k);
@@ -138,7 +146,7 @@ export class ChaseCamera {
     const ahead = this.ahead * lerp(C.closeLook, 1, this.reach);
     this.look.set(k.x + Math.sin(lookYaw) * ahead, y + C.lookHeight + this.tilt * ahead * 1.9, k.z + Math.cos(lookYaw) * ahead);
     cam.lookAt(this.look);
-    const fov = C.fov + C.fovSpeed * smoothstep(0.3, 1, this.speed);
+    const fov = C.fov + C.fovSpeed * smoothstep(0.3, 1, this.speed) + this.feel.fov;
     if (Math.abs(fov - cam.fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

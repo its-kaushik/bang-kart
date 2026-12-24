@@ -25,6 +25,7 @@ const WHY: Record<Failure, string> = {
   expired: 'Your place in that room has expired. Join again with the code.',
   busy: 'The server has no free rooms right now. Try again in a few minutes.',
   'slow-down': 'Too many tries. Wait a few seconds, then try again.',
+  outdated: 'The game has been updated. Refresh the page to get the new version.',
   unreachable: 'The game server is not answering. Check your connection and try again.',
   lost: 'The connection was lost for too long, so your place was given up.',
   kicked: 'The host removed you from the room.',

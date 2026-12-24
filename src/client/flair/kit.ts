@@ -156,6 +156,13 @@ export class FlairKit {
     return trail;
   }
 
+  /** Plain exhaust jets, for a kart whose trail is None. Its id is `none`, like the loadout's. */
+  stock(body: string): Trail {
+    const trail = Trail.stock(this, body, ++this.sources);
+    this.trails.add(trail);
+    return trail;
+  }
+
   /** Plays a knockout, first posed by the next `update`. Null for Standard and unknown IDs. */
   eliminate(id: string, at: Scene2D): Show | null {
     if (!isElimination(id)) return null;
@@ -213,13 +220,15 @@ export class FlairKit {
   }
 
   /** Builds the given effects and compiles their shaders, so the first use does not hitch. Call while loading: it ends anything playing. */
-  prepare(renderer: WebGLRenderer, scene: Scene, camera: Camera, ids: readonly (TrailId | EliminationId)[], kart?: KartView) {
+  prepare(renderer: WebGLRenderer, scene: Scene, camera: Camera, ids: readonly (TrailId | EliminationId | 'none')[], kart?: KartView) {
     const { sound } = this.options;
     this.options.sound = undefined;
     const hidden: Object3D[] = [];
     for (const id of ids) {
       this.eliminate(id, { x: 0, z: 0, yaw: 0, kart });
-      const trail = this.trail(id, 'apex');
+      const trail = id === 'none' ? this.stock('apex') : this.trail(id, 'apex');
+      // Off first, so the puff of a starting boost is built too.
+      trail?.update(0, { x: 0, z: 0, yaw: 0, vx: 0, vz: 0 }, 0);
       trail?.update(.1, { x: 0, z: 0, yaw: 0, vx: 0, vz: 0 }, 1);
       trail?.release(false);
     }

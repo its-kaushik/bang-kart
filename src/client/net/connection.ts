@@ -1,9 +1,10 @@
 import { io, type Socket } from 'socket.io-client';
+import { PROTOCOL } from '../../shared/net/config';
 import { cleanRoom, type Look } from '../../shared/net/looks';
 import type { ClientToServer, JoinError, JoinReply, LeftReason, Notice, RoomView, ServerToClient, Welcome } from '../../shared/net/protocol';
 
 export type LinkState = 'idle' | 'connecting' | 'online' | 'reconnecting';
-export type Failure = JoinError | 'unreachable' | 'lost' | LeftReason;
+export type Failure = JoinError | 'lost' | LeftReason;
 
 /** Per tab, so two tabs are two players. It survives a refresh, and is gone when the tab closes. */
 const SEAT = 'kart-arena.seat';
@@ -159,21 +160,21 @@ export class Connection {
   }
 
   create(name: string, look: Look) {
-    return this.sit((s, done) => s.emit('create', { name, look }, done), false);
+    return this.sit((s, done) => s.emit('create', { protocol: PROTOCOL, name, look }, done), false);
   }
   join(code: string, name: string, look: Look) {
-    return this.sit((s, done) => s.emit('join', { code, name, look }, done), false);
+    return this.sit((s, done) => s.emit('join', { protocol: PROTOCOL, code, name, look }, done), false);
   }
 
   /** Back into our own seat, after a drop or a refresh. */
   async resume(): Promise<boolean> {
     const { seat } = this;
     if (!seat) return false;
-    const failed = await this.sit((s, done) => s.emit('resume', seat, done), true);
+    const failed = await this.sit((s, done) => s.emit('resume', { protocol: PROTOCOL, ...seat }, done), true);
     if (!failed) return true;
     // Still trying: the next connection asks again, until time runs out.
     if (failed === 'unreachable' && this.room) return false;
-    if (this.room) this.lose('lost');
+    if (this.room) this.lose(failed === 'outdated' ? failed : 'lost');
     else {
       this.seat = null;
       remember(null);

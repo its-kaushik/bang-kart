@@ -1,0 +1,232 @@
+diff --git a/README.md b/README.md
+index ae0368e..56135cb 100644
+--- a/README.md
++++ b/README.md
+@@ -33,6 +33,8 @@ Network, room and match numbers are in `src/shared/net/config.ts`.
+ Choose **Practice** from the menu, or open `/?practice` to go straight there. It never needs the server.
+ 
+ 
++Hold **E** while driving forward to boost. A full tank lasts four seconds and refills as you drive without boosting. If it runs dry, let go of **E** before the next one.
++
+ Drive through a **?** crate to get a random weapon, then use it with **Space**. You carry one weapon at a time. Crates return after five seconds. Five dummies take damage, explode and come back. They only shoot when you ask them to.
+ 
+ **1** to **8** equip Rocket Launcher, Machine Gun, Grenade, Landmine, MKB Aag (flamethrower), Energy Shield, Gully Cricket and Jaldi Wahan Se Hato. **0** empties the slot. Add `?dummies=0` to the URL to drive without dummies. The practice panel (**P**) also sets up drills and has dummies fire rockets (**T**) and grenades (**G**) at you. Press **L** for the firing lane first. `PROGRESS.md` lists what to try. The shared link has all of this too.
+@@ -41,7 +43,7 @@ Drive through a **?** crate to get a random weapon, then use it with **Space**.
+ 
+ Press **Escape**, then **Garage** to look over your kart. Drag it, or use the left and right arrow keys. **Escape** goes back.
+ 
+-Choose any of 12 drivers and six kart bodies on the **Driver** and **Kart** tabs. Use the arrow keys to move between tiles and Enter or Space to select. The **Style** tab adds six hats, six wheel styles and six paint finishes, plus a primary and secondary colour for any paint. **None**, **Stock** and **Original** put each one back. The **Trail**, **KO** and **Victory** tabs hold animated effects that play on your kart when you pick them, with **Replay** and a preview sound button. KO effects show when you are knocked out, and victory animations when you win an online match. Karts cannot boost yet, so trails only show in the Garage. Picking a tile only previews it. **Equip** puts it on and saves it in this browser, and **Try in practice** does the same, then resumes your run. Back or Escape cancels the preview. **Reset to default** brings back the plain kart. Friends see your saved look online. Handling, health and hit areas are identical whatever you choose.
++Choose any of 12 drivers and six kart bodies on the **Driver** and **Kart** tabs. Use the arrow keys to move between tiles and Enter or Space to select. The **Style** tab adds six hats, six wheel styles and six paint finishes, plus a primary and secondary colour for any paint. **None**, **Stock** and **Original** put each one back. The **Trail**, **KO** and **Victory** tabs hold animated effects that play on your kart when you pick them, with **Replay** and a preview sound button. KO effects show when you are knocked out, and victory animations when you win an online match. Trails play while you boost. Picking a tile only previews it. **Equip** puts it on and saves it in this browser, and **Try in practice** does the same, then resumes your run. Back or Escape cancels the preview. **Reset to default** brings back the plain kart. Friends see your saved look online. Handling, health and hit areas are identical whatever you choose.
+ 
+ ## Sound
+ 
+diff --git a/src/client/boost/view.ts b/src/client/boost/view.ts
+index 8479b83..956f46f 100644
+--- a/src/client/boost/view.ts
++++ b/src/client/boost/view.ts
+@@ -1,3 +1,4 @@
++import { boostPower, fuelShare } from '../../shared/boost';
+ import type { Fighter } from '../../shared/combat/types';
+ 
+ /** What the screen and the speakers need to know about one kart's boost. They only read it. */
+@@ -15,7 +16,7 @@ export type ReadBoost = (f: Fighter) => BoostView | null;
+  * The only link between the rules and everything a boost looks and sounds like. Null means the rules have no
+  * boost: the meter stays hidden and nothing burns. Practice, your own predicted kart and rivals all come through here.
+  */
+-export const readBoost: ReadBoost = () => null;
++export const readBoost: ReadBoost = ({ kart }) => ({ fuel: fuelShare(kart), power: boostPower(kart), spent: kart.boostLock > 0 });
+ 
+ /** Below this, thrust counts as off. */
+ export const THRUST_OFF = 0.02;
+diff --git a/src/client/combat/combatView.ts b/src/client/combat/combatView.ts
+index 752f14e..1610096 100644
+--- a/src/client/combat/combatView.ts
++++ b/src/client/combat/combatView.ts
+@@ -12,6 +12,7 @@ import { floorAt, slopeAt } from '../../shared/relief';
+ import type { Look } from '../../shared/net/looks';
+ import { clamp, damp, lerp } from '../../shared/math';
+ import { SIM } from '../../shared/tuning';
++import { readBoost } from '../boost/view';
+ import type { Graphics } from '../cel';
+ import type { ChaseCamera } from '../chaseCamera';
+ import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
+@@ -95,11 +96,8 @@ export class CombatView {
+   /** Online corrections: how far from the simulation a kart is drawn. */
+   offset: (id: number) => { x: number; y: number; z: number; yaw: number } | undefined = () => undefined;
+ 
+-  /**
+-   * How hard a kart is boosting now, from 0 to 1. The game has no boost yet, so nothing sets this and trails stay off.
+-   * Whatever adds one only has to answer here: the trail, its sound and its clean-up are already connected.
+-   */
+-  boost: (f: Fighter) => number = () => 0;
++  /** How hard a kart is boosting now, from 0 to 1. Trails, their sound and the camera follow it. */
++  boost: (f: Fighter) => number = (f) => readBoost(f)?.power ?? 0;
+   /** Trails and knockout effects for every kart here. */
+   readonly flair: FlairKit;
+   private trails = new Map<number, Trail>();
+@@ -215,7 +213,7 @@ export class CombatView {
+ 
+   /** Builds the shaders of these effects before play, so the first one does not stall. Building a new one ends any that are running. */
+   prepare(renderer: WebGLRenderer, scene: Scene, looks: readonly Look[]) {
+-    const ids = [...new Set<string>(looks.flatMap((l) => [l.trail, l.elimination]))].filter((id) => isTrail(id) || isElimination(id)).filter((id) => !this.ready.has(id));
++    const ids = [...new Set<string>(looks.flatMap((l) => [l.trail, l.elimination]))].filter((id) => id === 'none' || isTrail(id) || isElimination(id)).filter((id) => !this.ready.has(id));
+     if (!ids.length) return;
+     for (const id of ids) this.ready.add(id);
+     this.shows.clear();
+@@ -238,8 +236,9 @@ export class CombatView {
+       this.trails.delete(f.id);
+       trail = null;
+     }
+-    if (!trail && (trail = this.flair.trail(flair.trail, bodyId))) this.trails.set(f.id, trail);
+-    trail?.setBody(bodyId);
++    // Without a trail, plain exhaust jets still show the thrust.
++    if (!trail) this.trails.set(f.id, trail = this.flair.trail(flair.trail, bodyId) ?? this.flair.stock(bodyId));
++    trail.setBody(bodyId);
+     return trail;
+   }
+ 
+@@ -552,8 +551,9 @@ export class CombatView {
+       const slope = was + (this.slopeOf(shown) - was) * damp(14, dt);
+       this.leans.set(f.id, slope);
+       view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time, { floor: this.floor, slope });
+-      this.trailOf(f, view.kart)?.update(dt, shown, this.flairOf(f).boost);
++      this.trailOf(f, view.kart).update(dt, shown, this.flairOf(f).boost);
+     }
++    this.chase.boost = this.flairOf(this.me).boost;
+     this.flair.calm = this.calm.matches;
+     this.flair.update(dt, this.chase.camera.position);
+     this.crates.update(world.pickups, dt, time);
+diff --git a/src/client/garage/markup.ts b/src/client/garage/markup.ts
+index d09056c..54f23ca 100644
+--- a/src/client/garage/markup.ts
++++ b/src/client/garage/markup.ts
+@@ -58,7 +58,7 @@ const PANELS: Record<Tab, { title: string; body: string }> = {
+     body: `<ul class="g-grid g-keys" aria-label="Kart bodies">${BODIES.map(({ id, name }) => tile('body', id, name)).join('')}</ul>`,
+   },
+   style: { title: 'Style', body: STYLE },
+-  trail: { title: 'Boost trail', body: flair('trail', 'Boost trails', 'Karts cannot boost yet, so trails only show here for now.', 'No trail', TRAILS) },
++  trail: { title: 'Boost trail', body: flair('trail', 'Boost trails', 'Plays behind your kart while you hold E to boost.', 'No trail', TRAILS) },
+   ko: { title: 'KO effect', body: flair('elimination', 'KO effects', 'How you go out when someone knocks you out.', 'The usual explosion', ELIMINATIONS) },
+   victory: { title: 'Victory', body: flair('victory', 'Victory animations', 'Plays for everyone when you win an online match.', 'No celebration', VICTORIES) },
+ };
+diff --git a/src/client/main.ts b/src/client/main.ts
+index f8e15a7..fc21090 100644
+--- a/src/client/main.ts
++++ b/src/client/main.ts
+@@ -560,7 +560,7 @@ async function start() {
+     scene.traverse((o) => { if ('geometry' in o) all.add(o.geometry); });
+     return all.size;
+   };
+-  const noBoost: (f: Fighter) => number = combat.boost;
++  const realBoost: (f: Fighter) => number = combat.boost;
+   Object.assign(window, {
+     kartDev: {
+       state: () => ({ ...kart, ticks, speed: forwardSpeed(kart), camera: chase.camera.position.toArray(), menu: ui.menuOpen }),
+@@ -592,8 +592,8 @@ async function start() {
+         const f = world.fighters[index];
+         combat.setLook(f, cleanLook({ ...combat.lookOf(f), ...look }));
+       },
+-      /** Stands in for the boost the game does not have yet, on every kart in practice. Null takes it away. */
+-      boost: (power: number | null) => { combat.boost = power === null ? noBoost : () => power; },
++      /** Shows every kart in practice boosting this hard, without the thrust or the fuel. Null goes back to the real boost. */
++      boost: (power: number | null) => { combat.boost = power === null ? realBoost : () => power; },
+       audio,
+       mode: () => mode,
+       look: (from: [number, number, number] | null, at: [number, number, number] = [0, 0, 0]) => { eye = from && { from, at }; },
+diff --git a/e2e/boost.spec.ts b/e2e/boost.spec.ts
+new file mode 100644
+index 0000000..530fd03
+--- /dev/null
++++ b/e2e/boost.spec.ts
+@@ -0,0 +1,91 @@
++import { expect, test, type Page } from '@playwright/test';
++import { begin, Client, faceOff, finish, gather } from './online';
++
++/* eslint-disable @typescript-eslint/no-explicit-any */
++declare const kartDev: any;
++
++const problems = new WeakMap<Page, string[]>();
++test.beforeEach(({ page }) => {
++  const list: string[] = [];
++  problems.set(page, list);
++  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') list.push(m.text()); });
++  page.on('pageerror', (e) => list.push(e.message));
++});
++test.afterEach(({ page }) => expect(problems.get(page), 'console problems').toEqual([]));
++
++const meter = (page: Page) => page.locator('#hud .boost');
++const streams = (page: Page): Promise<string[]> => page.evaluate(() => kartDev.audio.stats().streams);
++const kart = (page: Page) => page.evaluate(() => kartDev.combat().me.kart);
++
++for (const trail of ['none', 'starfall']) test(`practice: E burns, shows and sounds until it is let go (${trail})`, async ({ page }) => {
++  await page.goto('/?practice&dummies=0');
++  await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5 && kartDev.audio.stats().made > 0 && !kartDev.audio.stats().making);
++  await page.evaluate((t) => { kartDev.dress(0, { trail: t }); kartDev.place(-38, 31, Math.PI / 2); }, trail);
++  await expect(meter(page)).toHaveAttribute('data-state', 'ready');
++  // E alone does nothing.
++  await page.keyboard.down('e');
++  await page.waitForTimeout(200);
++  expect((await kart(page)).fuel).toBe(100);
++  await page.keyboard.down('w');
++  await expect(meter(page)).toHaveAttribute('data-state', 'burning');
++  await expect.poll(async () => (await page.evaluate(() => kartDev.flair())).motes).toBeGreaterThan(0);
++  const mine = `kart${await page.evaluate(() => kartDev.combat().me.id)}.trail`;
++  await expect.poll(async () => (await streams(page)).filter((s) => s === mine)).toEqual([mine]);
++  await page.screenshot({ path: `test-results/boost-practice-${trail}.png` });
++  await page.keyboard.up('e');
++  await expect(meter(page)).not.toHaveAttribute('data-state', 'burning');
++  await expect.poll(async () => (await page.evaluate(() => kartDev.flair())).motes).toBe(0);
++  await expect.poll(async () => await streams(page)).not.toContain(mine);
++  await page.keyboard.up('w');
++});
++
++test('practice: a dry tank says what to do, and pausing or a respawn leaves nothing burning', async ({ page }) => {
++  await page.goto('/?practice&dummies=0');
++  await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
++  await page.keyboard.down('w');
++  // Circles in the open, so it can burn the whole tank.
++  await page.evaluate(() => { kartDev.place(-20, 31, Math.PI / 2); kartDev.script(() => ({ throttle: true, brake: false, steer: 1, handbrake: false, boost: true })); });
++  await expect(meter(page)).toHaveAttribute('data-state', 'spent', { timeout: 8000 });
++  await expect(meter(page)).toContainText('Let go of E');
++  await page.evaluate(() => kartDev.script(() => ({ throttle: true, brake: false, steer: 1, handbrake: false, boost: false })));
++  await expect(meter(page)).toHaveAttribute('data-state', /empty|low/);
++  await page.evaluate(() => kartDev.script(null));
++
++  await page.keyboard.press('r');
++  await expect(meter(page)).toHaveAttribute('data-state', 'ready');
++  await page.keyboard.down('e');
++  await expect(meter(page)).toHaveAttribute('data-state', 'burning');
++  await page.keyboard.press('Escape');
++  await expect.poll(async () => (await streams(page)).filter((s) => s.endsWith('.trail'))).toEqual([]);
++  await page.keyboard.press('Escape');
++  await expect(meter(page)).toHaveAttribute('data-state', 'ready');
++});
++
++test('online: a friend sees and hears the equipped trail, and both see it stop with the same fuel', async ({ browser }) => {
++  const { all: [a, b] } = await gather(browser, ['Ravi', 'Mia']);
++  await a.page.getByRole('button', { name: 'Change look' }).click();
++  await a.page.locator('[data-tab=trail]').click();
++  await a.page.locator('button[data-trail="starfall"]').click();
++  await a.page.locator('.g-try').click();
++  await begin([a, b]);
++  for (const c of [a, b]) await expect(meter(c.page)).toHaveAttribute('data-state', 'ready');
++  // Mia follows behind, facing the same way.
++  await faceOff(a, b, -9);
++  await a.dev({ do: 'place', member: await b.you(), x: -31, z: 31, yaw: Math.PI / 2 });
++  const id = (await a.fighter()).id;
++  const seen = async (c: Client) => (await c.state()).flair.motes;
++  await a.hold({ throttle: true, boost: true });
++  await Promise.all([a, b].map((c) => expect.poll(() => seen(c), { intervals: [50] }).toBeGreaterThan(5)));
++  await expect.poll(() => streams(b.page), { intervals: [50] }).toContain(`kart${id}.trail`);
++  await Promise.all([a, b].map((c, i) => c.page.screenshot({ path: `test-results/boost-online-${i ? 'rival' : 'driver'}.png` })));
++  await expect(meter(b.page)).toHaveAttribute('data-state', 'ready');
++  await a.hold(null);
++  await Promise.all([a, b].map((c) => expect.poll(() => seen(c), { intervals: [50] }).toBe(0)));
++  await expect.poll(() => streams(b.page)).not.toContain(`kart${id}.trail`);
++  const fuel = async (c: Client) => (await c.state()).fighters.find((f: any) => f.id === id).kart.fuel;
++  const left = await fuel(a);
++  expect(left).toBeLessThan(100);
++  expect(left).toBeGreaterThan(20);
++  await expect.poll(async () => Math.abs(await fuel(a) - await fuel(b))).toBeLessThan(0.6);
++  await finish([a, b]);
++});
