@@ -7,7 +7,7 @@ export class Ui {
   private menu = el('menu');
   private hint = el('hint');
 
-  constructor(on: { menuChanged(open: boolean): void; reset(): void }) {
+  constructor(on: { menuChanged(open: boolean): void; reset(): void; garage(): void }) {
     this.onMenu = on.menuChanged;
     this.hint.hidden = recall();
     el('hint-close').onclick = (e) => {
@@ -16,6 +16,9 @@ export class Ui {
     };
     el('menu-resume').onclick = () => this.setMenu(false);
     el('menu-reset').onclick = () => { on.reset(); this.setMenu(false); };
+    el('menu-garage').onclick = on.garage;
+    // Enter held down on the garage's Back button must not open it again.
+    el('menu-garage').onkeydown = (e) => { if (e.repeat) e.preventDefault(); };
     el('menu-hint').onclick = () => { this.showHint(true); this.setMenu(false); };
     // Keep Tab inside the open menu.
     this.menu.addEventListener('keydown', (e) => {
@@ -37,6 +40,11 @@ export class Ui {
     if (open) el('menu-resume').focus();
     else (document.activeElement as HTMLElement | null)?.blur();
     this.onMenu(open);
+  }
+
+  /** Back from the garage, which opened over this menu. */
+  focusGarage() {
+    el('menu-garage').focus();
   }
 
   private showHint(show: boolean) {

@@ -22,6 +22,10 @@ Drive through a **?** crate to get a random weapon, then use it with **Space**. 
 
 **1** to **8** equip Rocket Launcher, Machine Gun, Grenade, Landmine, MKB Aag (flamethrower), Energy Shield, Gully Cricket and Jaldi Wahan Se Hato. **0** empties the slot. Add `?dummies=0` to the URL to drive without dummies. The practice panel (**P**) also sets up drills and has dummies fire rockets (**T**) and grenades (**G**) at you. Press **L** for the firing lane first. `PROGRESS.md` lists what to try. The shared link has all of this too.
 
+## Garage
+
+Press **Escape**, then **Garage** to look over your kart. Drag it, or use the left and right arrow keys. **Escape** goes back.
+
 ## Sound
 
 Sound starts after your first key press or click. **Escape** opens volume, mute and streamer settings. **F8** opens a panel for playing every recording and effect. Files and rights are listed in `ASSETS.md`.

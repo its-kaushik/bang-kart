@@ -9,11 +9,24 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Milestone 2A, weapons and combat practice: complete, as reported by the user on 2026-12-24.**
 - **Phase 2B, Batch 2B.1 (Gully Cricket, Jaldi Wahan Se Hato, MKB Aag): complete, as reported by the user.** Batches 2B.2 to 2B.4 are not started.
 - **Phase 2C.1, audio: implemented and tested. Waiting for the user's listening test.**
+- **Phase 2C.1, garage: implemented and tested. Waiting for the user's review.** It shares its number with the audio phase above. 2C.2 is not started.
 - Milestones 3 to 5: not started. Do not start one until the user approves the one before it.
 
 ## Next action
 
 Listen to the three special weapons and the F8 panel in `npm run dev`. Do not start 2B.2 before the user asks.
+
+## Phase 2C.1: garage (2026-12-24)
+
+Press **Escape**, then **Garage**. Shows the real kart and driver (Apex and Rookie) in Depot 07, with six tabs. Only the current look exists: other bodies and options say Soon, and Save look is disabled.
+
+- `src/client/garage/`: `stage.ts` preview kart, ring, camera and tile pictures (all framing numbers are in `VIEW`); `garage.ts` entering, leaving, input and tabs; `markup.ts`; `garage.css`; `bodies/` icons.
+- Uses the game's renderer, scene and frame loop. The pause menu stays open underneath, so practice stays paused. `body.in-garage` only covers the game's panels, so their state survives.
+- While open, the garage takes every key before the game sees it.
+- The preview hides karts, crates, effects, the low barriers and the large centre crossing (`ArenaView.centre`), and paints a smaller ring at the same spot. The map is unchanged.
+- The camera fits the kart's widest outline into `.g-frame`, so CSS alone decides where it sits.
+
+Verified in headless Chrome on Apple M5: 98 simulation tests and 53 browser tests, 12 of them for the garage. Uncapped at 1440 x 810: 1.5 ms mean frame in the garage on visits 1 and 10, with the same geometry and texture counts. Not verified: a real phone, Safari, Firefox, a screen reader.
 
 ## Phase 2C.1: audio (2026-12-24)
 

@@ -125,7 +125,8 @@ export class AudioTestPanel {
     this.timers.add(t);
   }
 
-  private stop() {
+  /** Silences the bench, including sounds it has queued. */
+  stop() {
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
     this.audio.stopAll();

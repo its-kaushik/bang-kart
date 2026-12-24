@@ -57,6 +57,7 @@ export class KartView {
 
   private chassis = new Group();
   private head = new Group();
+  private driver: Mesh;
   private steering = new Group();
   private front: { pivot: Group; spin: Mesh }[] = [];
   private rear: Mesh[] = [];
@@ -154,7 +155,8 @@ export class KartView {
     })));
     plate.position.set(0, 0.66, -1.036);
     plate.rotation.y = Math.PI;
-    this.chassis.add(mesh(`body${paint}`, body, gloss), mesh('trim', trim, matt), mesh('driver', driver, matt), this.head, this.steering, beacon, plate);
+    this.driver = mesh('driver', driver, matt);
+    this.chassis.add(mesh(`body${paint}`, body, gloss), mesh('trim', trim, matt), this.driver, this.head, this.steering, beacon, plate);
 
     for (const s of [1, -1]) {
       const pivot = new Group();
@@ -273,4 +275,15 @@ export class KartView {
     this.head.rotation.set(0, -this.turn * 0.35, this.roll * 1.4);
   }
 
+  /** Turns the helmet on top of the last update, for a parked driver looking around. */
+  glance(yaw: number, pitch: number) {
+    this.head.rotation.set(pitch, yaw, 0);
+  }
+
+  /** Shows the driver, the kart or both. For portraits. */
+  reveal(driver: boolean, kart: boolean) {
+    for (const o of [...this.root.children, ...this.chassis.children]) {
+      if (o !== this.chassis) o.visible = o === this.driver || o === this.head ? driver : kart;
+    }
+  }
 }

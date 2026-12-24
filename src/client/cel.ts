@@ -101,11 +101,13 @@ function ink(width: number, color: number) {
   });
 }
 
+const HEAVY = .006;
+
 /** Gives models their toon materials and ink outlines, sharing both between copies. */
 export class Graphics {
   private materials = new Map<MeshStandardMaterial, MeshToonMaterial>();
   private hulls = new Map<BufferGeometry, BufferGeometry>();
-  private heavy = ink(.006, 0x10132c);
+  private heavy = ink(HEAVY, 0x10132c);
   private fine = ink(.0048, 0x202441);
 
   /** Replaces every standard material under `root` with its toon version. */
@@ -119,6 +121,11 @@ export class Graphics {
       }
       obj.material = material;
     });
+  }
+
+  /** Scales the ink on models, for close-ups and small pictures. 1 is the driving view. */
+  setInk(scale: number) {
+    this.heavy.uniforms.width.value = HEAVY * scale;
   }
 
   outline(parent: Object3D, shape: BufferGeometry, heavy = true) {

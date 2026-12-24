@@ -1,0 +1,138 @@
+/* The game's own panels keep their state while covered, so leaving restores them exactly. */
+.in-garage :is(#hud, #hint, #menu, #debug, #practice, #practice-warning, #practice-cues, #audio-test) { display: none !important; }
+
+#garage {
+  /* One design pixel of the 1672 x 941 layout. */
+  --u: clamp(.56px, min(100vw / 1672, 100vh / 941), 1.35px);
+  --line: #14172e;
+  --panel: calc(580 * var(--u));
+  position: fixed; inset: 0; z-index: 7; color: var(--line); font-weight: 800; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#garage svg { display: block; width: 100%; height: 100%; }
+#garage :is(h1, h2, h3, p, ul) { margin: 0; padding: 0; }
+#garage ul { list-style: none; }
+#garage button:focus-visible, .g-stage:focus-visible { outline: 3px solid #2b62c9; outline-offset: 2px; }
+.g-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.g-card {
+  background: var(--paper); border: max(2px, calc(4 * var(--u))) solid var(--line); border-radius: calc(20 * var(--u));
+  box-shadow: 0 calc(6 * var(--u)) 0 var(--line);
+}
+
+.g-stage { position: absolute; inset: 0 calc(var(--panel) + 20 * var(--u)) 0 0; cursor: grab; touch-action: none; }
+.g-stage.dragging { cursor: grabbing; }
+#garage .g-stage:focus-visible { outline-offset: -5px; border-radius: 12px; }
+/* The kart is fitted inside this box at every angle. */
+.g-frame {
+  position: absolute; pointer-events: none; left: calc(195 * var(--u)); right: calc(var(--panel) + 28 * var(--u));
+  top: calc(100vh * 254 / 941); bottom: calc(100vh * 92 / 941);
+}
+
+.g-top { position: absolute; left: calc(22 * var(--u)); top: calc(20 * var(--u)); display: flex; gap: calc(10 * var(--u)); pointer-events: none; }
+.g-top > * { height: calc(72 * var(--u)); pointer-events: auto; }
+.g-back { width: calc(77 * var(--u)); padding: calc(14 * var(--u)); }
+.g-back:hover { background: #fff; }
+.g-back:active { transform: translateY(calc(3 * var(--u))); box-shadow: 0 calc(3 * var(--u)) 0 var(--line); }
+#garage .g-title {
+  display: flex; align-items: center; gap: calc(20 * var(--u)); padding: 0 calc(16 * var(--u)); font-size: calc(43 * var(--u)); line-height: 1; font-weight: 800;
+  pointer-events: none;
+}
+.g-title span {
+  padding: calc(7 * var(--u)) calc(8 * var(--u)) calc(1 * var(--u)); font-size: calc(27 * var(--u)); background: #fccb1a;
+  border: max(1.5px, calc(2.5 * var(--u))) solid var(--line); border-radius: calc(9 * var(--u));
+}
+
+.g-tabs {
+  position: absolute; right: calc(15 * var(--u)); top: calc(20 * var(--u)); height: calc(70 * var(--u)); width: calc(672 * var(--u));
+  display: flex; align-items: center; justify-content: space-between; padding: 0 calc(8 * var(--u));
+}
+.g-tabs button {
+  height: calc(44 * var(--u)); padding: calc(4 * var(--u)) calc(23 * var(--u)) 0; border-radius: calc(12 * var(--u)); background: none;
+  font-size: calc(27 * var(--u)); line-height: 1; white-space: nowrap;
+}
+.g-tabs button:hover { background: #1d273314; }
+.g-tabs button[aria-selected=true] { background: #fccb1a; }
+
+.g-name {
+  position: absolute; left: calc(28 * var(--u)); bottom: calc(28 * var(--u)); min-width: calc(214 * var(--u)); height: calc(87 * var(--u));
+  display: grid; align-content: center; padding: calc(8 * var(--u)) calc(24 * var(--u)) 0 calc(23 * var(--u)); pointer-events: none;
+  background: var(--paper); border-left: calc(14 * var(--u)) solid var(--yellow); border-radius: calc(16 * var(--u)); box-shadow: 0 4px 14px #1d273340;
+}
+.g-name b { font-size: calc(36 * var(--u)); line-height: 1; }
+.g-name span { font-size: calc(23 * var(--u)); line-height: 1.1; font-weight: 700; }
+.g-turn {
+  position: absolute; left: calc(268 * var(--u)); bottom: calc(38 * var(--u)); height: calc(58 * var(--u)); display: flex; align-items: center; gap: calc(11 * var(--u));
+  padding: 0 calc(21 * var(--u)) 0 calc(16 * var(--u)); background: var(--paper); border-radius: calc(14 * var(--u)); box-shadow: 0 4px 14px #1d273340;
+}
+.g-turn button {
+  width: calc(43 * var(--u)); height: calc(39 * var(--u)); padding: calc(8 * var(--u)); background: #fff; border-radius: calc(9 * var(--u)); touch-action: none;
+  box-shadow: 0 2px 0 #1d273366, 0 0 0 1px #1d273333;
+}
+.g-turn button:hover { background: #fff3c9; }
+.g-turn button:active { transform: translateY(1px); box-shadow: 0 1px 0 #1d273366, 0 0 0 1px #1d273333; }
+.g-turn span { margin-left: calc(10 * var(--u)); padding-top: calc(3 * var(--u)); font-size: calc(24 * var(--u)); line-height: 1; }
+
+.g-panel {
+  position: absolute; right: calc(20 * var(--u)); top: calc(123 * var(--u)); bottom: calc(22 * var(--u)); width: var(--panel); max-height: calc(797 * var(--u));
+  display: flex; flex-direction: column; border-radius: calc(26 * var(--u));
+}
+.g-scroll { flex: 1; min-height: 0; overflow: hidden auto; padding: calc(13 * var(--u)) calc(20 * var(--u)) calc(4 * var(--u)) calc(22 * var(--u)); overscroll-behavior: contain; }
+#garage h2 { padding: 0 calc(5 * var(--u)) 0; font-size: calc(53 * var(--u)); line-height: calc(58 * var(--u)); font-weight: 800; margin-bottom: calc(14 * var(--u)); }
+
+.g-grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(9 * var(--u)); }
+.g-tile {
+  position: relative; display: block; width: 100%; height: calc(183 * var(--u)); padding: 0; background: #e6dfd1; border-radius: calc(20 * var(--u));
+  border: calc(5 * var(--u)) solid transparent; background-clip: border-box;
+}
+.g-tile > :is(img, .g-art) { position: absolute; left: 50%; top: calc(2 * var(--u)); width: calc(188 * var(--u)); height: calc(141 * var(--u)); transform: translateX(-50%); }
+.g-art canvas { display: block; width: 100%; height: 100%; }
+.g-tile b { position: absolute; inset: auto 0 calc(5 * var(--u)); font-size: calc(30 * var(--u)); line-height: 1; }
+.g-tile[aria-pressed=true] { border-color: #5a14c8; background: #f1eadc; }
+#garage [aria-disabled=true] { cursor: not-allowed; }
+.g-tile[aria-disabled=true] :is(img, b) { opacity: .8; }
+.g-check {
+  position: absolute; right: calc(6 * var(--u)); top: calc(6 * var(--u)); width: calc(44 * var(--u)); height: calc(44 * var(--u));
+  background: #fccb1a; border: calc(3.5 * var(--u)) solid var(--line); border-radius: 50%;
+}
+.g-soon { padding: calc(4 * var(--u)) calc(10 * var(--u)) calc(1 * var(--u)); border-radius: calc(9 * var(--u)); background: #14172ecc; color: #fff6e3; font-size: max(10px, calc(18 * var(--u))); line-height: 1.1; font-weight: 700; }
+.g-tile .g-soon { position: absolute; left: calc(5 * var(--u)); top: calc(5 * var(--u)); }
+
+.g-rows { display: grid; gap: calc(11 * var(--u)); }
+.g-row { display: grid; grid-template-columns: calc(74 * var(--u)) 1fr auto; align-items: center; gap: calc(20 * var(--u)); width: 100%; padding: calc(16 * var(--u)) calc(20 * var(--u)); background: #e6dfd1; border-radius: calc(20 * var(--u)); text-align: left; }
+.g-row b { font-size: calc(31 * var(--u)); line-height: 1; padding-top: calc(5 * var(--u)); }
+.g-row :is(svg, b) { opacity: .8; }
+.g-empty { display: grid; justify-items: center; gap: calc(8 * var(--u)); padding: calc(66 * var(--u)) calc(46 * var(--u)); text-align: center; background: #e6dfd1; border-radius: calc(20 * var(--u)); }
+#garage .g-empty svg { width: calc(120 * var(--u)); height: calc(120 * var(--u)); }
+#garage .g-empty h3 { font-size: calc(33 * var(--u)); line-height: 1.1; padding-top: calc(12 * var(--u)); }
+.g-empty p { font-size: max(13px, calc(24 * var(--u))); line-height: 1.25; font-weight: 600; }
+
+.g-panel footer { padding: 0 calc(20 * var(--u)) calc(21 * var(--u)) calc(22 * var(--u)); }
+.g-panel footer p { font-size: max(12px, calc(20 * var(--u))); line-height: calc(33 * var(--u)); font-weight: 700; text-align: center; }
+.g-save {
+  width: 100%; height: calc(78 * var(--u)); padding: calc(5 * var(--u)) 0 0; background: #f7dc83; border: max(2px, calc(4 * var(--u))) solid #14172e8c;
+  border-radius: calc(16 * var(--u)); box-shadow: 0 calc(6 * var(--u)) 0 #14172e8c; font-size: calc(43 * var(--u)); line-height: 1;
+}
+#garage .g-save:disabled { color: #14172e99; cursor: not-allowed; }
+
+/* Narrow screens: kart above, a compact scrolling panel below. */
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  #garage { --u: clamp(.6px, 100vw / 620, 1.1px); --stage: calc(43vh + 12px); }
+  .g-top { left: 10px; top: 10px; }
+  .g-tabs { left: 10px; right: 10px; top: calc(20px + 78 * var(--u)); width: auto; height: 46px; padding: 0 5px; gap: 2px; overflow: auto hidden; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; }
+  .g-tabs::-webkit-scrollbar { display: none; }
+  .g-tabs button { flex: 1 0 auto; height: 34px; padding: 3px 11px 0; font-size: 16px; border-radius: 9px; }
+  .g-stage { inset: 0 0 auto; height: calc(var(--stage) + 44px); }
+  .g-frame { left: 16px; right: 16px; top: calc(76px + 78 * var(--u)); bottom: calc(100% - var(--stage)); }
+  .g-name { left: 10px; bottom: auto; top: calc(var(--stage) - 8px); height: 44px; min-width: 110px; padding: 4px 14px 0 10px; border-left-width: 7px; border-radius: 10px; }
+  .g-name b { font-size: 18px; }
+  .g-name span { font-size: 13px; }
+  .g-turn { left: auto; right: 10px; bottom: auto; top: calc(var(--stage) - 8px); height: 44px; gap: 7px; padding: 0 12px 0 7px; border-radius: 10px; }
+  .g-turn button { width: 40px; height: 34px; padding: 8px 11px; border-radius: 8px; }
+  .g-turn span { margin-left: 3px; font-size: 15px; }
+  .g-panel { left: 10px; right: 10px; top: calc(var(--stage) + 46px); bottom: 14px; width: auto; max-height: none; }
+  .g-scroll { padding: 8px 10px 4px; }
+  #garage h2 { font-size: 24px; line-height: 28px; margin-bottom: 4px; padding: 2px 3px 0; }
+  .g-save { height: 44px; font-size: 20px; }
+  .g-panel footer { padding: 0 10px 12px; }
+  .g-panel footer p { line-height: 24px; }
+}

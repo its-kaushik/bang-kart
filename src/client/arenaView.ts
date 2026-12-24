@@ -57,8 +57,17 @@ function containerGeometry(length: number): BufferGeometry {
   return frame.build();
 }
 
-export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics) {
+export interface ArenaView {
+  root: Group;
+  sun: DirectionalLight;
+  /** Low barriers and the painted centre crossing. The garage hides them for a clean view of the kart. */
+  centre: Group;
+}
+
+export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics): ArenaView {
   const root = new Group();
+  const centre = new Group();
+  root.add(centre);
   scene.add(root);
   scene.fog = new Fog(0x99ddff, 32, 190);
 
@@ -82,22 +91,28 @@ export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics) {
   floor.receiveShadow = true;
   root.add(floor);
 
-  const paintMesh = new Mesh(paintFloor(map).build(), flat);
-  paintMesh.position.y = 0.012;
-  paintMesh.receiveShadow = true;
-  root.add(paintMesh);
+  for (const [parent, paint] of [[root, paintFloor(map)], [centre, paintCrossing()]] as const) {
+    const mesh = new Mesh(paint.build(), flat);
+    mesh.position.y = 0.012;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+  }
 
   const solids = new Batch();
   const long = containerGeometry(CONTAINER.length);
   const short = containerGeometry(CONTAINER.short);
-  for (const s of map.solids) addSolid(solids, s, long, short);
+  const barriers = new Batch();
+  for (const s of map.solids) addSolid(s.kind === 'barrier' ? barriers : solids, s, long, short);
   addLandmarks(solids);
-  const solidMesh = new Mesh(solids.build(), painted);
-  solidMesh.castShadow = solidMesh.receiveShadow = true;
-  root.add(solidMesh);
+  const barrierShape = barriers.build();
+  for (const [parent, shape] of [[root, solids.build()], [centre, barrierShape]] as const) {
+    const mesh = new Mesh(shape, painted);
+    mesh.castShadow = mesh.receiveShadow = true;
+    parent.add(mesh);
+  }
 
   root.add(new Mesh(buildSurroundings(long).build(), painted));
-  addSigns(root, map);
+  addSigns(root, centre, map);
 
   addSummerDetails(root, map, painted);
   graphics.shade(root);
@@ -131,7 +146,8 @@ export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics) {
   // Closed proxy boxes omit ribs and paint seams from the ink.
   const silhouettes = new Batch();
   for (const s of map.solids) {
-    if (s.kind === 'barrier' || s.kind === 'gantryLeg' || s.kind === 'shedPillar') {
+    if (s.kind === 'barrier') continue;
+    if (s.kind === 'gantryLeg' || s.kind === 'shedPillar') {
       addSolid(silhouettes, s, long, short);
     } else {
       silhouettes.box(WHITE, s.hx * 2, s.height, s.hz * 2, s.x, s.height / 2, s.z, s.yaw);
@@ -139,6 +155,8 @@ export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics) {
   }
   addLandmarks(silhouettes);
   graphics.outline(root, silhouettes.build(), false);
+  graphics.outline(centre, barrierShape, false);
+  return { root, sun, centre };
 }
 
 function addSummerDetails(root: Group, map: ArenaMap, painted: MeshStandardMaterial) {
@@ -323,7 +341,18 @@ function paintFloor(map: ArenaMap) {
     });
   }
 
-  // Central crossing.
+  // Loading bays in the two open yards.
+  for (const s of [1, -1]) for (let i = 0; i < 5; i++) p.rect(WHITE, s * (-36 + i * 3.4), s * 25.6, 0.14, 4.4);
+  // Start line by the practice spawn.
+  const spawn = map.spawns[0];
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 10; i++) {
+    p.rect((r + i) % 2 ? WHITE : INK, spawn.x + 3 + r * 0.7, spawn.z - 4.5 + i, 0.7, 1);
+  }
+  return p;
+}
+
+function paintCrossing() {
+  const p = new FloorPaint();
   const N = 48;
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;
@@ -343,13 +372,6 @@ function paintFloor(map: ArenaMap) {
     chevron(0, 13 - d, Math.PI);
     chevron(-12 + d, 0, QUARTER);
     chevron(12 - d, 0, -QUARTER);
-  }
-  // Loading bays in the two open yards.
-  for (const s of [1, -1]) for (let i = 0; i < 5; i++) p.rect(WHITE, s * (-36 + i * 3.4), s * 25.6, 0.14, 4.4);
-  // Start line by the practice spawn.
-  const spawn = map.spawns[0];
-  for (let r = 0; r < 2; r++) for (let i = 0; i < 10; i++) {
-    p.rect((r + i) % 2 ? WHITE : INK, spawn.x + 3 + r * 0.7, spawn.z - 4.5 + i, 0.7, 1);
   }
   return p;
 }
@@ -400,7 +422,7 @@ function buildSurroundings(long: BufferGeometry) {
   return b;
 }
 
-function addSigns(root: Group, map: ArenaMap) {
+function addSigns(root: Group, centre: Group, map: ArenaMap) {
   const board = (style: SignStyle, w: number, h: number, x: number, y: number, z: number, yaw: number) => {
     const mesh = new Mesh(new PlaneGeometry(w, h), new MeshStandardMaterial({ map: sign(w / h, style), roughness: 0.7, side: style.bg ? DoubleSide : FrontSide, transparent: !style.bg }));
     mesh.position.set(x, y, z);
@@ -408,7 +430,7 @@ function addSigns(root: Group, map: ArenaMap) {
     mesh.receiveShadow = true;
     root.add(mesh);
   };
-  const ground = (style: SignStyle, w: number, h: number, x: number, z: number, yaw: number) => {
+  const ground = (style: SignStyle, w: number, h: number, x: number, z: number, yaw: number, parent = root) => {
     const mesh = new Mesh(new PlaneGeometry(w, h).rotateX(-QUARTER), new MeshStandardMaterial({
       map: sign(w / h, style, 384), transparent: true, opacity: 0.92, roughness: 0.9,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, depthWrite: false,
@@ -416,13 +438,13 @@ function addSigns(root: Group, map: ArenaMap) {
     mesh.position.set(x, 0.016, z);
     mesh.rotation.y = yaw;
     mesh.receiveShadow = true;
-    root.add(mesh);
+    parent.add(mesh);
   };
   const one = (text: string, fg: string, bg?: string, border?: string): SignStyle => ({ fg, bg, border, lines: [{ text, size: 0.8 }] });
   const two = (hi: string, en: string, fg: string, bg?: string, border?: string): SignStyle =>
     ({ fg, bg, border, lines: [{ text: hi, size: 0.46 }, { text: en, size: 0.4 }] });
 
-  ground(one('07', '#f6b820'), 9, 7, 0, 0, 0);
+  ground(one('07', '#f6b820'), 9, 7, 0, 0, 0, centre);
   ground(two('धीरे चलें', 'GO SLOW', '#f4efe2'), 7, 4, 20, 34.3, -QUARTER);
   ground(two('धीरे चलें', 'GO SLOW', '#f4efe2'), 7, 4, -20, -34.3, QUARTER);
   ground(two('लोडिंग', 'LOADING', '#f4efe2'), 9, 4, -29, 30.2, 0);

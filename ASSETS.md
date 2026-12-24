@@ -1,6 +1,6 @@
 # Assets and licences
 
-All models, textures, signs, weapon icons, effects, liveries and the arena layout are original and generated in code. Freight company names are invented.
+All models, textures, signs, weapon icons, garage icons, effects, liveries and the arena layout are original and generated in code. Freight company names are invented.
 
 | Asset | Source | Licence |
 | --- | --- | --- |

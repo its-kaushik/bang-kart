@@ -28,6 +28,8 @@ import { CombatView } from './combat/combatView';
 import { Cues } from './combat/cues';
 import { PracticeTools } from './combat/practiceTools';
 import { Effects } from './effects';
+import { Garage } from './garage/garage';
+import { Stage } from './garage/stage';
 import { Keyboard } from './input';
 import { softDisc } from './textures';
 import { DebugReadout, fail, Ui } from './ui';
@@ -57,7 +59,7 @@ async function start() {
 
   const scene = new Scene();
   const graphics = new Graphics();
-  buildArena(scene, DEPOT_07, graphics);
+  const arena = buildArena(scene, DEPOT_07, graphics);
   const effects = new Effects(scene, softDisc());
   const chase = new ChaseCamera(DEPOT_07.solids);
 
@@ -102,6 +104,7 @@ async function start() {
       keyboard.clear();
       cues.silence();
     },
+    garage: () => garage.enter(),
   });
   const keyboard = new Keyboard({ reset, menu: () => ui.setMenu(!ui.menuOpen) });
 
@@ -112,7 +115,20 @@ async function start() {
     chase.camera.aspect = innerWidth / innerHeight;
     chase.camera.updateProjectionMatrix();
     effects.resize(innerHeight * ratio);
+    garage.resize();
   };
+  // Opens over the pause menu, which stays open underneath and keeps practice paused.
+  const garage = new Garage(new Stage(renderer, scene, arena, graphics, RED), {
+    enter: () => {
+      keyboard.clear();
+      cues.silence();
+      audioTest.stop();
+    },
+    exit: () => {
+      keyboard.clear();
+      ui.focusGarage();
+    },
+  });
   addEventListener('resize', resize);
   resize();
   reset();
@@ -181,7 +197,8 @@ async function start() {
     }
     sound.frame(cameraYaw());
     audioTest.frame(dt);
-    renderer.render(scene, chase.camera);
+    if (garage.open) garage.frame(dt);
+    renderer.render(scene, garage.open ? garage.camera : chase.camera);
     cpu = lerp(cpu, performance.now() - begin, 0.1);
     debug.frame(elapsed, cpu, () =>
       `speed  ${forwardSpeed(kart).toFixed(1)} m/s\nslide  ${sideSpeed(kart).toFixed(1)} m/s\ndraws  ${renderer.info.render.calls}  tris ${(renderer.info.render.triangles / 1000).toFixed(0)}k`);
@@ -215,6 +232,7 @@ async function start() {
       /** A copy of the combat state, without the map. */
       combat: () => { const { arena: _, ...state } = world; return structuredClone({ ...state, me: player }); },
       practice,
+      garage: () => garage.state(),
       audio,
       equip: (weapon: WeaponId | null) => equip(player, weapon),
       hurt: (id: number, amount: number, x: number, z: number) => {
