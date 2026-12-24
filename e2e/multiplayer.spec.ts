@@ -84,15 +84,15 @@ test('a look picked in the garage shows in the lobby and in the match for everyo
   await b.page.getByRole('button', { name: 'Frog', exact: true }).click();
   await b.page.getByRole('tab', { name: 'Style' }).click();
   await b.page.getByRole('button', { name: 'Duck Pilot', exact: true }).click();
-  await b.page.getByRole('button', { name: 'Wheels', exact: true }).click();
+  await b.page.getByRole('tab', { name: 'Wheels' }).click();
   await b.page.getByRole('button', { name: 'Donut Drift', exact: true }).click();
-  await b.page.getByRole('button', { name: 'Paint', exact: true }).click();
+  await b.page.getByRole('tab', { name: 'Paint' }).click();
   await b.page.getByRole('button', { name: 'Galaxy', exact: true }).click();
+  await b.page.getByRole('button', { name: 'Primary colour: Teal' }).click();
   await b.page.getByRole('button', { name: 'Use this look' }).click();
   await expect(a.page.locator('.s-members li').nth(1)).toContainText('Frog in Bunker');
   const look = (await a.room()).members[1].look;
-  expect(look).toMatchObject({ body: 'bunker', driver: 'frog' });
-  expect(Object.values(look).filter((v) => ['none', 'stock', 'original'].includes(v as string))).toEqual([]);
+  expect(look).toMatchObject({ body: 'bunker', driver: 'frog', headgear: 'duck-pilot', wheels: 'donut-drift', paint: 'galaxy', primary: 'teal', secondary: 'factory' });
   for (const c of [a, b]) expect((await c.page.evaluate(() => kartDev.online.looks()))).toContainEqual(expect.objectContaining(look));
   // Opening the garage must not hold anybody up: the match pulls them out of it.
   await b.page.getByRole('button', { name: 'Change look' }).click();

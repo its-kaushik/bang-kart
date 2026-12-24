@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BODIES } from '../../src/client/bodies';
-import { DEFAULTS, HEADGEAR, PAINTS, WHEELS } from '../../src/client/cosmetics';
+import { COLOURS, DEFAULTS, FACTORY, HEADGEAR, PAINTS, WHEELS } from '../../src/client/cosmetics';
 import { DRIVERS } from '../../src/client/drivers';
 import { ITEM_IDS } from '../../src/shared/combat/weapons';
 import { addFighter, createWorld, equip, stepWorld } from '../../src/shared/combat/world';
@@ -17,6 +17,7 @@ describe('shared network rules', () => {
     expect(LOOK_IDS).toEqual({
       driver: ids(DRIVERS), body: ids(BODIES),
       headgear: [DEFAULTS.headgear.id, ...ids(HEADGEAR)], wheels: [DEFAULTS.wheels.id, ...ids(WHEELS)], paint: [DEFAULTS.paint.id, ...ids(PAINTS)],
+      primary: [FACTORY, ...ids(COLOURS)], secondary: [FACTORY, ...ids(COLOURS)],
     });
     for (const [slot, id] of Object.entries(DEFAULT_LOOK)) expect(LOOK_IDS[slot as 'body'][0]).toBe(id);
   });

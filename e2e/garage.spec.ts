@@ -119,7 +119,8 @@ test('tabs have their own panel and arrows, and keep the angle', async ({ page }
   await page.getByRole('tab', { name: 'Driver' }).click();
   for (const name of ['Driver', 'Kart', 'Style', 'Trail', 'KO', 'Victory']) {
     await expect(page.getByRole('tab', { name, exact: true })).toBeFocused();
-    await expect(page.getByRole('tabpanel')).toHaveCount(1);
+    // Style holds one more panel, for its open category.
+    await expect(page.getByRole('tabpanel')).toHaveCount(name === 'Style' ? 2 : 1);
     await expect(page.getByRole('tabpanel', { name, exact: true })).toBeVisible();
     await page.keyboard.press('ArrowRight');
   }
@@ -128,40 +129,19 @@ test('tabs have their own panel and arrows, and keep the angle', async ({ page }
   await expect(page.getByRole('button', { name: /^Rookie/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('Style changes headgear, wheels and paint on the preview, then in practice', async ({ page }) => {
+test('empty tabs and Save change nothing', async ({ page }) => {
   await load(page);
   await enter(page);
   const stored = await page.evaluate(() => JSON.stringify(localStorage));
   await page.waitForFunction(() => !kartDev.garage().painting);
-  await page.getByRole('tab', { name: 'Style' }).click();
-  const picks = { Headgear: ['Duck Pilot', 'headgear', 7], Wheels: ['Donut Drift', 'wheels', 7], Paint: ['Galaxy', 'paint', 7] } as const;
-  const chosen: Record<string, string> = {};
-  for (const [part, [name, slot, count]] of Object.entries(picks)) {
-    await page.getByRole('button', { name: part, exact: true }).click();
-    const tiles = page.locator(`[data-options=${slot}] .g-tile`);
-    await expect(tiles).toHaveCount(count);
-    // Only this part's list is on show, each with its own picture.
-    await expect(page.locator('#g-panel-style ul:visible')).toHaveCount(1);
-    expect(new Set(await tiles.locator('img').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).src))).size).toBe(count);
-    const tile = page.getByRole('button', { name, exact: true });
-    await tile.click();
-    await expect(tile).toHaveAttribute('aria-pressed', 'true');
-    chosen[slot] = (await tile.getAttribute(`data-${slot}`))!;
-  }
-  expect(await garage(page)).toMatchObject({ ...chosen, body: 'apex', driver: 'rookie' });
-  await page.getByRole('button', { name: 'Try in practice' }).click();
-  expect((await garage(page)).look).toMatchObject(chosen);
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(stored);
-});
-
-test('tabs with nothing in them yet cannot be saved', async ({ page }) => {
-  await load(page);
-  await enter(page);
   for (const name of ['Trail', 'KO', 'Victory']) {
     await page.getByRole('tab', { name, exact: true }).click();
     await expect(page.getByRole('button', { name: 'Save look' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Try in practice' })).toBeHidden();
     await expect(page.getByText('Default look equipped')).toBeVisible();
   }
+  await expect(page.locator('.g-name')).toHaveText('ApexRookie');
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(stored);
 });
 
 test('ten visits leave nothing behind, then practice plays as before', async ({ page }) => {

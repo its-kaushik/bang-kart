@@ -1,11 +1,20 @@
 import { effectByKey, effectGain, VOICE_GAIN, type VoiceCue } from './catalog';
+import { ENGINES, renderEngine } from './engines';
+import { GAME_SOUNDS, type GameSound } from './gameSounds';
 import { place, RANGE, VoiceGate, type Ears } from './mix';
 import { BUSES, type Bus, type SettingsStore } from './settings';
+import { RATE } from './synth';
 
 /** A place in the arena, or null for the local player: centred and close. */
 export type At = { x: number; z: number } | null;
 
 interface Sound { source: AudioBufferSourceNode; envelope: GainNode; level: GainNode; pan: StereoPannerNode | null }
+/** A continuous sound that the game reshapes every frame, such as an engine. */
+interface Stream { key: string; source: AudioBufferSourceNode; filter: BiquadFilterNode; level: GainNode; pan: StereoPannerNode }
+export interface StreamShape { gain: number; rate?: number; /** Hides everything above this pitch, in Hz. */ cutoff?: number; at?: At; bus?: 'engine' | 'effects' }
+export interface EffectShape { gain?: number; rate?: number; range?: number }
+
+const gameSounds: Record<string, GameSound> = GAME_SOUNDS;
 interface Loop { key: string; at: At; sound: Sound | null }
 
 const DUCK = 10 ** (-4 / 20);
@@ -15,6 +24,9 @@ const LOOP_IN = 0.02;
 const LOOP_OUT = 0.025;
 const CUT = 0.04;
 const MAX_SOUNDS = 28;
+/** Streams quieter than this are switched off. */
+const SILENT = 0.002;
+const STREAM_OUT = 0.06;
 /** A sound asked for this soon after the first key press still plays, while the browser opens the speakers. */
 const OPENING = 0.3;
 
@@ -24,7 +36,7 @@ const OPENING = 0.3;
  */
 export class AudioManager {
   private context: AudioContext | null = null;
-  private buses: Record<Bus | 'sustained', GainNode> | null = null;
+  private buses: Record<Bus | 'sustained' | 'humming', GainNode> | null = null;
   private meter: AnalyserNode | null = null;
   /** Decodes before the first key press, when a real context may not start yet. */
   private decoder: OfflineAudioContext | null = null;
@@ -32,6 +44,10 @@ export class AudioManager {
   private buffers = new Map<string, AudioBuffer | null>();
   private sounds = new Set<Sound>();
   private loops = new Map<string, Loop>();
+  /** Sounds made in code, by key. Engines are `engine.<body>.on` and `.off`. */
+  private made = new Map<string, AudioBuffer>();
+  private making = false;
+  private streams = new Map<string, Stream>();
   private line: Sound | null = null;
   private gate = new VoiceGate();
   private ears: Ears = { x: 0, z: 0, yaw: 0 };
@@ -82,6 +98,25 @@ export class AudioManager {
     return response.ok ? this.decoder.decodeAudioData(await response.arrayBuffer()) : null;
   }
 
+  /** Builds every sound that is made in code, one per task, so the game keeps drawing meanwhile. */
+  async makeSounds() {
+    if (this.making || !this.decoder) return;
+    this.making = true;
+    const jobs: [string, () => Float32Array<ArrayBuffer>][] = Object.entries(gameSounds).map(([key, s]) => [key, () => s.make()]);
+    // Engines first: they are the first thing anyone hears.
+    jobs.unshift(...Object.entries(ENGINES).flatMap(([id, e]): typeof jobs =>
+      [[`engine.${id}.on`, () => renderEngine(e, true)], [`engine.${id}.off`, () => renderEngine(e, false)]]));
+    for (const [key, make] of jobs) {
+      await new Promise((r) => setTimeout(r));
+      if (this.stops.signal.aborted) return;
+      const samples = make();
+      const buffer = new AudioBuffer({ length: samples.length, sampleRate: RATE, numberOfChannels: 1 });
+      buffer.copyToChannel(samples, 0);
+      this.made.set(key, buffer);
+    }
+    this.making = false;
+  }
+
   status(asset: string): 'none' | 'loading' | 'ready' | 'missing' {
     if (!this.files.has(asset)) return 'none';
     const buffer = this.buffers.get(asset);
@@ -108,9 +143,10 @@ export class AudioManager {
 
   private wire(c: AudioContext) {
     const node = () => c.createGain();
-    this.buses = { master: node(), voice: node(), effects: node(), sustained: node() };
-    const { master, voice, effects, sustained } = this.buses;
+    this.buses = { master: node(), voice: node(), effects: node(), sustained: node(), engine: node(), humming: node() };
+    const { master, voice, effects, sustained, engine, humming } = this.buses;
     sustained.connect(effects).connect(master);
+    humming.connect(engine).connect(master);
     voice.connect(master);
     // Only catches pile-ups. Normal play stays below it, so recordings are not coloured.
     const limiter = new DynamicsCompressorNode(c, { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.1 });
@@ -175,15 +211,16 @@ export class AudioManager {
   }
 
   /** Plays a one-shot effect. Unknown, unrecorded or out-of-range effects are silent. */
-  effect(key: string, at: At = null) {
+  effect(key: string, at: At = null, { gain = 1, rate = 1, range = RANGE.effect }: EffectShape = {}) {
     const c = this.ready();
     const spec = effectByKey(key);
-    const buffer = spec && this.buffers.get(spec.asset);
+    const buffer = spec ? this.buffers.get(spec.asset) : this.made.get(key);
     if (!c || !buffer) return;
-    if (at && place(this.ears, at.x, at.z, RANGE.effect).gain === 0) return;
+    if (at && place(this.ears, at.x, at.z, range).gain === 0) return;
     // Your own sounds always get through a pile-up.
     if (at && this.sounds.size >= MAX_SOUNDS) return;
-    this.start(c, buffer, this.buses!.effects, effectGain(key) * this.trim(key), at, RANGE.effect, false);
+    const base = spec ? effectGain(key) : gameSounds[key].gain;
+    this.start(c, buffer, this.buses!.effects, base * gain * this.trim(key), at, range, false).source.playbackRate.value = rate;
   }
 
   /** Starts or moves a loop. `id` names who is making it. Safe to call every frame. */
@@ -205,6 +242,58 @@ export class AudioManager {
 
   stopLoops() {
     for (const id of [...this.loops.keys()]) this.stopLoop(id);
+  }
+
+  /**
+   * Keeps a continuous sound going with this loudness, pitch and place. Call every frame; zero gain ends it.
+   * It starts by itself once its sound is ready and the browser allows audio.
+   */
+  stream(id: string, key: string, { gain, rate = 1, cutoff = 20000, at = null, bus = 'effects' }: StreamShape) {
+    const spot = at && place(this.ears, at.x, at.z, RANGE.effect);
+    const loudness = gain * (gameSounds[key]?.gain ?? 1) * this.trim(key) * (spot?.gain ?? 1);
+    let s = this.streams.get(id);
+    if (s && (s.key !== key || loudness < SILENT)) {
+      this.stopStream(id);
+      s = undefined;
+    }
+    const c = this.ready();
+    const buffer = this.made.get(key);
+    if (!c || !buffer || loudness < SILENT) return;
+    // Bluetooth headsets can run at a low sample rate, which limits how high a filter may go.
+    const frequency = Math.min(cutoff, c.sampleRate * 0.49);
+    if (!s) {
+      const source = new AudioBufferSourceNode(c, { buffer, loop: true, playbackRate: rate });
+      const filter = new BiquadFilterNode(c, { type: 'lowpass', frequency, Q: 0.5 });
+      const level = new GainNode(c, { gain: 0 });
+      const pan = new StereoPannerNode(c, { pan: spot?.pan ?? 0 });
+      source.connect(filter).connect(level).connect(pan).connect(bus === 'engine' ? this.buses!.humming : this.buses!.sustained);
+      source.onended = () => { for (const n of [source, filter, level, pan]) n.disconnect(); };
+      // Karts with the same engine must not run in step, or they sound like one loud kart.
+      source.start(0, Math.random() * buffer.duration);
+      s = { key, source, filter, level, pan };
+      this.streams.set(id, s);
+    }
+    const now = c.currentTime;
+    s.source.playbackRate.setTargetAtTime(rate, now, 0.03);
+    s.filter.frequency.setTargetAtTime(frequency, now, 0.04);
+    s.level.gain.setTargetAtTime(loudness, now, 0.035);
+    s.pan.pan.setTargetAtTime(spot?.pan ?? 0, now, 0.03);
+  }
+
+  stopStream(id: string) {
+    const s = this.streams.get(id);
+    if (!s || !this.context) return;
+    this.streams.delete(id);
+    const now = this.context.currentTime;
+    const from = s.level.gain.value;
+    s.level.gain.cancelScheduledValues(now);
+    s.level.gain.setValueAtTime(from, now);
+    s.level.gain.linearRampToValueAtTime(0, now + STREAM_OUT);
+    s.source.stop(now + STREAM_OUT + 0.005);
+  }
+
+  private stopStreams() {
+    for (const id of [...this.streams.keys()]) this.stopStream(id);
   }
 
   /** Starts loops whose file has arrived, and keeps volume and direction up to date. */
@@ -252,19 +341,21 @@ export class AudioManager {
   /** Lowers sustained noise for the length of a line. One-shot effects keep their punch. */
   private duck(on: boolean, seconds = 0) {
     const now = this.context!.currentTime;
-    const g = this.buses!.sustained.gain;
-    const from = g.value;
-    g.cancelScheduledValues(now);
-    g.setValueAtTime(from, now);
-    if (on) {
-      g.linearRampToValueAtTime(DUCK, now + DUCK_IN);
-      g.setValueAtTime(DUCK, now + Math.max(DUCK_IN, seconds));
+    for (const { gain: g } of [this.buses!.sustained, this.buses!.humming]) {
+      const from = g.value;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(from, now);
+      if (on) {
+        g.linearRampToValueAtTime(DUCK, now + DUCK_IN);
+        g.setValueAtTime(DUCK, now + Math.max(DUCK_IN, seconds));
+      }
+      g.linearRampToValueAtTime(1, now + (on ? Math.max(DUCK_IN, seconds) : 0) + DUCK_OUT);
     }
-    g.linearRampToValueAtTime(1, now + (on ? Math.max(DUCK_IN, seconds) : 0) + DUCK_OUT);
   }
 
   stopAll() {
     this.stopLoops();
+    this.stopStreams();
     this.gate.clear();
     if (!this.context) return;
     for (const s of this.sounds) this.fadeOut(s, LOOP_OUT);
@@ -291,6 +382,9 @@ export class AudioManager {
       context: this.context?.state ?? 'waiting for a key or click',
       sounds: this.sounds.size,
       loops: this.loops.size,
+      streams: [...this.streams.keys()],
+      made: this.made.size,
+      making: this.making,
       speaking: this.line !== null,
       ducking: (this.buses?.sustained.gain.value ?? 1) < 0.99,
       files: Object.fromEntries([...this.files.keys()].map((f) => [f, this.status(f)])),
@@ -304,5 +398,6 @@ export class AudioManager {
     this.context = this.buses = this.meter = null;
     this.files.clear();
     this.buffers.clear();
+    this.made.clear();
   }
 }

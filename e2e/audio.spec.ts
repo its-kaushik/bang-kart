@@ -14,9 +14,11 @@ test.beforeEach(({ page }) => {
   page.on('request', (r) => { if (/\.(wav|mp3)/.test(r.url())) requests.push(r.url().replace(/.*\/audio\//, '')); });
 });
 const open = async (page: Page, files = 8) => {
-  await page.goto('/?practice');
+  // No dummies and no engine, so these tests hear only what they ask for. e2e/gameAudio.spec.ts covers the rest.
+  await page.goto('/?dummies=0');
   await page.waitForFunction((n) => 'kartDev' in window && kartDev.info().frame > 5
     && Object.values(kartDev.audio.stats().files).filter((s) => s !== 'loading').length >= n, files);
+  await page.evaluate(() => kartDev.audio.settings.change((s: any) => { s.muted.engine = true; }));
 };
 const stats = (page: Page) => page.evaluate(() => kartDev.audio.stats());
 /** Loudest output seen over a while. */
@@ -170,14 +172,14 @@ test('settings: mute, volume and streamer mode work and survive a refresh', asyn
   await page.keyboard.press('Escape');
   const menu = page.getByRole('dialog', { name: 'Paused' });
   await menu.getByRole('button', { name: 'Mute meme voices' }).click();
-  await menu.getByRole('slider', { name: 'Weapon effects' }).fill('60');
+  await menu.getByRole('slider', { name: 'Effects' }).fill('60');
   await menu.getByRole('checkbox').check();
   await page.screenshot({ path: 'test-results/audio-menu.png' });
   await page.reload();
   await open(page);
   await page.keyboard.press('Escape');
   await expect(menu.getByRole('button', { name: 'Mute meme voices' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(menu.getByRole('slider', { name: 'Weapon effects' })).toHaveValue('60');
+  await expect(menu.getByRole('slider', { name: 'Effects' })).toHaveValue('60');
   await expect(menu.getByRole('checkbox')).toBeChecked();
   // Escape still closes the menu from a slider.
   await menu.getByRole('slider', { name: 'Master' }).focus();

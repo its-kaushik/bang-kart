@@ -1,6 +1,7 @@
 import './audio.css';
 import { EFFECTS, voiceByKey, VOICES, type VoiceCue } from './catalog';
 import { button, slider } from './controls';
+import { GAME_SOUNDS } from './gameSounds';
 import type { AudioManager, At } from './manager';
 import type { Ears } from './mix';
 
@@ -15,7 +16,7 @@ export class AudioTestPanel {
   private timers = new Set<number>();
   private since = 1;
 
-  constructor(private audio: AudioManager, private ears: () => Ears) {
+  constructor(private audio: AudioManager, private ears: () => Ears, engines: { label: string; rev(): void }[]) {
     this.root.id = 'audio-test';
     this.root.hidden = true;
     const top = document.createElement('header');
@@ -45,6 +46,14 @@ export class AudioTestPanel {
     for (const e of EFFECTS) {
       effects.append(this.row(e.key, e.loop ? `${e.key} (2 s of the loop)` : e.key, e.asset, () => (e.loop ? this.burn(2000, e.key) : this.effect(e.key))));
     }
+    const motors = document.createElement('div');
+    motors.className = 'mixes';
+    motors.append(...engines.map((e) => button(e.label, e.rev)));
+    const game = document.createElement('div');
+    game.className = 'rows';
+    for (const [key, s] of Object.entries(GAME_SOUNDS)) {
+      game.append(this.row(key, s.loop ? `${s.label} (2 s)` : s.label, key, () => (s.loop ? this.hum(key) : this.effect(key))));
+    }
     const voices = document.createElement('div');
     voices.className = 'rows';
     for (const v of VOICES) voices.append(this.row(v.key, `#${v.id} ${v.name}: ${v.line}`, v.voice, () => this.say(v.key)));
@@ -53,7 +62,7 @@ export class AudioTestPanel {
       audio.settings.change((s) => { s.trim = {}; });
       for (const show of this.shows) show(1);
     });
-    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Weapon effects'), effects, heading('Meme recordings'), voices, reset);
+    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Game sounds'), game, heading('Weapon effects'), effects, heading('Meme recordings'), voices, reset);
     document.body.append(this.root);
     // Buttons and sliders give focus back, so Space and arrows keep driving the kart.
     this.root.addEventListener('click', (e) => { if (!(e.target instanceof HTMLSelectElement)) (document.activeElement as HTMLElement | null)?.blur(); });
@@ -108,6 +117,13 @@ export class AudioTestPanel {
     this.audio.stopLoop(id);
     this.audio.loop(id, key, at);
     this.after(ms, () => this.audio.stopLoop(id));
+  }
+
+  /** Two seconds of a sound that the game normally shapes itself. */
+  private hum(key: string) {
+    const at = this.at;
+    for (let ms = 0; ms < 2000; ms += 50) this.after(ms, () => this.audio.stream('test', key, { gain: 1, at }));
+    this.after(2000, () => this.audio.stopStream('test'));
   }
 
   private pileUp() {

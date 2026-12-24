@@ -18,11 +18,15 @@ import { cleanCode } from '../shared/net/names';
 import type { Notice, RoomView } from '../shared/net/protocol';
 import { SIM } from '../shared/tuning';
 import { CombatAudio } from './audio/combatAudio';
+import { GameAudio } from './audio/gameAudio';
+import { bindMenuSounds } from './audio/menuSounds';
+import { ENGINES } from './audio/engines';
 import { AudioManager } from './audio/manager';
 import { SettingsStore } from './audio/settings';
 import { buildSoundSettings } from './audio/settingsPanel';
 import { AudioTestPanel } from './audio/testPanel';
 import { buildArena } from './arenaView';
+import { BODIES } from './bodies';
 import { Graphics } from './cel';
 import { ChaseCamera } from './chaseCamera';
 import { CombatHud } from './combat/hud';
@@ -100,11 +104,16 @@ async function start() {
   const cues = new Cues(world, player.id);
   const audio = new AudioManager(new SettingsStore());
   const sound = new CombatAudio(audio, world, player, cues, (f) => combat.shownKart(f));
-  buildSoundSettings(audio);
+  const inputs = new Map<number, CombatInput>();
+  const driving = new GameAudio(audio, world, player, {
+    body: (f) => combat.bodyOf(f), shown: (f) => combat.shownKart(f), input: (f) => inputs.get(f.id),
+  });
+  void audio.makeSounds();
+  buildSoundSettings(audio, () => driving.rev(combat.bodyOf(player)));
+  bindMenuSounds(audio);
   // The game may stop ticking while the page is away, so it cannot be left to end its own loops.
   addEventListener('blur', () => cues.silence());
   document.addEventListener('visibilitychange', () => cues.silence());
-  const inputs = new Map<number, CombatInput>();
   const loop = new FixedLoop();
   let ticks = 0;
   let input: CombatInput = { ...NO_COMBAT_INPUT };
@@ -126,6 +135,7 @@ async function start() {
       keyboard.enabled = !open;
       keyboard.clear();
       cues.silence();
+      audio.effect(open ? 'ui_open' : 'ui_back');
     },
     garage: () => garage.enter(),
     home: () => {
@@ -162,9 +172,12 @@ async function start() {
       keyboard.clear();
       if (mode === 'practice') ui.focusGarage();
       else refresh();
+      audio.effect('ui_back');
     },
+    picked: (slot, id) => (slot === 'body' ? driving.rev(id) : audio.effect('ui_select')),
     tryLook: (look) => {
       combat.setLook(player, look);
+      audio.effect('ui_confirm');
       if (mode === 'practice') return ui.setMenu(false);
       connection.send('look', look);
       refresh();
@@ -249,6 +262,7 @@ async function start() {
     keyboard.enabled = next !== 'menu';
     keyboard.clear();
     cues.silence();
+    driving.silence();
     loop.reset();
     effects.clear();
     combatHud.reset();
@@ -328,6 +342,7 @@ async function start() {
     stepWorld(world, inputs);
     combat.afterTick(inputs);
     cues.tick();
+    driving.tick();
     if (player.alive) effects.tick(kart, input, player.contact, ticks);
     ticks++;
     // A tap counts once, even when several ticks share a frame.
@@ -354,7 +369,8 @@ async function start() {
     const e = chase.camera.matrixWorld.elements;
     return Math.atan2(-e[8], -e[10]);
   };
-  const audioTest = new AudioTestPanel(audio, () => ({ x: kart.x, z: kart.z, yaw: cameraYaw() }));
+  const audioTest = new AudioTestPanel(audio, () => ({ x: kart.x, z: kart.z, yaw: cameraYaw() }),
+    BODIES.map(({ id }) => ({ label: ENGINES[id].label, rev: () => driving.rev(id) })));
 
   // F9 shows network numbers in development. `?netstats` allows it anywhere.
   let netStats: NetStats | null = null;
@@ -389,7 +405,10 @@ async function start() {
       practice.frame(dt);
     }
     if (mode === 'online') online?.frame(dt, now, cameraYaw);
-    else sound.frame(cameraYaw());
+    else {
+      sound.frame(cameraYaw());
+      driving.frame(dt, ui.menuOpen || mode !== 'practice');
+    }
     if (connection.state === 'reconnecting') screens.warn(`Connection lost. Reconnecting for another ${Math.max(0, Math.ceil(30 - (now - connection.lostAt) / 1000))} s`);
     if (netStats?.open) netStats.frame(elapsed);
     audioTest.frame(dt);
@@ -447,6 +466,8 @@ async function start() {
       garage: () => garage.state(),
       /** Who sits in each kart, the player first. */
       drivers: () => world.fighters.map((f) => combat.driverOf(f)),
+      /** Headgear, wheels, paint and colours on each kart. */
+      styles: () => world.fighters.map((f) => ({ ...combat.styleOf(f) })),
       bodies: () => world.fighters.map((f) => combat.bodyOf(f)),
       audio,
       mode: () => mode,
@@ -476,7 +497,7 @@ async function start() {
         d.fighter.home = { x, z, yaw };
         combat.snap(d.fighter);
       },
-      info: () => ({ ...renderer.info.render, ...renderer.info.memory, built: builtGeometries() }),
+      info: () => ({ ...renderer.info.render, ...renderer.info.memory, programs: renderer.info.programs?.length, built: builtGeometries() }),
     },
   });
 }

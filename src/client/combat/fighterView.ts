@@ -161,7 +161,7 @@ export class FighterView {
   }
 
   destroy(k: KartState, vx: number, vz: number) {
-    this.wreck.burst(k, vx, vz, this.kart.bodyId);
+    this.wreck.burst(k, vx, vz, this.kart.bodyId, this.kart.debris());
     this.kart.root.visible = false;
   }
 

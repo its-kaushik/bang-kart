@@ -217,7 +217,8 @@ describe.concurrent('crates, isolation and late arrivals', { timeout: 20_000 }, 
     await until('armed', () => armed && touched);
     expect(armed - touched).toBeLessThan(40);
     const { weapon } = a.me;
-    await wait(700);
+    await until('everyone told', () => of(b, 'pickup').length);
+    await wait(400);
     // The server agreed, and nothing was played twice.
     expect(a.me.weapon).toBe(weapon);
     expect(of(b, 'pickup')).toEqual([{ type: 'pickup', pickup: id, fighter: a.me.id, weapon }]);

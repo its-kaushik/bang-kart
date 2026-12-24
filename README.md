@@ -1,22 +1,37 @@
 # Kart Arena
 
-A browser kart combat game. Solo combat practice is playable, including the first batch of special weapons (Phase 2B.1). The plan is in `Kart_Arena_Claude_Code.md`; current status is in `PROGRESS.md`.
+A browser kart combat game. Play online deathmatches with 2 to 8 friends in a private room, or practise alone. The plan is in `Kart_Arena_Claude_Code.md`, current status is in `PROGRESS.md` and hosting is covered in `DEPLOYMENT.md`.
 
 Needs Node 22.12 or newer. Browser tests use an installed Google Chrome.
 
 | Command | What it does |
 | --- | --- |
 | `npm install` | Install dependencies |
-| `npm run dev` | Play at http://localhost:5173 with live reload and the debug readout |
+| `npm run dev` | Game and multiplayer server together at http://localhost:5173, with live reload. Other devices on your Wi-Fi can use the network address it prints |
 | `npm run typecheck` | Type checks. `src/shared` is checked without browser types |
-| `npm test` | Simulation tests |
+| `npm test` | Simulation and network tests |
 | `npm run test:e2e` | Browser driving and combat tests (starts the dev server if needed) |
-| `npm run build` | Type check and production build into `dist/` |
-| `npm start` | Serve the production build at http://localhost:4173 |
+| `npm run build` | Type check, then build the game into `dist/` and the server into `dist-server/` |
+| `npm start` | Run the built game and server at http://localhost:4173 and on your Wi-Fi |
 
 Handling and camera numbers are all in `src/shared/tuning.ts`. Weapon, crate and health numbers are in `src/shared/combat/config.ts`. Add `?fps=30` to the dev URL to compare feel at a lower frame rate.
 
+## Play with friends
+
+1. Choose **Create room** and enter a name. No account is needed.
+2. Send the invite link or the six-character code. Friends open the link, or choose **Join room** and type the code.
+3. **Change look** opens the garage. The host starts the match once at least two players are in.
+
+Everyone fights everyone for five minutes, and the most KOs wins. Everyone's KOs are listed at the top left. Hold **Tab** for deaths and ping. **Escape** opens a menu while the match goes on. If your connection drops, you have 30 seconds to come back to the same seat and score, even after a refresh.
+
+To try it alone, open two browser windows. Every tab is a separate player. On a development server the host can also start a match alone, and **F9** shows frame rate, ping and traffic (add `?netstats` elsewhere).
+
+Network, room and match numbers are in `src/shared/net/config.ts`.
+
 ## Combat practice
+
+Choose **Practice** from the menu, or open `/?practice` to go straight there. It never needs the server.
+
 
 Drive through a **?** crate to get a random weapon, then use it with **Space**. You carry one weapon at a time. Crates return after five seconds. Five dummies take damage, explode and come back. They only shoot when you ask them to.
 
@@ -26,11 +41,11 @@ Drive through a **?** crate to get a random weapon, then use it with **Space**. 
 
 Press **Escape**, then **Garage** to look over your kart. Drag it, or use the left and right arrow keys. **Escape** goes back.
 
-Choose any of 12 drivers and six kart bodies on the **Driver** and **Kart** tabs. Use the arrow keys to move between tiles and Enter or Space to select. **Try in practice** on either tab resumes the same run with your pair. Back or Escape cancels the preview. Your pair survives resets and respawns until you reload the page. Handling, health and hit areas are identical for all 72 combinations.
+Choose any of 12 drivers and six kart bodies on the **Driver** and **Kart** tabs. Use the arrow keys to move between tiles and Enter or Space to select. The **Style** tab adds six hats, six wheel styles and six paint finishes, plus a primary and secondary colour for any paint. **None**, **Stock** and **Original** put each one back. **Try in practice** on any of the three tabs resumes the same run with your look. Back or Escape cancels the preview. Your look survives resets and respawns until you reload the page. Handling, health and hit areas are identical whatever you choose.
 
 ## Sound
 
-Sound starts after your first key press or click. **Escape** opens volume, mute and streamer settings. **F8** opens a panel for playing every recording and effect. Files and rights are listed in `ASSETS.md`.
+Sound starts after your first key press or click. **Escape** opens volume, mute and streamer settings, with a separate slider for engines. Each kart body has its own engine: pick one in the Garage to hear it. **F8** opens a panel for playing every engine, recording and effect. Files and rights are listed in `ASSETS.md`.
 
 ## Browser test frame rate
 
@@ -40,4 +55,4 @@ If headless Chrome caps both test runs at 30 FPS, use `KART_UNCAPPED=1 npm run t
 
 Run `npm run build`, then `npm start`, then in a second terminal `cloudflared tunnel --url http://127.0.0.1:4173`. Share the `trycloudflare.com` link it prints. The link is public, changes on every run and works only while both commands are running. Share the production build this way, never the dev server.
 
-While that link is running, `npm run share` tests and rebuilds the game, which updates the same link. Players refresh to get it. If a test or type check fails, the link keeps the previous build.
+To update the link, run `npm run share`, which tests and rebuilds the game, then stop and start `npm start` again. Restarting ends any running room. If a test or type check fails, keep the old one running.

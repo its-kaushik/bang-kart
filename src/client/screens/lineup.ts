@@ -47,7 +47,7 @@ export class Lineup {
       if (!kart) {
         const { paint, accent } = seatOf(entry.slot);
         kart = new KartView(paint, this.graphics, accent);
-        kart.parked = true;
+        kart.showroom = true;
         this.karts.set(entry.slot, kart);
         this.root.add(kart.root);
       }
@@ -72,7 +72,7 @@ export class Lineup {
     const calm = this.calm.matches;
     this.shown.forEach(({ spot, kart }, i) => {
       const t = calm ? 0 : this.time + i * 1.7;
-      kart.still = calm;
+      kart.calm = calm;
       kart.update(createKart(spot.x, spot.z, YAW), NO_COMBAT_INPUT, dt, t * 0.045);
       kart.glance(calm ? 0 : 0.22 * Math.sin(t * 0.7), 0, calm ? null : t % 9);
     });

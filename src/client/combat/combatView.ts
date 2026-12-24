@@ -63,6 +63,7 @@ class Pool<T> {
 export class CombatView {
   readonly fx: CombatFx;
   private shake = new CameraShake();
+  private calm = matchMedia('(prefers-reduced-motion: reduce)');
   private views = new Map<number, FighterView>();
   private previous = new Map<number, KartState>();
   private shown = new Map<number, KartState>();
@@ -80,7 +81,6 @@ export class CombatView {
   private matrix = new Matrix4();
   private hit = createHit();
   private time = 0;
-  private calm = matchMedia('(prefers-reduced-motion: reduce)');
   private models: WeaponModels;
   /** Views of karts that have left, kept by colour for whoever comes next. */
   private spare = new Map<number, FighterView>();
@@ -155,7 +155,6 @@ export class CombatView {
       const view = this.spare.get(paint) ?? new FighterView(this.scene, this.graphics, this.models, paint, accent);
       this.spare.delete(paint);
       view.showBar = f !== this.me;
-      view.kart.still = this.calm.matches;
       views.set(f.id, view);
       this.colours.set(f.id, paint);
       this.previous.set(f.id, { ...f.kart });
@@ -180,6 +179,10 @@ export class CombatView {
 
   lookOf(f: Fighter) {
     return this.views.get(f.id)!.kart.look;
+  }
+
+  styleOf(f: Fighter) {
+    return this.views.get(f.id)!.kart.style;
   }
 
   driverOf(f: Fighter) {
@@ -456,7 +459,9 @@ export class CombatView {
         shown.z += o.z;
         shown.yaw += o.yaw;
       }
-      this.views.get(f.id)!.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time);
+      const view = this.views.get(f.id)!;
+      view.kart.calm = this.calm.matches;
+      view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time);
     }
     this.crates.update(world.pickups, dt, time);
 

@@ -5,6 +5,7 @@ import { cleanLook } from '../../shared/net/looks';
 import type { RoomView, ServerToClient } from '../../shared/net/protocol';
 import { endTick, packInput } from '../../shared/net/rules';
 import { CombatAudio } from '../audio/combatAudio';
+import { GameAudio } from '../audio/gameAudio';
 import type { AudioManager } from '../audio/manager';
 import type { Graphics } from '../cel';
 import type { ChaseCamera } from '../chaseCamera';
@@ -40,6 +41,7 @@ export class Online {
   private combat: CombatView;
   private cues: Cues;
   private sound: CombatAudio;
+  private driving: GameAudio;
   private loop = new FixedLoop();
   private match = 0;
   private code = '';
@@ -60,6 +62,9 @@ export class Online {
       if (this.heard.length > 200) this.heard.shift();
     });
     this.sound = new CombatAudio(p.audio, world, me, this.cues, (f) => this.combat.shownKart(f));
+    this.driving = new GameAudio(p.audio, world, me, {
+      body: (f) => this.combat.bodyOf(f), shown: (f) => this.combat.shownKart(f), input: (f) => this.predictor.inputs.get(f.id),
+    });
     this.input = p.keyboard.read();
     document.addEventListener('visibilitychange', () => {
       this.cues.silence();
@@ -88,6 +93,7 @@ export class Online {
       this.cues.me = fighter;
       this.cues.reset();
       this.sound.series += 1000;
+      this.driving.silence();
       this.combat.sync();
       this.combat.clear();
       this.p.effects.clear();
@@ -103,6 +109,7 @@ export class Online {
   stop() {
     if (!this.playing) return;
     this.cues.silence();
+    this.driving.silence();
     this.combat.clear();
     this.p.effects.clear();
     this.root.visible = false;
@@ -112,6 +119,7 @@ export class Online {
   /** The line dropped. Everything holds still until it is back. */
   hold() {
     this.cues.silence();
+    this.driving.silence();
     this.predictor.rejoin();
   }
 
@@ -153,6 +161,7 @@ export class Online {
     for (const e of world.events) if (e.type === 'ko') this.hud.knockout(room, e.attacker, e.target, e.weapon, p.connection.you);
     combat.afterTick(predictor.inputs);
     cues.tick();
+    this.driving.tick();
     if (me.alive) p.effects.tick(me.kart, predictor.inputs.get(me.id) ?? IDLE, me.contact, this.effectTick++);
     p.keyboard.ticked();
     this.input = p.keyboard.read();
@@ -177,6 +186,7 @@ export class Online {
     this.hud.tag(room.members, predictor.world, predictor.me, (f) => combat.shownKart(f), p.chase.camera);
     this.hud.update(room, predictor.world, p.connection.you, p.connection.pings, now);
     this.sound.frame(cameraYaw());
+    this.driving.frame(dt, predictor.stalled);
     // After drawing, so a correction is seen in full first and then fades.
     predictor.smooth(dt);
   }

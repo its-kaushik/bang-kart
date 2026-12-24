@@ -49,11 +49,11 @@ for (const [width, height, columns] of [[1440, 810, 3], [390, 844, 2]]) {
     expect(facts.every((f) => f.fits && f.wide > 100)).toBe(true);
     expect(new Set(facts.map((f) => f.src)).size).toBe(12);
     await expect(page.getByRole('button', { name: 'Try in practice' })).toBeInViewport({ ratio: 1 });
-    // The tabs with something to pick can start a trial.
-    await page.getByRole('tab', { name: 'Kart', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Try in practice' })).toBeVisible();
-    await page.getByRole('tab', { name: 'Style' }).click();
-    await expect(page.getByRole('button', { name: 'Try in practice' })).toBeVisible();
+    // Driver, Kart and Style can start a trial.
+    for (const name of ['Kart', 'Style']) {
+      await page.getByRole('tab', { name, exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Try in practice' })).toBeVisible();
+    }
     await page.getByRole('tab', { name: 'Trail' }).click();
     await expect(page.getByRole('button', { name: 'Save look' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Try in practice' })).toBeHidden();

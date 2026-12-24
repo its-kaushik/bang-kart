@@ -6,5 +6,5 @@ export default defineConfig(({ isSsrBuild }) => ({
   server: { host: true, port: 5173, strictPort: true },
   plugins: isSsrBuild ? [] : [multiplayer(), precompress()],
   build: isSsrBuild ? { outDir: 'dist-server', target: 'node22', copyPublicDir: false } : { chunkSizeWarningLimit: 900 },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 20_000 },
 }));

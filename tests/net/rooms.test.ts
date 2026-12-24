@@ -22,7 +22,7 @@ describe.concurrent('rooms over real sockets', { timeout: 20_000 }, () => {
     await a.create('Asha');
     const code = a.room.code;
     expect(code).toMatch(/^[ACDEFGHJKMNPQRTUVWXY34679]{6}$/);
-    const look: Look = { driver: 'frog', body: 'checkout', headgear: 'duck-pilot', wheels: 'donut-drift', paint: 'galaxy' };
+    const look: Look = { driver: 'frog', body: 'checkout', headgear: 'duck-pilot', wheels: 'donut-drift', paint: 'galaxy', primary: 'teal', secondary: 'factory' };
     await b.join(code.toLowerCase(), 'Ravi', look);
     await c.join(code, 'asha');
     await until('three members', () => [a, b, c].every((p) => p.room.members.length === 3));
