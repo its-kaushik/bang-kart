@@ -1,5 +1,6 @@
 import { Group, type Scene, type WebGLRenderer } from 'three';
 import type { CombatInput } from '../../shared/combat/types';
+import { NO_COMBAT_INPUT } from '../../shared/combat/world';
 import { FixedLoop } from '../../shared/fixedLoop';
 import { cleanLook } from '../../shared/net/looks';
 import { findMap } from '../../shared/maps';
@@ -58,6 +59,7 @@ export class Online {
     const seat = (id: number) => p.connection.room?.members.find((m) => m.fighter === id);
     this.combat = new CombatView(this.root, p.graphics, world, me, p.chase, p.hud, (f) => seatOf(seat(f.id)?.slot ?? 0));
     this.combat.offset = (id) => this.predictor.offsets.get(id);
+    this.combat.boost = (f) => Number(this.predictor.firing(f));
     this.predictor.onShift = (f, dx, dy, dz, dyaw) => this.combat.shift(f, dx, dy, dz, dyaw);
     this.predictor.onTaken = (pickup) => { if (this.playing && this.predictor.ready) p.taken(pickup); };
     this.cues = new Cues(world, me.id);
@@ -221,4 +223,4 @@ export class Online {
   }
 }
 
-const IDLE: CombatInput = { throttle: false, brake: false, steer: 0, handbrake: false, fire: false };
+const IDLE = NO_COMBAT_INPUT;

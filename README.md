@@ -33,6 +33,8 @@ Network, room and match numbers are in `src/shared/net/config.ts`.
 Choose **Practice** from the menu, or open `/?practice` to go straight there. It never needs the server.
 
 
+Hold **E** while driving forward to boost. A full tank lasts four seconds and refills as you drive without boosting. If it runs dry, let go of **E** before the next one.
+
 Drive through a **?** crate to get a random weapon, then use it with **Space**. You carry one weapon at a time. Crates return after five seconds. Five dummies take damage, explode and come back. They only shoot when you ask them to.
 
 **1** to **8** equip Rocket Launcher, Machine Gun, Grenade, Landmine, MKB Aag (flamethrower), Energy Shield, Gully Cricket and Jaldi Wahan Se Hato. **0** empties the slot. Add `?dummies=0` to the URL to drive without dummies. The practice panel (**P**) also sets up drills and has dummies fire rockets (**T**) and grenades (**G**) at you. Press **L** for the firing lane first. `PROGRESS.md` lists what to try. The shared link has all of this too.
@@ -41,7 +43,7 @@ Drive through a **?** crate to get a random weapon, then use it with **Space**. 
 
 Press **Escape**, then **Garage** to look over your kart. Drag it, or use the left and right arrow keys. **Escape** goes back.
 
-Choose any of 12 drivers and six kart bodies on the **Driver** and **Kart** tabs. Use the arrow keys to move between tiles and Enter or Space to select. The **Style** tab adds six hats, six wheel styles and six paint finishes, plus a primary and secondary colour for any paint. **None**, **Stock** and **Original** put each one back. The **Trail**, **KO** and **Victory** tabs hold animated effects that play on your kart when you pick them, with **Replay** and a preview sound button. KO effects show when you are knocked out, and victory animations when you win an online match. Karts cannot boost yet, so trails only show in the Garage. Picking a tile only previews it. **Equip** puts it on and saves it in this browser, and **Try in practice** does the same, then resumes your run. Back or Escape cancels the preview. **Reset to default** brings back the plain kart. Friends see your saved look online. Handling, health and hit areas are identical whatever you choose.
+Choose any of 12 drivers and six kart bodies on the **Driver** and **Kart** tabs. Use the arrow keys to move between tiles and Enter or Space to select. The **Style** tab adds six hats, six wheel styles and six paint finishes, plus a primary and secondary colour for any paint. **None**, **Stock** and **Original** put each one back. The **Trail**, **KO** and **Victory** tabs hold animated effects that play on your kart when you pick them, with **Replay** and a preview sound button. KO effects show when you are knocked out, and victory animations when you win an online match. Trails play while you boost. Picking a tile only previews it. **Equip** puts it on and saves it in this browser, and **Try in practice** does the same, then resumes your run. Back or Escape cancels the preview. **Reset to default** brings back the plain kart. Friends see your saved look online. Handling, health and hit areas are identical whatever you choose.
 
 ## Sound
 

@@ -10,7 +10,7 @@ import { DEPOT_07 } from '../../src/shared/map';
 import { decodeWorld, encodeWorld } from '../../src/shared/net/codec';
 import { cleanLook, DEFAULT_LOOK, LOOK_IDS } from '../../src/shared/net/looks';
 import { cleanCode, cleanName, uniqueName } from '../../src/shared/net/names';
-import { packInput, rank, unpackInput } from '../../src/shared/net/rules';
+import { INPUT_LIMIT, packInput, rank, unpackInput } from '../../src/shared/net/rules';
 import type { CombatInput } from '../../src/shared/combat/types';
 
 describe('shared network rules', () => {
@@ -58,12 +58,12 @@ describe('shared network rules', () => {
   });
 
   it('packs every combination of controls into a byte and back', () => {
-    for (let b = 0; b < 64; b++) if ((b & 12) !== 12) expect(packInput(unpackInput(b))).toBe(b);
+    for (let b = 0; b < INPUT_LIMIT; b++) if ((b & 12) !== 12) expect(packInput(unpackInput(b))).toBe(b);
   });
 
   it('a decoded world carries on exactly like the original, to within rounding', () => {
     const world = createWorld(DEPOT_07, 5);
-    const input = (id: number, t: number): CombatInput => ({ throttle: true, brake: false, steer: Math.sin(t / 20 + id) > 0 ? 1 : -1, handbrake: t % 50 < 10, fire: t % 9 < 5 });
+    const input = (id: number, t: number): CombatInput => ({ throttle: true, brake: false, steer: Math.sin(t / 20 + id) > 0 ? 1 : -1, handbrake: t % 50 < 10, fire: t % 9 < 5, boost: t % 70 < 40 });
     ITEM_IDS.forEach((weapon, i) => equip(addFighter(world, { name: `f${i}`, at: DEPOT_07.spawns[i] }), weapon));
     const inputs = new Map<number, CombatInput>();
     const bits = new Map<number, number>();
@@ -86,6 +86,9 @@ describe('shared network rules', () => {
     world.fighters.forEach((f, i) => {
       expect(copy.fighters[i].kart.x).toBeCloseTo(f.kart.x, 2);
       expect(copy.fighters[i].kart.z).toBeCloseTo(f.kart.z, 2);
+      expect(f.kart.fuel).toBeLessThan(100);
+      expect(copy.fighters[i].kart.fuel).toBeCloseTo(f.kart.fuel, 3);
+      for (const key of ['boosting', 'boostWait', 'boostLock'] as const) expect(copy.fighters[i].kart[key]).toBe(f.kart[key]);
     });
   });
 });

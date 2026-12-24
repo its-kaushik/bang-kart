@@ -71,6 +71,8 @@ export class Predictor {
   private incoming: CombatEvent[] = [];
   private claims: { e: CombatEvent; at: number; met: boolean }[] = [];
   private burning = new Set<number>();
+  /** Karts whose rocket was firing in the newest snapshot. */
+  private rockets = new Set<number>();
 
   constructor() {
     this.me = addFighter(this.world, { name: 'You', at: this.world.arena.spawns[0] });
@@ -91,6 +93,7 @@ export class Predictor {
     this.lastEvent = 0;
     this.incoming.length = this.claims.length = 0;
     this.burning.clear();
+    this.rockets.clear();
   }
 
   /** After a dropped connection: keep the match, but line the clocks up again. */
@@ -120,6 +123,7 @@ export class Predictor {
     let goal = world.tick;
     decodeWorld(data, world, this.bits, (id) => (id === this.me.id ? this.me : { ...structuredClone(this.me), id }));
     this.serverTick = world.tick;
+    this.rockets = new Set(world.fighters.filter((f) => f.kart.boosting).map((f) => f.id));
     stats.snapshots++;
     stats.missed += missed;
     for (const tick of this.mine.keys()) if (tick <= world.tick) this.mine.delete(tick);
@@ -207,6 +211,14 @@ export class Predictor {
       inputs.set(f.id, inputAt(tick, b));
     }
     stepWorld(world, inputs, false, this.me);
+  }
+
+  /**
+   * Whether to show a kart's rocket firing. Your own follows your keys. For anyone else it is the server's last word,
+   * not the guess past it: one late snapshot makes the guess let go of every key, which would chop a boost into several.
+   */
+  firing(f: Fighter): boolean {
+    return f === this.me ? f.kart.boosting > 0 : this.rockets.has(f.id);
   }
 
   /** The server has gone quiet for too long to keep guessing. */

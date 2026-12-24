@@ -9,6 +9,7 @@ const remember = (v: boolean) => { try { localStorage.setItem(HIDDEN_KEY, v ? '1
 const KEYS: [string[], string][] = [
   [['WASD', 'Arrows'], 'Drive'],
   [['Shift'], 'Slide'],
+  [['E'], 'Boost (hold)'],
   [['Space'], 'Use weapon'],
 ];
 

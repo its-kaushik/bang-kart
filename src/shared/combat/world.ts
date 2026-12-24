@@ -67,7 +67,9 @@ export function equip(f: Fighter, weapon: WeaponId | null) {
 
 /** Returns a kart to play with full health and an empty slot. */
 export function spawnFighter(world: World, f: Fighter, at: Spawn, protection = 0) {
-  Object.assign(f.kart, createKart(at.x, at.z, at.yaw, at.y));
+  // A boost cut short by a knockout or a reset does not carry on in the next life. It takes a fresh press.
+  const boostLock = Number(f.kart.boosting > 0 || f.kart.boostLock > 0);
+  Object.assign(f.kart, createKart(at.x, at.z, at.yaw, at.y), { boostLock });
   Object.assign(f.contact, createEvents());
   clearWeapon(f);
   clearBurn(f);

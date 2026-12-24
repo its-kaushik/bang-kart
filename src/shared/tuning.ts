@@ -63,6 +63,26 @@ export const HANDLING = {
   wallAlign: 2.8,
 } as const;
 
+/** The manual rocket boost. Fuel is counted in units, and a full tank burns for four seconds. */
+export const BOOST = {
+  tank: 100,
+  /** Units per second while firing, and while coming back. */
+  burn: 25,
+  recover: 5,
+  /** Seconds on the ground without firing before fuel starts to come back. */
+  recoverDelay: 2,
+  /** Fuel only comes back while driving: faster than this, in m/s. */
+  recoverSpeed: 1,
+  topSpeed: HANDLING.topSpeed * 1.5,
+  /** Acceleration while firing, from standstill to the boosted top speed. */
+  accelAtRest: 20,
+  accelAtTop: 10,
+  /** Share of the normal turn rate left while firing. */
+  steering: 0.9,
+  /** Seconds to ease from the boosted top speed back to the normal one. Must be shorter than recoverDelay. */
+  settle: 1,
+} as const;
+
 export const CAMERA = {
   distance: 6,
   height: 3.5,

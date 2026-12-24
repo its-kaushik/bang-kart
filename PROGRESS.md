@@ -11,14 +11,17 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phases 2C.1 (audio and garage) and 2C.2 (twelve drivers) are complete, as reported by the user.**
 - **Phase 2C.3** is complete, as reported by the user on 2026-12-24.
 - **Phase 2C.4, headgear, wheels and paint**: Tasks A and B are built and tested. Owner playtest pending.
-- **Phase 2C.5, trails, knockout effects and victory animations**: Tasks A1, A2 and B are built and tested. **Boost trails play only in the Garage, because the game has no boost.** Owner review of the look and sound pending.
+- **Phase 2C.5, trails, knockout effects and victory animations**: Tasks A1, A2 and B are built and tested. Trails now play in matches too, with the Phase 3B boost. Owner review of the look and sound pending.
 - **Phase 2C.6, saved looks and online looks**: built and tested. Owner playtest pending. This is the last milestone of the Garage.
 - **Milestone 3 / Phase 3A, private rooms and online deathmatches**: built, tested and merged to `main`. Owner playtest pending. Details are in `MULTIPLAYER_PROGRESS.md`.
 - **Bellshot Bay, the second map**: in the game for practice and online rooms, built and tested on `feature/bellshot-bay`. The main menu was redesigned at the same time. Owner playtest pending. Details are in `bellshot-bay/HANDOFF.md`. Deploy client and server together.
 - **Phase 3A, friends' night** (the sprint in `PHASE_3A.md`): the reconnect, results and online help fixes are merged and live. **The playtest with real people is still to do, and closes the phase.**
+- **Phase 3B, Build 01, manual rocket boost**: integrated and tested on `feature/phase-3b-01-integration`. Not merged or deployed. Owner playtest pending. Build 02 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
+
+Playtest the Build 01 boost with a friend: hold **W + E**, in practice and online. Listen to the trails, and judge the 5 degrees of extra view and the steering at 33 m/s. Do not start Build 02 before the owner asks.
 
 Run the friends' night playtest: six to eight people on at least two home networks, 20 to 25 minutes on Railway, with the playtest card in `PHASE_3A.md`.
 
@@ -31,6 +34,21 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3B · Build 01 · Manual rocket boost (2026-12-25)
+
+Both agents' work, combined on `main` at `a02be72`. The presentation notes and tuning are in the [handoff](phase-3b1/HANDOFF.md).
+
+- **Rules.** `stepBoost` in `src/shared/boost.ts`, tuned by `BOOST` in `tuning.ts`: 100 fuel, 25 a second, 33 m/s, 90% steering. Fuel returns at 5 a second after 2 s without boosting, while moving on the ground. An empty tank, a knockout or a reset needs a fresh press. No boost in reverse, in the air, in the countdown or while knocked out.
+- **Online.** Boost is bit 6 of the control byte, so one bit is left. `PROTOCOL` is now 2, and older pages are asked to refresh or told the server is not answering. Deploy client and server together.
+- **Fixed in integration.** One late packet could chop a rival's trail and sound into two or three bursts, because the guess past 0.4 s lets go of their keys. `Predictor.firing` now shows the server's last word for rivals. Movement prediction is unchanged.
+- **Added in integration.** `tests/combat/boost.test.ts` (all eight weapons mid-boost, head-on crashes), a late snapshot test in `tests/net/boost.test.ts`, and `e2e/boostPlay.spec.ts` (six bodies, six trails and where they sound from, crashes online on both maps, eight karts boosting).
+
+Verified on the combined code: type check, build, 1,174 unit and network tests, and all 158 browser tests in headless Chrome. Without E, 240,000 random driving ticks matched `main` exactly on both maps. With eight karts boosting it held 60 fps. Uncapped, the 95th percentile frame went from about 2.6 to 2.9 ms on this Mac.
+
+Not verified: how it sounds and feels to a person, real home networks, integrated graphics, Safari, Firefox and phones. The start of a boost and an empty tank have no sound of their own.
+
+Pictures: [six trails, seen by a friend](phase-3b1/implemented/integration/six-trails.jpg) · [driver](phase-3b1/implemented/integration/online-driver.jpg) · [rival](phase-3b1/implemented/integration/online-rival.jpg)
 
 ## Phase 3A · Friends' night (2026-12-25)
 
@@ -53,7 +71,7 @@ Equipped looks are saved in the browser and restored everywhere. Details, pictur
 - `src/client/loadout.ts` stores versioned IDs. Unknown ones reset only their own slot.
 - The Garage has **Equip**, Preview and Equipped marks, "Look saved" and **Reset to default**. **Try in practice** still equips, and now saves too.
 - Online looks were already shared by the room. Fixed: a look equipped while disconnected was lost, an unknown ID could break the lobby, and a late joiner's victory track was not fetched early.
-- **Still pending: trails in play** (no boost) and **victory in practice** (no win).
+- **Still pending: victory in practice** (no win).
 - Notes below that say choices are lost on reload are out of date.
 
 ## Phase 2C.5 · Animated cosmetics · Task B (2026-12-24)
@@ -61,7 +79,6 @@ Equipped looks are saved in the browser and restored everywhere. Details, pictur
 Six trails, six knockout effects and six victory animations can be chosen in the Garage. Details, pictures and limits are in the [Task B handoff](phase-2c5/TASK-B-HANDOFF.md). The assets are described in the [A1](phase-2c5/TASK-A1-HANDOFF.md) and [A2](phase-2c5/TASK-A2-HANDOFF.md) handoffs.
 
 - Knockout effects play in practice and online. Victory animations play once per online match, on the results screen.
-- **Pending: trails in play.** `CombatView.boost` returns 0 until the game has a boost. The trail, its sound and its clean-up already follow it.
 - **Pending: victory in practice**, which has no win.
 - Choices are part of the existing look, so the online code did not change. They last until the page is reloaded.
 

@@ -187,7 +187,7 @@ test('ten visits leave nothing behind, then practice plays as before', async ({ 
   await page.keyboard.down('Space');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Resume' }).click();
-  expect(await page.evaluate(() => kartDev.input())).toEqual({ throttle: false, brake: false, steer: 0, handbrake: false, fire: false });
+  expect(await page.evaluate(() => kartDev.input())).toEqual({ throttle: false, brake: false, steer: 0, handbrake: false, fire: false, boost: false });
   await page.keyboard.up('ArrowRight');
   await page.keyboard.up('Space');
   await expect(page.locator('#hud')).toBeVisible();

@@ -560,7 +560,7 @@ async function start() {
     scene.traverse((o) => { if ('geometry' in o) all.add(o.geometry); });
     return all.size;
   };
-  const noBoost: (f: Fighter) => number = combat.boost;
+  const realBoost: (f: Fighter) => number = combat.boost;
   Object.assign(window, {
     kartDev: {
       state: () => ({ ...kart, ticks, speed: forwardSpeed(kart), camera: chase.camera.position.toArray(), menu: ui.menuOpen }),
@@ -592,8 +592,8 @@ async function start() {
         const f = world.fighters[index];
         combat.setLook(f, cleanLook({ ...combat.lookOf(f), ...look }));
       },
-      /** Stands in for the boost the game does not have yet, on every kart in practice. Null takes it away. */
-      boost: (power: number | null) => { combat.boost = power === null ? noBoost : () => power; },
+      /** Shows every kart in practice boosting this hard, without the thrust or the fuel. Null goes back to the real boost. */
+      boost: (power: number | null) => { combat.boost = power === null ? realBoost : () => power; },
       audio,
       mode: () => mode,
       look: (from: [number, number, number] | null, at: [number, number, number] = [0, 0, 0]) => { eye = from && { from, at }; },

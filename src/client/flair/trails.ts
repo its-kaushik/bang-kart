@@ -1,5 +1,6 @@
 import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { exitsOf, isTrail, WHEELS_AT, type Exit, type TrailId } from './catalog';
+import { Ignition } from '../boost/ignition';
 import type { FlairKit } from './kit';
 
 /** The drawn position and velocity of a kart. `KartState` fits. */
@@ -21,13 +22,19 @@ export class Trail {
   private power = 0;
   private on = false;
   private exits: readonly Exit[];
+  private ignition = new Ignition();
 
-  private constructor(readonly kit: FlairKit, readonly id: TrailId, body: string, private source: number) {
+  private constructor(readonly kit: FlairKit, readonly id: TrailId | typeof STOCK, body: string, private source: number) {
     this.exits = exitsOf(body);
   }
 
   static create(kit: FlairKit, id: string, body: string, source: number) {
     return isTrail(id) ? new Trail(kit, id, body, source) : null;
+  }
+
+  /** Plain exhaust jets, for a kart with no trail equipped. */
+  static stock(kit: FlairKit, body: string, source: number) {
+    return new Trail(kit, STOCK, body, source);
   }
 
   /** Moves the outlets after a change of kart body. */
@@ -48,7 +55,11 @@ export class Trail {
     Object.assign(this.pose, { x: pose.x, z: pose.z, yaw: pose.yaw, vx: pose.vx, vz: pose.vz });
     // A respawn or reset moves the kart too far to draw a line between the two places.
     if (!this.from || Math.hypot(this.from.x - pose.x, this.from.z - pose.z) > 6) this.from = { ...this.pose };
-    if (on && dt > 0) DRAW[this.id](this, dt);
+    const starts = this.ignition.step(dt, this.power);
+    if (on && dt > 0) {
+      if (starts) ignite(this);
+      DRAW[this.id](this, dt);
+    }
     Object.assign(this.from, this.pose);
   }
 
@@ -102,21 +113,51 @@ export class Trail {
   get yaw() { return this.pose.yaw; }
   get strength() { return this.power; }
   get outlets() { return this.exits; }
+  /** From 1 as the boost starts down to 0 shortly after. */
+  get kick() { return this.ignition.level; }
 }
 
 type Draw = (t: Trail, dt: number) => void;
 
-const afterburner: Draw = (t, dt) => {
-  const { kit, strength } = t, { random, spread } = kit;
-  const tick = Math.floor(kit.time * 24);
+/** The jets of a kart that picked no trail. The same word the loadout uses for it. */
+const STOCK = 'none';
+
+/** One puff out of each exhaust as a boost starts. Neutral, so it suits every trail. */
+function ignite(t: Trail) {
+  const { kit } = t, { random, spread } = kit;
+  for (const o of t.outlets) for (let i = 0; i < (kit.calm ? 2 : 5); i++) {
+    t.world(p, o.x + spread(.08), o.y + spread(.06), o.z - .1);
+    kit.pool('puff').add(t.owner, { x: p.x, y: p.y, z: p.z, ...t.push(.72, spread(2.2), .3 + random() * .9, 2 + random() * 2.5), size: .13 + random() * .08, grow: 2.1,
+      spin: spread(3), yaw: random() * 6, life: .22 + random() * .14, color: kit.pick([0xfff2d8, 0xe6dccb]) });
+  }
+}
+
+/** A cone of flame at every outlet. `length` is in outlet sizes. */
+function jets(t: Trail, width: number, length: number) {
+  const { kit } = t, tick = Math.floor(kit.time * 24);
   t.outlets.forEach((o, i) => {
     t.world(p, o.x, o.y, o.z);
     const back = t.push(0, 0, o.rise, 1);
     q.setFromUnitVectors(FORWARD, d.set(back.vx, back.vy, back.vz).normalize());
     const flicker = kit.calm ? 0 : .13 * Math.sin(tick * 2.4 + i * 2) + .08 * Math.sin(tick * 5.1 + i);
-    const width = o.size * (1.15 + .45 * strength);
-    kit.pool('flame').draw(t.owner, m.compose(p, q, s.set(width, width, o.size * (.55 + 1.35 * strength) * (1 + flicker))), WHITE);
+    kit.pool('flame').draw(t.owner, m.compose(p, q, s.set(o.size * width, o.size * width, o.size * length * (1 + flicker))), WHITE);
   });
+}
+
+const stock: Draw = (t, dt) => {
+  const { kit, strength } = t, { random, spread } = kit;
+  jets(t, .85 + .3 * strength + .25 * t.kick, .45 + .75 * strength + .7 * t.kick);
+  t.each('puff', 13, dt, (along) => {
+    const o = kit.pick(t.outlets);
+    t.world(p, o.x + spread(.08), o.y + o.rise * .8, o.z - .8, along);
+    kit.pool('puff').add(t.owner, { x: p.x, y: p.y, z: p.z, ...t.push(.7, spread(.5), .3 + random() * .5, 1.5), size: .09 + random() * .06, grow: 1.8,
+      spin: spread(3), yaw: random() * 6, life: .24 + random() * .12, color: 0xe6dccb });
+  });
+};
+
+const afterburner: Draw = (t, dt) => {
+  const { kit, strength } = t, { random, spread } = kit;
+  jets(t, 1.15 + .45 * strength, .55 + 1.35 * strength + .8 * t.kick);
   t.each('tongue', 105, dt, (along) => {
     const o = kit.pick(t.outlets), far = .35 + random() * .9;
     t.world(p, o.x + spread(.08), o.y + o.rise * far + spread(.07), o.z - far, along);
@@ -270,6 +311,6 @@ const quackAttack: Draw = (t, dt) => {
   });
 };
 
-const DRAW: Record<TrailId, Draw> = {
-  afterburner, 'live-wire': liveWire, starfall, 'pixel-rush': pixelRush, 'ink-splash': inkSplash, 'quack-attack': quackAttack,
+const DRAW: Record<TrailId | typeof STOCK, Draw> = {
+  [STOCK]: stock, afterburner, 'live-wire': liveWire, starfall, 'pixel-rush': pixelRush, 'ink-splash': inkSplash, 'quack-attack': quackAttack,
 };

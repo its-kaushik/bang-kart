@@ -12,6 +12,7 @@ import { floorAt, slopeAt } from '../../shared/relief';
 import type { Look } from '../../shared/net/looks';
 import { clamp, damp, lerp } from '../../shared/math';
 import { SIM } from '../../shared/tuning';
+import { readBoost } from '../boost/view';
 import type { Graphics } from '../cel';
 import type { ChaseCamera } from '../chaseCamera';
 import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
@@ -95,11 +96,8 @@ export class CombatView {
   /** Online corrections: how far from the simulation a kart is drawn. */
   offset: (id: number) => { x: number; y: number; z: number; yaw: number } | undefined = () => undefined;
 
-  /**
-   * How hard a kart is boosting now, from 0 to 1. The game has no boost yet, so nothing sets this and trails stay off.
-   * Whatever adds one only has to answer here: the trail, its sound and its clean-up are already connected.
-   */
-  boost: (f: Fighter) => number = () => 0;
+  /** How hard a kart is boosting now, from 0 to 1. Trails, their sound and the camera follow it. */
+  boost: (f: Fighter) => number = (f) => readBoost(f)?.power ?? 0;
   /** Trails and knockout effects for every kart here. */
   readonly flair: FlairKit;
   private trails = new Map<number, Trail>();
@@ -215,7 +213,7 @@ export class CombatView {
 
   /** Builds the shaders of these effects before play, so the first one does not stall. Building a new one ends any that are running. */
   prepare(renderer: WebGLRenderer, scene: Scene, looks: readonly Look[]) {
-    const ids = [...new Set<string>(looks.flatMap((l) => [l.trail, l.elimination]))].filter((id) => isTrail(id) || isElimination(id)).filter((id) => !this.ready.has(id));
+    const ids = [...new Set<string>(looks.flatMap((l) => [l.trail, l.elimination]))].filter((id) => id === 'none' || isTrail(id) || isElimination(id)).filter((id) => !this.ready.has(id));
     if (!ids.length) return;
     for (const id of ids) this.ready.add(id);
     this.shows.clear();
@@ -238,8 +236,9 @@ export class CombatView {
       this.trails.delete(f.id);
       trail = null;
     }
-    if (!trail && (trail = this.flair.trail(flair.trail, bodyId))) this.trails.set(f.id, trail);
-    trail?.setBody(bodyId);
+    // Without a trail, plain exhaust jets still show the thrust.
+    if (!trail) this.trails.set(f.id, trail = this.flair.trail(flair.trail, bodyId) ?? this.flair.stock(bodyId));
+    trail.setBody(bodyId);
     return trail;
   }
 
@@ -552,8 +551,9 @@ export class CombatView {
       const slope = was + (this.slopeOf(shown) - was) * damp(14, dt);
       this.leans.set(f.id, slope);
       view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time, { floor: this.floor, slope });
-      this.trailOf(f, view.kart)?.update(dt, shown, this.flairOf(f).boost);
+      this.trailOf(f, view.kart).update(dt, shown, this.flairOf(f).boost);
     }
+    this.chase.boost = this.flairOf(this.me).boost;
     this.flair.calm = this.calm.matches;
     this.flair.update(dt, this.chase.camera.position);
     this.crates.update(world.pickups, dt, time);

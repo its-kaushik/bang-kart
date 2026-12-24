@@ -5,7 +5,8 @@ import { forwardSpeed, sideSpeed, type KartInput, type KartState } from '../../s
 import { meetsKart } from '../../shared/relief';
 import { HANDLING as H } from '../../shared/tuning';
 import type { BodyId } from '../bodies';
-import { isElimination, KEEPS, type EliminationId } from '../flair';
+import { Ignition } from '../boost/ignition';
+import { isElimination, isTrail, KEEPS, type EliminationId } from '../flair';
 import { blend, ENGINES, MOST_LAYERS, shift, targetRevs } from './engines';
 import type { GameSoundKey } from './gameSounds';
 import type { AudioManager, At, EffectShape } from './manager';
@@ -29,7 +30,12 @@ const ramp = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v
 /** Slight changes of pitch stop repeated sounds from feeling mechanical. */
 const vary = (by = 0.06) => 1 + (Math.random() * 2 - 1) * by;
 
-interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean }
+/** A kart without a trail borrows the Afterburner's roar, lower and quieter. */
+const STOCK_THRUST = { key: 'afterburner', gain: 0.7, rate: 0.82 };
+/** A boost starts loud and high, then settles into its loop. It is one sound throughout, so it can never play twice. */
+const KICK = { gain: 0.55, rate: 0.4 };
+
+interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean; ignition: Ignition }
 /** What someone has equipped, and how hard they are boosting, from 0 to 1. */
 export interface FlairNow { trail: string; elimination: string; boost: number }
 interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined; flair(f: Fighter): FlairNow }
@@ -46,7 +52,7 @@ export class GameAudio {
 
   private rig(f: Fighter) {
     let r = this.rigs.get(f.id);
-    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false });
+    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false, ignition: new Ignition() });
     return r;
   }
 
@@ -265,7 +271,11 @@ export class GameAudio {
     this.audio.stream(`${id}.brake`, 'brake', { gain: on * (brake && speed > 1 ? ramp(speed, 1, 14) : 0), rate: 0.9 + 0.16 * ramp(speed, 0, 22), at });
     this.audio.stream(`${id}.reverse`, 'reverse', { gain: on * (reversing ? ramp(-speed, 0.3, 3) : 0), rate: 0.89 + 0.23 * ramp(-speed, 0, H.reverseSpeed), at, bus: 'engine' });
     const { trail, boost } = this.from.flair(f);
-    this.audio.stream(`${id}.trail`, trail, { gain: on * boost, at });
+    const thrust = isTrail(trail) ? { key: trail, gain: 1, rate: 1 } : STOCK_THRUST;
+    // Follows the boost itself rather than the pause, so resuming does not sound like a new one.
+    r.ignition.step(dt, boost);
+    const kick = r.ignition.level;
+    this.audio.stream(`${id}.trail`, thrust.key, { gain: on * boost * thrust.gain * (1 + KICK.gain * kick), rate: thrust.rate * (1 + KICK.rate * kick * kick), at });
     this.audio.stream(`${id}.shield`, 'shield_hum', { gain: on * Number(f.shield > 0), at });
     if (mine) {
       const fast = ramp(Math.abs(speed), 7, H.topSpeed);

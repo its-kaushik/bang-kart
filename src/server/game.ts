@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { Server, type Socket } from 'socket.io';
-import { NET, ROOM } from '../shared/net/config';
+import { NET, PROTOCOL, ROOM } from '../shared/net/config';
 import { cleanLook } from '../shared/net/looks';
 import { cleanCode, cleanName, CODE_LETTERS } from '../shared/net/names';
 import type { ClientToServer, JoinError, JoinReply, ServerToClient } from '../shared/net/protocol';
@@ -103,7 +103,11 @@ export function attachGame(http: HttpServer, { dev = false }: GameOptions = {}) 
     /** Runs a join attempt, and turns bad requests into answers rather than crashes. */
     const answer = (raw: unknown, reply: unknown, attempt: (o: Record<string, unknown>) => JoinReply | JoinError) => {
       if (typeof reply !== 'function') return;
-      const result = !tries.take() ? 'slow-down' : attempt(isObject(raw) ? raw : {});
+      const o = isObject(raw) ? raw : {};
+      const result = !tries.take() ? 'slow-down'
+        : o.protocol === PROTOCOL ? attempt(o)
+        // Pages from before the first number would show nothing at all for a word they do not know.
+        : o.protocol === undefined ? 'unreachable' : 'outdated';
       reply(typeof result === 'string' ? { ok: false, error: result } : result);
     };
     /** For everything that needs a seat in a room. */

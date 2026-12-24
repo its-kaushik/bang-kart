@@ -51,7 +51,9 @@ export interface RoomView {
 /** Sent once to whoever joins. The token is theirs alone and lets them come back. */
 export interface Welcome { you: number; token: string; room: RoomView; /** Address for others on the same Wi-Fi, when the host opened localhost. */ lan: string | null }
 
-export type JoinError = 'bad-name' | 'bad-code' | 'not-found' | 'full' | 'closed' | 'expired' | 'busy' | 'slow-down';
+export type JoinError = 'bad-name' | 'bad-code' | 'not-found' | 'full' | 'closed' | 'expired' | 'busy' | 'slow-down'
+  /** The page is from before an update. `unreachable` is for pages too old to know that word. */
+  | 'outdated' | 'unreachable';
 export type JoinReply = { ok: true; welcome: Welcome } | { ok: false; error: JoinError };
 export type LeftReason = 'kicked' | 'replaced' | 'closed';
 export type Notice = 'alone' | 'host-changed' | 'match-restarted' | 'to-lobby';
@@ -65,9 +67,9 @@ export type DevCommand =
   | { do: 'solo' };
 
 export interface ClientToServer {
-  create(o: { name: string; look: Look }, reply: (r: JoinReply) => void): void;
-  join(o: { code: string; name: string; look: Look }, reply: (r: JoinReply) => void): void;
-  resume(o: { code: string; token: string }, reply: (r: JoinReply) => void): void;
+  create(o: { protocol: number; name: string; look: Look }, reply: (r: JoinReply) => void): void;
+  join(o: { protocol: number; code: string; name: string; look: Look }, reply: (r: JoinReply) => void): void;
+  resume(o: { protocol: number; code: string; token: string }, reply: (r: JoinReply) => void): void;
   leave(): void;
   look(look: Look): void;
   /** Host only, and only between matches. */
