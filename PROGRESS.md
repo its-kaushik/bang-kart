@@ -15,9 +15,12 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 2C.6, saved looks and online looks**: built and tested. Owner playtest pending. This is the last milestone of the Garage.
 - **Milestone 3 / Phase 3A, private rooms and online deathmatches**: built, tested and merged to `main`. Owner playtest pending. Details are in `MULTIPLAYER_PROGRESS.md`.
 - **Bellshot Bay, the second map**: in the game for practice and online rooms, built and tested on `feature/bellshot-bay`. The main menu was redesigned at the same time. Owner playtest pending. Details are in `bellshot-bay/HANDOFF.md`. Deploy client and server together.
-- Milestones 4 and 5: not started. Nothing is hosted publicly. `DEPLOYMENT.md` explains how.
+- **Phase 3A, friends' night** (the sprint in `PHASE_3A.md`): the reconnect, results and online help fixes are merged and live. **The playtest with real people is still to do, and closes the phase.**
+- The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
+
+Run the friends' night playtest: six to eight people on at least two home networks, 20 to 25 minutes on Railway, with the playtest card in `PHASE_3A.md`.
 
 Playtest online: `npm run dev`, create a room, open the invite link in a second window and play a match. Then try it from a second computer on the same Wi-Fi.
 
@@ -28,6 +31,20 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3A · Friends' night (2026-12-25)
+
+Merged in PR #9. The older "Phase 3A: online multiplayer" notes below describe the first online build.
+
+- **Reconnecting** gives back the same kart: place, health, weapon, ammo, score and look. Before, anyone away for more than 3 seconds came back with full health and protection. Shield, cooldown and protection timers run on with the match. A burn waits, so leaving cannot put it out.
+- **Final standings** keep one row for everyone who played, with "Left" beside those who are gone. Rows can outnumber the eight seats, and two can share a slot, so tell them apart by `id`.
+- Someone who never drove after the countdown is not listed. A score is frozen when its player leaves, so a later hit earns nothing. Leaving and joining again by the invite makes a new player.
+- **Controls** show in the lobby, in the countdown and to late arrivals. The match menu brings them back. Escape closes the Create and Join forms while typing.
+- **Pull request checks** in `.github/workflows/checks.yml` run the type check, build, and unit and network tests. The browser suite is still run by hand.
+
+Verified on the combined code: type check, build, 1,111 unit and network tests, and 142 browser tests in Chrome with one worker. Not verified: real home networks, Safari and Firefox.
+
+Known issue: if a player who left ties for first with whoever took their seat, the winners' scene can draw only one of the two karts. The table is right.
 
 ## Phase 2C.6 · Saved looks (2026-12-24)
 
