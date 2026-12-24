@@ -16,7 +16,19 @@ export interface MemberView {
   fighter: number;
 }
 
-export interface ResultRow { id: number; slot: number; name: string; look: Look; kos: number; deaths: number; rank: number }
+/** One per player who took part, including those who left. There can be more than `max`, and two can share a slot. */
+export interface ResultRow {
+  /** Unique in the room, unlike `slot`, which is handed on when someone leaves. */
+  id: number;
+  slot: number;
+  name: string;
+  look: Look;
+  kos: number;
+  deaths: number;
+  rank: number;
+  /** Gone before the end, and not back since. */
+  away: boolean;
+}
 
 export interface RoomView {
   code: string;

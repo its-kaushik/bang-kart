@@ -42,7 +42,8 @@ export class Keyboard {
   }
 
   private down = (e: KeyboardEvent) => {
-    if (isTyping(e.target)) return;
+    // Escape leaves a form even while a name is being typed. A list or an input method closes itself with it first.
+    if (isTyping(e.target) && (e.code !== 'Escape' || e.isComposing || e.target instanceof HTMLSelectElement)) return;
     // macOS swallows keyup while Cmd is held, so let go of everything.
     if (e.metaKey || e.ctrlKey || e.altKey) return this.clear();
     if (e.code === 'Escape') {
