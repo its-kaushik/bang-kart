@@ -22,6 +22,12 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - Separate six-second uncapped drives averaged 580 FPS original and 642 FPS cel-shaded, with 99th percentile frame intervals of 4.6 and 3.5 ms respectively. At spawn the renderer reported 46 vs 63 calls. These are local throughput measurements. Sustained 60 Hz presentation on other laptops remains unverified.
 - JavaScript bundle about 163.5 kB gzipped, plus fonts. No external art assets added.
 
+## Playtest fixes (2026-12-24)
+
+- Kart stalled after reversing into a container: cancelling backward speed used the whole tick, so steering could hold it at zero for seconds. The rest of the tick now accelerates (`kart.ts`, `drive`).
+- Camera entered containers: its closest spot is now inside the kart's own footprint, and smoothing can no longer carry it into a solid (`chaseCamera.ts`). Tuning: `minDistance` 1.3 to 0.65, `closeHeight` 5 to 4.6, `restoreRate` 2.6 to 3.5, new `hardClearance` and `closeLook`.
+- `tests/recovery.test.ts` covers both across 306 reversing scenarios.
+
 ## Architecture
 
 - `src/shared/`: simulation with no DOM or Three.js (enforced by `tsconfig.shared.json`). The Milestone 3 server should import it unchanged.
@@ -63,5 +69,5 @@ Kept: top speed 22, reverse 8, about 1.8 s to top speed, about 0.7 s to brake, c
 
 ## Known issues
 
-- Reversing hard against a tall container raises the camera to a steep view until there is room again.
+- Backed right up against a container, the camera looks steeply down until there is room again. It no longer enters the container.
 - No sound. The brief does not ask for any in Milestone 1.

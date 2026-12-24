@@ -80,10 +80,15 @@ export const CAMERA = {
   fov: 62,
   fovSpeed: 8,
   // Obstruction handling
-  minDistance: 1.3,
+  /** Must stay below kart radius minus clearance: that spot can never be inside a solid. */
+  minDistance: 0.65,
   /** Camera height when squeezed all the way in. */
-  closeHeight: 5,
+  closeHeight: 4.6,
+  /** Share of the look-ahead kept when squeezed in. Higher shows more exit, less kart. */
+  closeLook: 0.7,
+  /** Preferred gap to solids, and the gap that smoothing may never eat into. */
   clearance: 0.35,
+  hardClearance: 0.2,
   pullInRate: 20,
-  restoreRate: 2.6,
+  restoreRate: 3.5,
 } as const;

@@ -93,10 +93,17 @@ function drive(k: KartState, input: KartInput, dt: number) {
     if (fwd > H.reverseThreshold) fwd = Math.max(0, fwd - H.brakeDecel * dt);
     else fwd = Math.max(-H.reverseSpeed, fwd - H.reverseAccel * dt);
   } else if (input.throttle) {
-    if (fwd < 0) fwd = Math.min(0, fwd + H.brakeDecel * dt);
-    else if (fwd < H.topSpeed) {
-      const accel = lerp(H.accelAtRest, H.accelAtTop, fwd / H.topSpeed);
-      fwd = Math.min(H.topSpeed, fwd + accel * (input.handbrake ? H.handbrakePower : 1) * dt);
+    // Cancel any backward roll, then spend the rest of the tick accelerating. Stopping at zero
+    // instead would stall the kart whenever steering keeps feeding in a sliver of backward speed.
+    let left = dt;
+    if (fwd < 0) {
+      const stop = Math.min(dt, -fwd / H.brakeDecel);
+      fwd += H.brakeDecel * stop;
+      left -= stop;
+    }
+    if (left > 0 && fwd < H.topSpeed) {
+      const accel = lerp(H.accelAtRest, H.accelAtTop, Math.max(0, fwd) / H.topSpeed);
+      fwd = Math.min(H.topSpeed, fwd + accel * (input.handbrake ? H.handbrakePower : 1) * left);
     }
   } else {
     fwd = approach(fwd, 0, H.coastDecel * dt);

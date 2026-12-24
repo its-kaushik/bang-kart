@@ -22,7 +22,7 @@ export class ChaseCamera {
     this.yaw = k.yaw;
     this.speed = 0;
     this.ahead = C.lookAhead;
-    this.reach = this.clearReach(k);
+    this.reach = this.clearReach(k, C.clearance);
     this.place(k);
   }
 
@@ -36,8 +36,10 @@ export class ChaseCamera {
     this.yaw += wrapAngle(heading - this.yaw) * damp(C.yawFollow, dt);
     this.ahead += (C.lookAhead + Math.max(0, fwd) * C.lookAheadSpeed - this.ahead) * damp(C.lookSmooth, dt);
 
-    const target = this.clearReach(k);
+    const target = this.clearReach(k, C.clearance);
     this.reach += (target - this.reach) * damp(target < this.reach ? C.pullInRate : C.restoreRate, dt);
+    // Smoothing must never leave the camera inside something.
+    this.reach = Math.min(this.reach, this.clearReach(k, C.hardClearance));
     this.place(k);
   }
 
@@ -48,17 +50,32 @@ export class ChaseCamera {
     return { distance, height };
   }
 
-  /** Largest 0..1 reach with an unobstructed view of the kart. */
-  private clearReach(k: KartState) {
-    const sx = Math.sin(this.yaw);
-    const sz = Math.cos(this.yaw);
-    for (let i = STEPS; i > 0; i--) {
-      const { distance, height } = this.offset(i / STEPS);
-      const x = k.x - sx * distance;
-      const z = k.z - sz * distance;
-      if (!this.solids.some((s) => segmentHitsBox(k.x, C.lookHeight, k.z, x, height, z, s, C.clearance))) return i / STEPS;
+  /** How far out (0..1) the camera can go with every spot on the way in clear view of the kart. */
+  private clearReach(k: KartState, gap: number) {
+    let clear = 0;
+    let blocked = 1;
+    for (let i = 1; ; i++) {
+      if (i > STEPS) return 1;
+      if (!this.sees(k, i / STEPS, gap)) {
+        blocked = i / STEPS;
+        break;
+      }
+      clear = i / STEPS;
     }
-    return 0;
+    // Refine, so the camera glides instead of moving in steps.
+    for (let i = 0; i < 6; i++) {
+      const mid = (clear + blocked) / 2;
+      if (this.sees(k, mid, gap)) clear = mid;
+      else blocked = mid;
+    }
+    return clear;
+  }
+
+  private sees(k: KartState, reach: number, gap: number) {
+    const { distance, height } = this.offset(reach);
+    const x = k.x - Math.sin(this.yaw) * distance;
+    const z = k.z - Math.cos(this.yaw) * distance;
+    return !this.solids.some((s) => segmentHitsBox(k.x, C.lookHeight, k.z, x, height, z, s, gap));
   }
 
   private place(k: KartState) {
@@ -67,7 +84,7 @@ export class ChaseCamera {
     cam.position.set(k.x - Math.sin(this.yaw) * distance, height, k.z - Math.cos(this.yaw) * distance);
     // Look ahead along a blend of camera and kart heading: shows the exit of a turn without whipping.
     const lookYaw = this.yaw + wrapAngle(k.yaw - this.yaw) * 0.5;
-    const ahead = this.ahead * lerp(0.35, 1, this.reach);
+    const ahead = this.ahead * lerp(C.closeLook, 1, this.reach);
     this.look.set(k.x + Math.sin(lookYaw) * ahead, C.lookHeight, k.z + Math.cos(lookYaw) * ahead);
     cam.lookAt(this.look);
     const fov = C.fov + C.fovSpeed * smoothstep(0.3, 1, this.speed);
