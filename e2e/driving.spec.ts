@@ -172,3 +172,31 @@ test('same inputs give the same drive at 30 and 60 rendered FPS', async ({ conte
   expect(fast.fps).toBeGreaterThan(45);
   expect(slow.end).toEqual(fast.end);
 });
+
+test('switches graphics in motion and reuses warmed resources', async ({ page }) => {
+  await open(page);
+  await page.keyboard.down('w');
+  await expect.poll(async () => (await state(page)).speed).toBeGreaterThan(5);
+  const moving = await state(page);
+  await page.keyboard.press('F1');
+  expect(await page.evaluate(() => kartDev.info().cel)).toBe(false);
+  await expect(page.locator('#debug')).toContainText('F1 Original');
+  await expect.poll(async () => (await state(page)).x).toBeGreaterThan(moving.x);
+  await page.keyboard.press('F2');
+  await expect(page.locator('#debug')).toContainText('F2 Cel-shaded');
+  expect(await page.evaluate(() => kartDev.input().throttle)).toBe(true);
+  await page.keyboard.up('w');
+  await page.keyboard.press('Escape');
+  const frozen = await state(page);
+  const cycle = () => page.evaluate(async () => {
+    for (const code of ['F1', 'F2']) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+      await new Promise(requestAnimationFrame);
+    }
+    const { geometries, textures } = kartDev.info();
+    return { geometries, textures };
+  });
+  const warmed = await cycle();
+  for (let i = 0; i < 10; i++) expect(await cycle()).toEqual(warmed);
+  expect(await state(page)).toEqual(frozen);
+});

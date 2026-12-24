@@ -11,6 +11,7 @@ import { DEPOT_07 } from '../shared/map';
 import { lerp } from '../shared/math';
 import { SIM } from '../shared/tuning';
 import { buildArena } from './arenaView';
+import { Graphics } from './cel';
 import { ChaseCamera } from './chaseCamera';
 import { Effects } from './effects';
 import { Keyboard } from './input';
@@ -40,14 +41,17 @@ async function start() {
   renderer.shadowMap.type = PCFShadowMap;
 
   const scene = new Scene();
-  const pmrem = new PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.28;
-  pmrem.dispose();
+  if (import.meta.env.DEV) {
+    const pmrem = new PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.28;
+    pmrem.dispose();
+  }
 
-  buildArena(scene, DEPOT_07);
+  const graphics = new Graphics();
+  buildArena(scene, DEPOT_07, graphics);
   const disc = softDisc();
-  const view = new KartView(0xd9402b, disc);
+  const view = new KartView(0xd9402b, disc, graphics);
   scene.add(view.root);
   const effects = new Effects(scene, disc);
   const chase = new ChaseCamera(DEPOT_07.solids);
@@ -92,6 +96,13 @@ async function start() {
   resize();
   reset();
 
+  // Warm the original shaders before play so the first F1 doesn't stall a turn.
+  if (import.meta.env.DEV) {
+    graphics.set(false);
+    renderer.compile(scene, chase.camera);
+  }
+  graphics.set(true);
+
   const tick = () => {
     Object.assign(previous, kart);
     if (script) input = script(ticks);
@@ -101,6 +112,7 @@ async function start() {
   };
 
   const debug = import.meta.env.DEV ? new DebugReadout() : null;
+  debug?.graphics(graphics.cel);
   // Development only: ?fps=30 caps rendering to compare feel at lower frame rates.
   const cap = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('fps')) || 0 : 0;
   let last = performance.now();
@@ -132,6 +144,14 @@ async function start() {
   requestAnimationFrame(frame);
 
   if (import.meta.env.DEV) {
+    addEventListener('keydown', event => {
+      if (event.code !== 'F1' && event.code !== 'F2') return;
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      graphics.set(event.code === 'F2');
+      debug?.graphics(graphics.cel);
+    });
     Object.assign(window, {
       kartDev: {
         state: () => ({ ...kart, ticks, speed: forwardSpeed(kart), camera: chase.camera.position.toArray(), menu: ui.menuOpen }),
@@ -143,7 +163,7 @@ async function start() {
           chase.snap(kart);
         },
         script: (fn: ((tick: number) => KartInput) | null) => { ticks = 0; script = fn; },
-        info: () => ({ ...renderer.info.render, geometries: renderer.info.memory.geometries }),
+        info: () => ({ ...renderer.info.render, ...renderer.info.memory, cel: graphics.cel }),
       },
     });
   }

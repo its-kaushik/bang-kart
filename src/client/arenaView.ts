@@ -4,7 +4,8 @@ import {
 } from 'three';
 import { CONTAINER, PAINT, type ArenaMap, type Solid } from '../shared/map';
 import { Batch, FloorPaint } from './geometry';
-import { asphalt, sign, type SignStyle } from './textures';
+import type { Graphics } from './cel';
+import { asphalt, depotPaving, summerSky, sign, type SignStyle } from './textures';
 
 const HAZE = 0xcfe3e6;
 const INK = 0x2a323d;
@@ -57,18 +58,19 @@ function containerGeometry(length: number): BufferGeometry {
   return frame.build();
 }
 
-export function buildArena(scene: Scene, map: ArenaMap) {
+export function buildArena(scene: Scene, map: ArenaMap, graphics: Graphics) {
   const root = new Group();
   scene.add(root);
   scene.fog = new Fog(HAZE, 90, 330);
 
   // Sky and light: a clear, warm late afternoon.
-  root.add(new Mesh(new SphereGeometry(400, 24, 12), new ShaderMaterial({
+  const sky = new Mesh(new SphereGeometry(400, 24, 12), new ShaderMaterial({
     side: BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new Color(0x4fa3d9) }, low: { value: new Color(HAZE) } },
     vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: 'uniform vec3 top; uniform vec3 low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(.02, .55, h)), 1.);\n#include <colorspace_fragment>\n}',
-  })));
+  }));
+  root.add(sky);
   root.add(new HemisphereLight(0xd9efff, 0x9a8f80, 1.55));
   const sun = new DirectionalLight(0xffe6bd, 2.6);
   sun.position.set(-48, 72, 40);
@@ -105,6 +107,117 @@ export function buildArena(scene: Scene, map: ArenaMap) {
 
   root.add(new Mesh(buildSurroundings(long).build(), painted));
   addSigns(root, map);
+
+  addSummerDetails(root, map, graphics, painted);
+  graphics.shade(root, floor, depotPaving());
+  const summer = new ShaderMaterial({
+    side: BackSide, depthWrite: false,
+    uniforms: { panorama: { value: summerSky() } },
+    vertexShader: `
+      varying vec3 ray;
+      void main(){
+        ray = position;
+        gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.);
+        gl_Position.z = gl_Position.w;
+      }`,
+    fragmentShader: `
+      varying vec3 ray;
+      uniform sampler2D panorama;
+      void main(){
+        vec3 d = normalize(ray);
+        float u = atan(d.z,d.x) * .47746483;
+        // Keep mip selection continuous across the atan seam.
+        vec2 uv = vec2(u, d.y * 2.25);
+        vec2 dx = dFdx(uv), dy = dFdy(uv);
+        dx.x -= round(dx.x);
+        dy.x -= round(dy.x);
+        gl_FragColor = textureGrad(panorama, uv, dx, dy);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const haze = new Fog(0x99ddff, 32, 190);
+  const originalFog = scene.fog;
+  const originalSky = sky.material;
+  graphics.bind(on => {
+    scene.fog = on ? haze : originalFog;
+    sky.material = on ? summer : originalSky;
+    sun.shadow.radius = on ? .7 : 1;
+  });
+
+  // Closed proxy boxes omit ribs and paint seams from the ink.
+  const silhouettes = new Batch();
+  for (const s of map.solids) {
+    if (s.kind === 'barrier' || s.kind === 'gantryLeg' || s.kind === 'shedPillar') {
+      addSolid(silhouettes, s, long, short);
+    } else {
+      silhouettes.box(WHITE, s.hx * 2, s.height, s.hz * 2, s.x, s.height / 2, s.z, s.yaw);
+    }
+  }
+  addLandmarks(silhouettes);
+  graphics.outline(root, silhouettes.build(), false);
+}
+
+function addSummerDetails(root: Group, map: ArenaMap, graphics: Graphics, painted: MeshStandardMaterial) {
+  const details = new Batch();
+  for (const s of map.solids) {
+    if (s.kind !== 'container') continue;
+    // Light concrete pads inside the painted cargo bays.
+    details.box(0x939cb6, 2*s.hx + .92, .008, 2*s.hz + .92, s.x, 0, s.z, s.yaw);
+    // Painted base rails and corner locks give even the shaded faces some definition.
+    const cs = Math.cos(s.yaw), sn = Math.sin(s.yaw);
+    for (let y = 0; y < s.height; y += CONTAINER.height) {
+      for (const side of [-1, 1]) {
+        const z = side * s.hz;
+        details.box(0x283553, 2*s.hx, .056, .026, s.x + z*sn, y+.08, s.z + z*cs, s.yaw);
+        for (const end of [-1, 1]) {
+          const x = end * (s.hx - .17);
+          const wx = s.x + x*cs + z*sn, wz = s.z - x*sn + z*cs;
+          details.box(0x26334f, .35, .24, .04, wx, y+2.43, wz, s.yaw);
+          details.box(WHITE, .19, .082, .05, wx, y+2.43, wz, s.yaw);
+        }
+      }
+      for (const side of [-1, 1]) for (const offset of [-.76, .76]) {
+        const x = side * s.hx;
+        details.box(0x394364, .05, 2.24, .082, s.x + x*cs + offset*sn, y+1.3, s.z - x*sn + offset*cs, s.yaw);
+      }
+    }
+  }
+  // Grass verges outside the driving surface.
+  for (const side of [-1,1]) {
+    details.box(0x83cf47, 126, .08, 13, 0, 0, side*47);
+    details.box(0x83cf47, 12, .08, 81, side*56.5, 0, 0);
+  }
+  const trim = new Mesh(details.build(), painted);
+  trim.receiveShadow = true;
+  root.add(trim);
+  graphics.only(trim);
+
+  const grove = new Batch();
+  const leaf = new SphereGeometry(1, 8, 6);
+  const shrub = new SphereGeometry(1, 7, 4);
+  for (let i = 0; i < 44; i++) {
+    const a = i * Math.PI / 22;
+    const edge = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    const x = (56 + Math.cos(i*14)*2) * Math.cos(a) / edge;
+    const z = (47 + Math.sin(i*31)*2) * Math.sin(a) / edge;
+    if ((x > 49 && z > -15 && z < 27) || (x < -49 && z > -21 && z < -4)) continue;
+    const h = 4.2 + 1.2 * Math.sin(i * 9);
+    for (let j = -2; j <= 2; j++) {
+      const r = 1.27 + .31 * Math.sin(7*i + j);
+      grove.add(shrub.clone().scale(r, r*.91, r), j%2 ? 0x5db525 : 0x338637,
+        x+j*1.52*Math.sin(a), .54, z-j*1.52*Math.cos(a));
+    }
+    grove.box(0x80402e,.65,h,.65,x,h/2,z);
+    for (const side of [-1, 1, 0]) {
+      const r = side ? 1.84 : 2.42;
+      grove.add(leaf.clone().scale(r, r*.91, r), side ? 0x238e5c : i%2 ? 0x8acb34 : 0x56b737,
+        x+side*2*Math.sin(a), h+(side ? 0 : 2), z-side*2*Math.cos(a));
+    }
+  }
+  const trees = new Mesh(grove.build(), painted);
+  trees.castShadow = true;
+  root.add(trees);
+  graphics.only(trees);
 }
 
 function addSolid(b: Batch, s: Solid, long: BufferGeometry, short: BufferGeometry) {

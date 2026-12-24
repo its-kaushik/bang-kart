@@ -54,11 +54,18 @@ export function fail(message: string) {
 /** Development readout: speed plus frame-time statistics over the last half second. */
 export class DebugReadout {
   private box = el('debug');
+  private stats = document.createTextNode('');
+  private mode = document.createElement('strong');
   private frames: number[] = [];
   private since = 0;
 
   constructor() {
+    this.box.replaceChildren(this.mode, this.stats);
     this.box.hidden = false;
+  }
+
+  graphics(cel: boolean) {
+    this.mode.textContent = cel ? 'F2 Cel-shaded' : 'F1 Original';
   }
 
   frame(ms: number, cpuMs: number, info: () => string) {
@@ -67,7 +74,7 @@ export class DebugReadout {
     if (this.since < 500) return;
     const sorted = [...this.frames].sort((a, b) => a - b);
     const avg = this.since / this.frames.length;
-    this.box.textContent = `${info()}\nframe  ${avg.toFixed(1)} ms  (${(1000 / avg).toFixed(0)} fps)\nworst  ${sorted[sorted.length - 1].toFixed(1)} ms\ncpu    ${cpuMs.toFixed(2)} ms`;
+    this.stats.data = `\n${info()}\nframe  ${avg.toFixed(1)} ms  (${(1000 / avg).toFixed(0)} fps)\nworst  ${sorted[sorted.length - 1].toFixed(1)} ms\ncpu    ${cpuMs.toFixed(2)} ms`;
     this.frames = [];
     this.since = 0;
   }

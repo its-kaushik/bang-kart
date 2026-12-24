@@ -6,8 +6,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { forwardSpeed, sideSpeed, type KartInput, type KartState } from '../shared/kart';
 import { clamp, damp } from '../shared/math';
 import { contactShadowMaterial } from './arenaView';
+import type { Graphics } from './cel';
 import { Batch } from './geometry';
-import { sign } from './textures';
+import { contactPatch, sign } from './textures';
 
 const DARK = 0x252b34;
 const STEEL = 0xaeb8c2;
@@ -51,7 +52,7 @@ export class KartView {
   private lastFwd = 0;
   private turn = 0;
 
-  constructor(paint: number, disc: Texture) {
+  constructor(paint: number, disc: Texture, graphics: Graphics) {
     const matt = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 });
     const gloss = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.2 });
 
@@ -147,6 +148,43 @@ export class KartView {
     const blob = new Mesh(new PlaneGeometry(2.5, 3.1).rotateX(-QUARTER), contactShadowMaterial(disc));
     blob.position.y = 0.02;
     this.root.add(this.chassis, blob);
+
+    // Wider rear fairings, cream pinstripes, inset tail lamps and stack rims.
+    const fairing = new Batch();
+    for (const side of [-1, 1]) {
+      const x = side * .64;
+      fairing.add(rounded(.51,.16,.9,.078), 0xff3024, x,.876,-.64,0,-.07);
+      fairing.add(rounded(.095,.025,.79,.012), CREAM, x,.953,-.64,0,-.07);
+      fairing.add(rounded(.34,.108,.08,.04), DARK, x,.84,-1.065);
+      fairing.add(rounded(.26,.063,.06,.03), 0xff4827, x,.842,-1.09);
+      fairing.add(new TorusGeometry(.072,.016,6,16), YELLOW, side*.286,1.07,-1.093,0,QUARTER-.45,-side*.22);
+    }
+    fairing.add(rounded(1.14,.14,.19,.065), paint,0,.405,-1.105);
+    fairing.add(rounded(.56,.045,.04,.02), CREAM,0,.408,-1.187);
+    const shell = mesh(fairing, gloss);
+    this.chassis.add(shell);
+    graphics.only(shell);
+    const originalShadow = blob.material;
+    const patch = contactShadowMaterial(contactPatch());
+    patch.opacity = .56;
+    patch.color.setHex(0x191632);
+    graphics.bind(on => {
+      this.head.scale.setScalar(on ? 1.39 : 1);
+      this.head.position.y = on ? 1.13 : 1.08;
+      for (const wheel of this.rear) {
+        wheel.scale.set(on ? 1.31 : 1, on ? 1.09 : 1, on ? 1.09 : 1);
+        wheel.position.y = on ? .41 : .38;
+      }
+      for (const { spin } of this.front) spin.scale.x = on ? 1.26 : 1;
+      blob.scale.setScalar(on ? .83 : 1);
+      blob.material = on ? patch : originalShadow;
+    });
+    this.root.traverse(obj => {
+      if (obj instanceof Mesh && (obj.material === gloss || obj.material === matt || obj === beacon)) {
+        graphics.outline(obj, obj.geometry);
+      }
+    });
+    graphics.shade(this.root);
   }
 
   hit(speed: number) {

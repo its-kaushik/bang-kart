@@ -5,12 +5,22 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 ## Status
 
 - **Milestone 1, driving: built and tested. Waiting for the user's playtest and approval.**
+- **Milestone 1.5, art direction: implemented and awaiting visual review.**
 - Milestones 2 to 5: not started. Do not start one until the user approves the one before it.
 
 ## Next action
 
-1. Get playtest feedback on turning, braking and camera comfort. Tune in `src/shared/tuning.ts`.
-2. After approval, build Milestone 2 only (solo combat).
+1. Review [the matched screenshots](graphics-comparison/index.html) and drive with F1 (original) and F2 (cel-shaded, default) in `npm run dev`.
+2. Confirm the look and driving feel before advancing. The requested graphics-reference.png was unavailable, so the art pass follows the written Option B description.
+
+## Milestone 1.5 verification (2026-12-24)
+
+- No handling, camera, collision or map changes. The same scene, animated kart, effects and chase camera remain live across switches. `src/client/cel.ts` caches toon materials and outline hulls. Production uses the cel look only.
+- Type check, build, 17 simulation tests, production driving smoke test and comparison viewer passed. Verified three paired 1920 × 1080 screenshots with the game paused and camera state unchanged.
+- Apple M5, macOS, headless Chrome via Metal, one kart, 1080p at pixel ratio 1. Default Chrome limited both looks and a blank page to about 30 FPS. Eight of nine browser tests passed under that limit. The high-rate assertion failed.
+- With Chrome's limiter and GPU vsync disabled, all nine browser tests passed. The capped and uncapped drives ended identically at tick 360. Repeated switching kept warmed geometry and texture counts stable.
+- Separate six-second uncapped drives averaged 580 FPS original and 642 FPS cel-shaded, with 99th percentile frame intervals of 4.6 and 3.5 ms respectively. At spawn the renderer reported 46 vs 63 calls. These are local throughput measurements. Sustained 60 Hz presentation on other laptops remains unverified.
+- JavaScript bundle about 163.5 kB gzipped, plus fonts. No external art assets added.
 
 ## Architecture
 
@@ -38,7 +48,7 @@ Development only: `window.kartDev` (state, place, script, info) and `?fps=30`. N
 
 Kept: top speed 22, reverse 8, about 1.8 s to top speed, about 0.7 s to brake, camera 6 m back and 3.5 m up. Added: camera pulls back 0.9 m and widens 8 degrees at top speed; slide angle is limited so the kart cannot spin; glancing wall hits turn the nose along the wall.
 
-## Verified on 2026-12-24 (Apple M5, macOS, headless Chrome)
+## Milestone 1 baseline verified on 2026-12-24 (Apple M5, macOS, headless Chrome)
 
 - 17 simulation tests and 8 browser tests pass; type check and production build pass.
 - Scripted inputs end in an identical state at 30 and 60 rendered FPS.

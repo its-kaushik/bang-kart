@@ -10,7 +10,11 @@ export default defineConfig({
     baseURL: 'http://localhost:5173',
     channel: 'chrome',
     viewport: { width: 1280, height: 720 },
-    launchOptions: { args: ['--use-angle=metal', '--ignore-gpu-blocklist'] },
+    // Some headless sessions cap even an empty tab at 30 Hz.
+    launchOptions: { args: [
+      '--use-angle=metal', '--ignore-gpu-blocklist',
+      ...(process.env.KART_UNCAPPED === '1' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []),
+    ] },
   },
   webServer: { command: 'npm run dev', url: 'http://localhost:5173', reuseExistingServer: true },
 });
