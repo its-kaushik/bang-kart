@@ -85,7 +85,7 @@ export class Player {
     const dt = (now - this.last) / 1000;
     this.last = now;
     if (this.room?.phase !== 'playing' || !this.predictor.ready || this.predictor.stalled) return;
-    this.loop.advance(dt * this.predictor.pace, () => {
+    this.loop.advance(this.predictor.elapsed(dt), () => {
       this.predictor.tick(packInput({ ...NO_COMBAT_INPUT, ...this.drive(this.predictor.world.tick) }), now);
       this.events.push(...this.predictor.world.events);
     });
