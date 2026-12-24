@@ -1,0 +1,12 @@
+*
+!package.json
+!package-lock.json
+!index.html
+!tsconfig*.json
+!vite.config.ts
+!playwright.config.ts
+!src
+!public
+!tests
+!e2e
+!Kart_Meme_VO/audio
