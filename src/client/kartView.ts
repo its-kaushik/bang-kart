@@ -8,6 +8,7 @@ import { rookieNod } from './drivers/gestures';
 import { Batch } from './geometry';
 import { contactPatch } from './textures';
 import { findBody, type BodyId } from './bodies';
+import { applyPaint, cleanStyle, hexOf, mountHeadgear, mountWheels, PLAIN, type Style } from './cosmetics';
 import { Body, CREAM, DARK, QUARTER, STEEL, YELLOW, glossPaint, mattPaint, mesh, rounded, shared } from './bodies/parts';
 
 export { frontWheel, rearWheel } from './bodies/apex';
@@ -30,6 +31,14 @@ export class KartView {
   private steering = new Group();
   private body: Body;
   private current: BodyId;
+  private worn: Style = { ...PLAIN };
+  private hat: ReturnType<typeof mountHeadgear> = null;
+  private tyres: ReturnType<typeof mountWheels> = null;
+  private coat: ReturnType<typeof applyPaint> = null;
+  /** Holds cosmetics still, for reduced motion. */
+  calm = false;
+  /** Allows the moves that only suit a parked kart. */
+  showroom = false;
   private roll = 0;
   private pitch = 0;
   private bump = 0;
@@ -121,14 +130,72 @@ export class KartView {
     const entry = findBody(id);
     if (entry.id === this.current) return;
     this.unflash();
+    this.strip();
     this.body.release();
     this.current = entry.id;
     this.body = this.attach(entry);
+    this.fitTyres();
+    this.fitCoat();
+  }
+
+  get style(): Readonly<Style> { return this.worn; }
+
+  /** Headgear, wheels and paint. Only slots that change are touched, and an unknown ID clears just its own slot. */
+  dress(style: Partial<Record<keyof Style, string>>) {
+    const next = cleanStyle(style);
+    const was = this.worn;
+    const [hat, tyres, coat] = [next.headgear !== was.headgear, next.wheels !== was.wheels,
+      next.paint !== was.paint || next.primary !== was.primary || next.secondary !== was.secondary];
+    if (!hat && !tyres && !coat) return;
+    // A flash remembers materials, so it has to end before any of them change.
+    this.unflash();
+    this.worn = next;
+    if (hat) this.fitHat();
+    if (tyres) this.fitTyres();
+    if (coat) this.fitCoat();
+  }
+
+  private fitHat() {
+    this.hat?.release();
+    this.hat = mountHeadgear(this.worn.headgear, this.driverId, this.rider?.head ?? this.head, this.graphics);
+  }
+
+  private fitTyres() {
+    this.tyres?.release();
+    this.tyres = mountWheels(this.worn.wheels, this.current, this.body, this.graphics);
+  }
+
+  private fitCoat() {
+    const { paint, primary, secondary } = this.worn;
+    this.coat?.release();
+    this.coat = applyPaint(paint, this.current, this.body, this.graphics, [this.paint, this.accent],
+      { primary: hexOf(primary), secondary: hexOf(secondary) });
+  }
+
+  /** Takes styled wheels and paint off the body. The choices stay. */
+  private strip() {
+    this.tyres?.release();
+    this.coat?.release();
+    this.tyres = this.coat = null;
+  }
+
+  /** Copies of styled running gear and the finish on the panels, for a knockout. Null where factory parts apply. */
+  debris() {
+    // The fatal hit has just turned everything white.
+    this.unflash();
+    return {
+      wheels: this.tyres && this.body.wheels.map(({ pivot, spin }) => ({ at: pivot.position, model: spin.clone() })),
+      pads: this.tyres?.pads.map((pad) => ({ at: pad.position, model: pad.clone() })) ?? [],
+      paint: this.coat?.material ?? null,
+    };
   }
 
   /** Drop the view after release. Geometry, textures, materials and ink are shared. */
   release() {
     this.unflash();
+    this.strip();
+    this.hat?.release();
+    this.hat = null;
     this.root.removeFromParent();
     this.body.release();
     this.rider?.release();
@@ -140,12 +207,16 @@ export class KartView {
   setDriver(id: string) {
     if (id === this.driverId) return;
     this.unflash();
+    // The hat hangs on the old head and may have hidden part of it.
+    this.hat?.release();
     this.rider?.release();
     this.rider = createDriver(id, this.graphics);
     this.driver.visible = this.head.visible = !this.rider;
-    if (!this.rider) return;
-    this.rider.head.rotation.copy(this.head.rotation);
-    this.chassis.add(this.rider.root);
+    if (this.rider) {
+      this.rider.head.rotation.copy(this.head.rotation);
+      this.chassis.add(this.rider.root);
+    }
+    this.fitHat();
   }
 
   get riderRoot() {
@@ -158,6 +229,9 @@ export class KartView {
 
   hit(speed: number) {
     this.bumpSpeed += Math.min(speed, 14) * 0.13;
+    if (speed < 1) return;
+    this.hat?.jolt();
+    this.coat?.jolt();
   }
 
   /** Turns the whole kart white for an instant. Sustained damage makes it flicker rather than stay white. */
@@ -165,7 +239,7 @@ export class KartView {
     if (this.flashLeft > 0 || this.flashWait > 0) return;
     this.flashLeft = FLASH_TIME;
     this.flashWait = FLASH_TIME * 2.2;
-    for (const mesh of [...this.skin, ...this.bodySkin, ...(this.rider?.skin ?? [])]) {
+    for (const mesh of [...this.skin, ...this.bodySkin, ...(this.rider?.skin ?? []), ...(this.hat?.skin ?? []), ...(this.tyres?.skin ?? [])]) {
       this.flashed.push({ mesh, material: mesh.material });
       mesh.material = FLASH;
     }
@@ -214,6 +288,9 @@ export class KartView {
     this.steering.rotation.z = this.turn * 1.1;
     this.head.rotation.set(0, -this.turn * 0.35, this.roll * 1.4);
     this.rider?.head.rotation.copy(this.head.rotation);
+    const motion = { speed: fwd, still: this.calm, garage: this.showroom };
+    this.hat?.update(dt, motion);
+    this.coat?.update(dt, motion);
   }
 
   /**

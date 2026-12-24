@@ -4,12 +4,16 @@ import { BODIES } from '../src/client/bodies';
 import type { Body } from '../src/client/bodies/parts';
 import { Graphics } from '../src/client/cel';
 import { createDriver, DRIVERS } from '../src/client/drivers';
-import { applyPaint, createWheel, DEFAULTS, HEADGEAR, mountHeadgear, mountWheels, PAINTS, WHEELS } from '../src/client/cosmetics';
+import { HAT } from '../src/client/garage/stage';
+import { KartView } from '../src/client/kartView';
+import { createKart, NO_INPUT } from '../src/shared/kart';
+import { applyPaint, createWheel, DEFAULTS, FACTORY, HEADGEAR, PLAIN, mountHeadgear, mountWheels, PAINTS, WHEELS } from '../src/client/cosmetics';
 
 // Node has no canvas. The Chrome review draws the real artwork.
 vi.mock('../src/client/textures', () => ({ sign: () => new Texture(), contactPatch: () => new Texture() }));
 beforeAll(() => {
-  const ink: unknown = new Proxy(() => ink, { get: () => ink, set: () => true });
+  const pixels = (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
+  const ink: unknown = new Proxy(() => ink, { get: (_, key) => (key === 'getImageData' ? pixels : ink), set: () => true });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ink }) });
 });
 
@@ -304,5 +308,109 @@ describe('ownership', () => {
     expect([snapshot(body.shell), snapshot(body.base)].every((s, i) => same(s, before[i]))).toBe(true);
     coat.release();
     wheels.release();
+  });
+});
+
+describe('on a kart', () => {
+  const kartOn = (body = 'apex') => new KartView(0xd9402b, graphics, 0xff3024, body);
+  const step = (kart: KartView) => kart.update(createKart(0, 0, 0), NO_INPUT, 1 / 60, 0);
+  /** Order of siblings may differ after a swap, so this compares what is drawn. */
+  const drawn = (kart: KartView) => {
+    const out: unknown[] = [];
+    kart.root.traverseVisible(o => { if (o instanceof Mesh) out.push([o.geometry.uuid, ([] as Material[]).concat(o.material).map(m => m.uuid).join()].join()); });
+    return (out as string[]).sort();
+  };
+  const full = { headgear: 'duck-pilot', wheels: 'donut-drift', paint: 'galaxy', primary: 'red', secondary: 'white' };
+
+  it.each(BODIES)('$name goes back to its exact factory look, one category at a time', ({ id }) => {
+    const kart = kartOn(id), fresh = drawn(kart);
+    kart.dress(full);
+    expect(kart.style).toEqual(full);
+    kart.dress({ ...full, paint: 'original', primary: FACTORY, secondary: FACTORY });
+    expect(kart.style).toMatchObject({ headgear: 'duck-pilot', wheels: 'donut-drift', paint: 'original' });
+    kart.dress({ ...PLAIN, headgear: 'duck-pilot' });
+    kart.dress(PLAIN);
+    expect(drawn(kart)).toEqual(fresh);
+    kart.dress({ ...PLAIN, primary: 'blue' });
+    expect(drawn(kart)).not.toEqual(fresh);
+    kart.dress(PLAIN);
+    expect(drawn(kart)).toEqual(fresh);
+  });
+
+  it('keeps every slot through driver and body swaps, with nothing doubled', () => {
+    const kart = kartOn(), direct = kartOn('bunker');
+    kart.dress(full);
+    for (const { id } of BODIES) for (const d of DRIVERS) { kart.setBody(id); kart.setDriver(d.id); }
+    kart.setBody('bunker');
+    kart.setDriver('frog');
+    direct.setDriver('frog');
+    direct.dress(full);
+    expect(kart.style).toEqual(full);
+    // Coats are lent per kart, so compare shapes only.
+    const shapes = (k: KartView) => drawn(k).map(s => s.split(',')[0]).sort();
+    expect(shapes(kart)).toEqual(shapes(direct));
+  });
+
+  it('restores only the slot whose ID is unknown', () => {
+    const kart = kartOn();
+    kart.dress({ ...full, wheels: 'square', primary: 'constructor' });
+    expect(kart.style).toEqual({ ...full, wheels: 'stock', primary: FACTORY });
+  });
+
+  it('flashes white all over, and changing clothes mid-flash leaves no white behind', () => {
+    const kart = kartOn('phantom');
+    kart.setDriver('cyber-ninja');
+    kart.dress({ ...full, headgear: 'glitch-halo', wheels: 'neon-circuit' });
+    step(kart);
+    const before = drawn(kart);
+    const colours = () => { const all = new Set<Material>(); kart.root.traverseVisible(o => { if (o instanceof Mesh && !(o.material instanceof ShaderMaterial)) for (const m of [o.material].flat()) all.add(m); }); return all; };
+    kart.flash();
+    // White, the contact shadow and nothing else.
+    expect(colours().size).toBe(2);
+    kart.dress(PLAIN);
+    kart.setBody('viper');
+    kart.dress({ ...full, headgear: 'glitch-halo', wheels: 'neon-circuit' });
+    kart.setBody('phantom');
+    expect(drawn(kart).map(s => s.split(',')[0]).sort()).toEqual(before.map(s => s.split(',')[0]).sort());
+    expect(colours().size).toBeGreaterThan(4);
+  });
+
+  it('gives each kart its own colours and reuses returned paint', () => {
+    const a = kartOn('viper'), b = kartOn('viper');
+    const coat = (k: KartView) => k.debris().paint!;
+    a.dress({ ...PLAIN, paint: 'galaxy', primary: 'red' });
+    b.dress({ ...PLAIN, paint: 'galaxy', primary: 'blue' });
+    expect(coat(a)).not.toBe(coat(b));
+    const seen = new Set<Material>();
+    for (let i = 0; i < 60; i++) {
+      a.dress({ ...PLAIN, paint: i % 2 ? 'galaxy' : 'molten-core', primary: ['red', 'blue', 'green'][i % 3] });
+      seen.add(coat(a));
+    }
+    expect(seen.size).toBeLessThanOrEqual(3);
+    expect(seen.has(coat(b))).toBe(false);
+  });
+
+  it('keeps every hat inside the space the Garage camera allows, through its knocks and turns', () => {
+    const kart = kartOn(), p = new Vector3();
+    let top = 0, reach = 0;
+    for (const d of DRIVERS) for (const h of HEADGEAR) {
+      kart.setDriver(d.id);
+      kart.dress({ ...PLAIN, headgear: h.id });
+      for (let i = 0; i < 6; i++) {
+        kart.update(createKart(0, 0, 0), NO_INPUT, .11, 0);
+        kart.root.updateMatrixWorld(true);
+        kart.root.traverse(o => {
+          if (!o.name.startsWith('headgear:')) return;
+          for (const m of meshes(o)) if (!(m.material instanceof ShaderMaterial)) for (let v = 0, at = m.geometry.attributes.position; v < at.count; v += 3) {
+            p.fromBufferAttribute(at, v).applyMatrix4(m.matrixWorld);
+            top = Math.max(top, p.y);
+            reach = Math.max(reach, Math.hypot(p.x, p.z));
+          }
+        });
+      }
+    }
+    expect(top).toBeGreaterThan(1.9);
+    expect(top).toBeLessThan(HAT.top);
+    expect(reach).toBeLessThan(HAT.reach);
   });
 });

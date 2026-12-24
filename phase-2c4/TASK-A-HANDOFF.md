@@ -1,5 +1,7 @@
 # Depot 07 · Phase 2C.4 · Task A
 
+> Written before integration. See [TASK-B-HANDOFF.md](TASK-B-HANDOFF.md) for the current state. Paint materials are now lent to one kart at a time.
+
 All 18 cosmetics are built and tested in isolation: six headgear, six wheel styles, six paint finishes. Nothing in the game imports them yet. The garage and practice are unchanged. Task B has not started, and the owner has not yet approved the look.
 
 Branch `main`, on top of `15b44ca`, uncommitted. No existing file was modified.

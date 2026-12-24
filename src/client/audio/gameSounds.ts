@@ -173,7 +173,7 @@ export const GAME_SOUNDS = {
   ui_click: once('Menu click', 0.24, 0.12, () => { const o = osc('tri'); return (t) => o(slide(900, 620, t, 0.04)) * hit(t, 0.025); }),
   ui_open: once('Pause', 0.26, 0.3, () => notes([[0, 660, 0.05], [0.07, 440, 0.09]])),
   ui_back: once('Back and resume', 0.26, 0.3, () => notes([[0, 440, 0.05], [0.07, 660, 0.09]])),
-  ui_select: once('Garage: driver chosen', 0.28, 0.3, () => notes([[0, 784, 0.05], [0.06, 1175, 0.09]])),
+  ui_select: once('Garage: driver or style chosen', 0.28, 0.3, () => notes([[0, 784, 0.05], [0.06, 1175, 0.09]])),
   ui_confirm: once('Garage: try in practice', 0.32, 0.6, () => notes([[0, 523, 0.06], [0.07, 784, 0.06], [0.14, 1047, 0.17]])),
 } satisfies Record<string, GameSound>;
 

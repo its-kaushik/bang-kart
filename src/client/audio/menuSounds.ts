@@ -1,7 +1,8 @@
 import type { AudioManager } from './manager';
 
 /** Hover and click sounds for the pause menu and garage. Moves with a sound of their own are played by the game. */
-const OWN = '#menu-resume, #menu-reset, #menu-hint, .g-back, .g-try, .g-tile, .g-row';
+const OWN = ['#menu-resume, #menu-reset, #menu-hint, .g-back, .g-try',
+  ...['driver', 'body', 'headgear', 'wheels', 'paint', 'primary', 'secondary'].map((slot) => `button[data-${slot}]`)].join();
 
 export function bindMenuSounds(audio: AudioManager) {
   const find = (e: Event) => (e.target as Element | null)?.closest?.<HTMLButtonElement>('#menu button, #garage button, #menu .check') ?? null;
@@ -16,7 +17,6 @@ export function bindMenuSounds(audio: AudioManager) {
     const b = find(e);
     // A label repeats its click on the box inside it.
     if (!b || (b.matches('.check') && !(e.target instanceof HTMLInputElement))) return;
-    if (b.matches('.g-row')) audio.effect('empty', null, { gain: 0.6 });
-    else if (!b.matches(OWN)) audio.effect('ui_click');
+    if (!b.matches(OWN)) audio.effect('ui_click');
   }, true);
 }

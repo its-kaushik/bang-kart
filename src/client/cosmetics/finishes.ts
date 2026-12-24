@@ -129,9 +129,9 @@ const sunset = (g: Ink, x: number, y: number, r: number, gaps: number) => {
   }
   g.restore();
 };
-const tokyoLines = (g: Ink, panel: PanelName, glow: boolean) => {
+const tokyoLines = (g: Ink, panel: PanelName) => {
   const cyan = '#1cecff', magenta = '#ff2bb0';
-  if (!glow && panel === 'top') for (const s of [-1, 1]) shape(g, '#4a1a9a', [[s * 100, -125], [s * 74, -125], [s * 88, 125], [s * 100, 125]]);
+  if (panel === 'top') for (const s of [-1, 1]) shape(g, '#4a1a9a', [[s * 100, -125], [s * 74, -125], [s * 88, 125], [s * 100, 125]]);
   for (const s of [-1, 1]) {
     if (panel === 'hood') {
       stroke(g, cyan, 5, [s * 50, 8], [s * 40, 34], [s * 44, 56], [s * 30, 102]);
@@ -156,13 +156,9 @@ const tokyo: Artist = (g, panel, box) => {
   base.addColorStop(0, panel === 'hood' ? '#2a1166' : '#3a1488');
   base.addColorStop(1, panel === 'hood' ? '#5a1ca0' : '#2a1166');
   fill(g, base, box);
-  tokyoLines(g, panel, false);
+  tokyoLines(g, panel);
   if (panel === 'hood') sunset(g, 0, 44, 25, 4);
   if (panel === 'end') sunset(g, 0, -47, 17, 4);
-};
-const tokyoGlow: Artist = (g, panel, box) => {
-  fill(g, '#000', box);
-  tokyoLines(g, panel, true);
 };
 
 const rocks = (panel: PanelName, [x0, y0, x1, y1]: readonly number[], gap: number) => {
@@ -184,10 +180,6 @@ const molten: Artist = (g, panel, box) => {
     // One chipped facet per plate.
     if (p.length > 3) shape(g, '#5b5363', [p[0], p[1], [cx, cy]].map(([x, y]): Point => [cx + (x - cx) * .84, cy + (y - cy) * .84]));
   }
-};
-const moltenGlow: Artist = (g, panel, box) => {
-  fill(g, '#ff7a10', box);
-  for (const p of rocks(panel, box, 4.6)) shape(g, '#000', p);
 };
 
 const star = (g: Ink, x: number, y: number, r: number) => {
@@ -300,11 +292,11 @@ const comic: Artist = (g, panel, box) => {
   }
 };
 
-export const FINISHES: Record<PaintId, { draw: Artist; glow?: Artist; gloss?: boolean }> = {
+export const FINISHES: Record<PaintId, { draw: Artist; gloss?: boolean }> = {
   'carbon-phantom': { draw: carbon },
   'liquid-chrome': { draw: chrome, gloss: true },
-  'neon-tokyo': { draw: tokyo, glow: tokyoGlow },
-  'molten-core': { draw: molten, glow: moltenGlow },
+  'neon-tokyo': { draw: tokyo },
+  'molten-core': { draw: molten },
   galaxy: { draw: galaxy },
   'comic-chaos': { draw: comic },
 };
@@ -312,7 +304,7 @@ export const FINISHES: Record<PaintId, { draw: Artist; glow?: Artist; gloss?: bo
 export function sheetTexture(draw: Artist, size = SHEET) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
-  const g = canvas.getContext('2d')!;
+  const g = canvas.getContext('2d', { willReadFrequently: size < SHEET })!;
   g.scale(size / SHEET, size / SHEET);
   for (const [name, p] of Object.entries(PANELS) as [PanelName, Panel][]) {
     g.save();

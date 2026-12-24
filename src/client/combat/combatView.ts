@@ -14,6 +14,7 @@ import type { ChaseCamera } from '../chaseCamera';
 import { KartView } from '../kartView';
 import { Blaze } from './blaze';
 import { Crates } from './crates';
+import type { Look } from '../garage/stage';
 import { FighterView } from './fighterView';
 import { CombatFx, PALETTE } from './fx';
 import type { CombatHud } from './hud';
@@ -62,6 +63,7 @@ class Pool<T> {
 export class CombatView {
   readonly fx: CombatFx;
   private shake = new CameraShake();
+  private calm = matchMedia('(prefers-reduced-motion: reduce)');
   private views = new Map<number, FighterView>();
   private previous = new Map<number, KartState>();
   private shown = new Map<number, KartState>();
@@ -138,10 +140,15 @@ export class CombatView {
   }
 
   /** Looks only: the simulation has no idea who is driving. */
-  setLook(f: Fighter, driver: string, body: string) {
+  setLook(f: Fighter, { driver, body, ...style }: Look) {
     const { kart } = this.views.get(f.id)!;
     kart.setBody(body);
     kart.setDriver(driver);
+    kart.dress(style);
+  }
+
+  styleOf(f: Fighter) {
+    return this.views.get(f.id)!.kart.style;
   }
 
   driverOf(f: Fighter) {
@@ -405,7 +412,9 @@ export class CombatView {
       const from = this.previous.get(f.id)!;
       const shown = this.shown.get(f.id)!;
       for (const key of Object.keys(shown) as (keyof KartState)[]) shown[key] = lerp(from[key], f.kart[key], alpha);
-      this.views.get(f.id)!.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time);
+      const view = this.views.get(f.id)!;
+      view.kart.calm = this.calm.matches;
+      view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time);
     }
     this.crates.update(world.pickups, dt, time);
 

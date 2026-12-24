@@ -1,8 +1,9 @@
-import { CapsuleGeometry, CylinderGeometry, Group, Mesh, Vector3, type BufferGeometry, type Scene } from 'three';
+import { CapsuleGeometry, CylinderGeometry, Group, Mesh, Vector3, type BufferGeometry, type Material, type Object3D, type Scene } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { KartState } from '../../shared/kart';
 import { findBody, type BodyId } from '../bodies';
 import type { Graphics } from '../cel';
+import { wrapPanel } from '../cosmetics';
 import { Batch } from '../geometry';
 import { frontWheel, glossPaint, mattPaint, rearWheel } from '../kartView';
 
@@ -13,7 +14,10 @@ const PANEL_COLOUR = {
   viper: 0xe21832, ruckus: 0xffb506, phantom: 0x8133c8, checkout: 0xcad7e3, bunker: 0x83803b,
 };
 
-interface Piece { mesh: Mesh; home: Vector3; v: Vector3; spin: Vector3; rest: number }
+interface Piece { mesh: Mesh; home: Vector3; v: Vector3; spin: Vector3; rest: number; panel: boolean; stretch: Vector3 }
+type Styled = { at: Vector3; model: Object3D };
+/** Cosmetics to carry over from the kart. `KartView.debris` makes one. */
+export interface Dressing { wheels: Styled[] | null; pads: Styled[]; paint: Material | null }
 
 let common: { geometry: BufferGeometry; at: [number, number, number]; rest: number }[] | null = null;
 /** Original Apex pieces, shared with the practice dummies. */
@@ -42,6 +46,8 @@ export class Wreck {
   private pieces: Piece[] = [];
   private age = LIFE;
   private kits = new Map<BodyId, Piece[]>();
+  /** Puts the factory look back on the pieces dressed for the last burst. */
+  private undress: (() => void)[] = [];
 
   constructor(scene: Scene, private paint: number, private graphics: Graphics) {
     this.select('apex');
@@ -62,12 +68,12 @@ export class Wreck {
     const { graphics } = this;
     this.pieces = [];
     this.kits.set(id, this.pieces);
-    const add = (geometry: BufferGeometry, at: [number, number, number], rest: number, painted = false) => {
-      const mesh = new Mesh(geometry, painted ? glossPaint() : mattPaint());
+    const add = (geometry: BufferGeometry, at: [number, number, number], rest: number, panel = false) => {
+      const mesh = new Mesh(geometry, panel ? glossPaint() : mattPaint());
       mesh.castShadow = true;
       graphics.outline(mesh, geometry);
       this.root.add(mesh);
-      this.pieces.push({ mesh, home: new Vector3(...at), v: new Vector3(), spin: new Vector3(), rest });
+      this.pieces.push({ mesh, home: new Vector3(...at), v: new Vector3(), spin: new Vector3(), rest, panel, stretch: new Vector3(1, 1, 1) });
     };
     if (id === 'apex') {
       for (const p of parts()) add(p.geometry, p.at, p.rest);
@@ -86,7 +92,7 @@ export class Wreck {
     const panel = (w: number, h: number, d: number) => {
       const batch = new Batch().add(new RoundedBoxGeometry(w, h, d, 2, 0.05), paint);
       if (id === 'apex') batch.box(0xfff1d6, w * 0.2, h * 1.04, d * 0.8, 0, 0.005, 0);
-      return batch.build();
+      return wrapPanel(batch.build(), w, d);
     };
     const fender = panel(0.5, 0.16, 0.85);
     add(fender, [0.6, 0.88, -0.64], 0.09, true);
@@ -96,8 +102,43 @@ export class Wreck {
     graphics.shade(this.root);
   }
 
-  burst(k: KartState, vx: number, vz: number, body: BodyId) {
+  /** Styled parts only borrow the kart's shared shapes and materials, so there is nothing to dispose of. */
+  private dress({ wheels, pads, paint }: Dressing) {
+    const near = (at: Vector3) => this.pieces.filter((p) => !p.panel)
+      .reduce((a, b) => (b.home.distanceToSquared(at) < a.home.distanceToSquared(at) ? b : a));
+    for (const { at, model } of wheels ?? []) {
+      const piece = near(at);
+      const { mesh, stretch } = piece;
+      const [geometry, material, ink] = [mesh.geometry, mesh.material, [...mesh.children]];
+      const styled = model as Mesh;
+      mesh.geometry = styled.geometry;
+      mesh.material = styled.material;
+      mesh.clear().add(...styled.children.filter((o) => o.visible));
+      stretch.copy(styled.scale);
+      this.undress.push(() => {
+        mesh.geometry = geometry;
+        mesh.material = material;
+        mesh.clear().add(...ink);
+        stretch.setScalar(1);
+      });
+    }
+    for (const { at, model } of pads) {
+      const piece = near(at);
+      model.position.copy(at).sub(piece.home);
+      piece.mesh.add(model);
+      this.undress.push(() => model.removeFromParent());
+    }
+    if (paint) for (const { mesh } of this.pieces.filter((p) => p.panel)) {
+      const { material } = mesh;
+      mesh.material = paint;
+      this.undress.push(() => { mesh.material = material; });
+    }
+  }
+
+  burst(k: KartState, vx: number, vz: number, body: BodyId, dressing?: Dressing) {
+    for (const undo of this.undress.splice(0)) undo();
     this.select(body);
+    if (dressing) this.dress(dressing);
     this.age = 0;
     this.root.visible = true;
     const [s, c] = [Math.sin(k.yaw), Math.cos(k.yaw)];
@@ -106,7 +147,7 @@ export class Wreck {
       const z = -p.home.x * s + p.home.z * c;
       p.mesh.position.set(k.x + x, p.home.y, k.z + z);
       p.mesh.rotation.set(0, k.yaw, 0);
-      p.mesh.scale.setScalar(1);
+      p.mesh.scale.copy(p.stretch);
       const out = 4 + Math.random() * 3.5;
       p.v.set(x * out + vx * 0.4 + Math.random() - 0.5, 6 + Math.random() * 5, z * out + vz * 0.4 + Math.random() - 0.5);
       p.spin.set(Math.random() * 16 - 8, Math.random() * 16 - 8, Math.random() * 16 - 8);
@@ -117,7 +158,7 @@ export class Wreck {
     if (!this.root.visible) return;
     this.age += dt;
     if (this.age >= LIFE) return this.clear();
-    for (const { mesh, v, spin, rest } of this.pieces) {
+    for (const { mesh, v, spin, rest, stretch } of this.pieces) {
       v.y -= GRAVITY * dt;
       mesh.position.addScaledVector(v, dt);
       if (mesh.position.y < rest) {
@@ -128,12 +169,13 @@ export class Wreck {
       mesh.rotation.x += spin.x * dt;
       mesh.rotation.y += spin.y * dt;
       mesh.rotation.z += spin.z * dt;
-      mesh.scale.setScalar(Math.min(1, (LIFE - this.age) / 0.35));
+      mesh.scale.copy(stretch).multiplyScalar(Math.min(1, (LIFE - this.age) / 0.35));
     }
   }
 
   clear() {
     this.age = LIFE;
     this.root.visible = false;
+    for (const undo of this.undress.splice(0)) undo();
   }
 }

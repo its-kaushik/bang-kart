@@ -1,8 +1,9 @@
 import './garage.css';
 import { MathUtils } from 'three';
-import { BODIES, findBody } from '../bodies';
+import { findBody } from '../bodies';
+import { DEFAULTS, FACTORY, nameOf as styleName, ownColours, PLAIN, STYLE_SLOTS } from '../cosmetics';
 import { DRIVERS, type DriverId } from '../drivers';
-import { MARKUP, TABS, type Tab } from './markup';
+import { MARKUP, SUBS, TABS, type Sub, type Tab } from './markup';
 import type { Look, Portrait, Stage } from './stage';
 
 const STEP = MathUtils.degToRad(15);
@@ -11,6 +12,7 @@ const SPEED = MathUtils.degToRad(90);
 const DRAG_TURN = 760;
 const TURN_KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 
+const SLOTS = ['driver', 'body', ...STYLE_SLOTS] as const;
 const nameOf = (id: DriverId) => DRIVERS.find((d) => d.id === id)!.name;
 
 /** The garage screen. While open it owns the keyboard, and the paused menu waits underneath. */
@@ -21,11 +23,16 @@ export class Garage {
   private frameBox: HTMLElement;
   private tabs: HTMLButtonElement[];
   private tab: Tab = 'kart';
-  private tiles: HTMLButtonElement[];
-  /** Tile pictures still to be taken. One is drawn per frame, so opening never stalls. */
-  private unpainted: { tile: HTMLButtonElement; subject: Portrait }[] = [];
-  /** The practice pair lasts until reload. Preview changes replace only picked. */
-  private equipped: Look = { driver: 'rookie', body: 'apex' };
+  private sub: Sub = 'headgear';
+  private subs: HTMLButtonElement[];
+  /** Every choice: tiles, resets and colour swatches. */
+  private tiles: { button: HTMLButtonElement; slot: keyof Look; id: string }[];
+  /** Tiles whose picture is missing or shows another driver or kart. One is drawn per frame, so nothing stalls. */
+  private unpainted: { art: HTMLElement; subject: Portrait; key: string }[] = [];
+  /** Finished pictures, one per tile and host. */
+  private pictures = new Map<string, HTMLImageElement>();
+  /** The practice look lasts until reload. Preview changes replace only picked. */
+  private equipped: Look = { driver: 'rookie', body: 'apex', ...PLAIN };
   private picked = this.equipped;
   private scrolled: Partial<Record<Tab, number>> = {};
   private drag: { id: number; x: number } | null = null;
@@ -35,7 +42,7 @@ export class Garage {
   private owed = 0;
   private said = NaN;
 
-  constructor(private stage: Stage, private on: { enter(): void; exit(): void; tryLook(look: Look): void; picked?(subject: Portrait): void }) {
+  constructor(private stage: Stage, private on: { enter(): void; exit(): void; tryLook(look: Look): void; picked?(slot: keyof Look, id: string): void }) {
     const { root } = this;
     root.id = 'garage';
     root.hidden = true;
@@ -46,21 +53,20 @@ export class Garage {
     document.body.append(root);
     this.view = this.find('.g-stage');
     this.frameBox = this.find('.g-frame');
-    this.tabs = [...root.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+    this.tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 
-    const bind = (selector: string, subject: Portrait) => {
-      const tile = this.find<HTMLButtonElement>(selector);
-      tile.onclick = () => {
-        this.pick({ ...this.picked, ...subject });
-        this.on.picked?.(subject);
+    this.subs = [...root.querySelectorAll<HTMLButtonElement>('[data-sub]')];
+    for (const b of this.subs) b.onclick = () => this.showSub(b.dataset.sub as Sub);
+    this.tiles = SLOTS.flatMap((slot) => [...root.querySelectorAll<HTMLButtonElement>(`button[data-${slot}]`)].map((button) => {
+      const id = button.dataset[slot]!;
+      // A finish always starts in its own colours, so it matches its picture, and Original is the exact factory paint.
+      const fresh = slot === 'paint' ? { primary: FACTORY, secondary: FACTORY } : {};
+      button.onclick = () => {
+        this.pick({ ...this.picked, [slot]: id, ...fresh });
+        this.on.picked?.(slot, id);
       };
-      this.unpainted.push({ tile, subject });
-      return tile;
-    };
-    this.tiles = [
-      ...BODIES.map(({ id }) => bind(`[data-body="${id}"]`, { body: id })),
-      ...DRIVERS.map(({ id }) => bind(`[data-driver="${id}"]`, { driver: id })),
-    ];
+      return { button, slot, id };
+    }));
 
     this.find('.g-back').onclick = () => this.exit();
     this.find('.g-try').onclick = () => this.tryOut();
@@ -90,6 +96,7 @@ export class Garage {
     document.body.classList.add('in-garage');
     this.root.hidden = false;
     this.pick(this.equipped);
+    this.showSub('headgear');
     this.show('kart');
     this.scrolled = {};
     this.find('.g-scroll').scrollTop = 0;
@@ -99,17 +106,52 @@ export class Garage {
     this.view.focus({ preventScroll: true });
   }
 
-  /** Leaving without trying the pair discards these preview changes. */
+  /** Leaving without trying the look discards these preview changes. */
   private pick(look: Look) {
     this.picked = look;
     this.stage.setLook(look);
-    for (const t of this.tiles) {
-      const on = t.dataset.driver === look.driver || t.dataset.body === look.body;
-      t.setAttribute('aria-pressed', String(on));
-      t.tabIndex = on ? 0 : -1;
+    for (const { button, slot, id } of this.tiles) {
+      const on = look[slot] === id;
+      button.setAttribute('aria-pressed', String(on));
+      button.tabIndex = on ? 0 : -1;
     }
     this.find('.g-name b').textContent = findBody(look.body).name;
     this.find('.g-name span').textContent = nameOf(look.driver);
+    for (const b of this.subs) {
+      const slot = b.dataset.sub as Sub;
+      const custom = slot === 'paint' && (look.primary !== FACTORY || look.secondary !== FACTORY);
+      b.querySelector('span')!.textContent = styleName(slot, look[slot]) + (custom ? ' +' : '');
+      if (slot === 'paint') b.setAttribute('aria-label', `Paint ${styleName(slot, look[slot])}${custom ? ', own colours changed' : ''}`);
+    }
+    const own = ownColours(look.paint, look.body);
+    for (const slot of ['primary', 'secondary'] as const) {
+      this.find(`[data-${slot}="${FACTORY}"]`).style.setProperty('--c', `#${own[slot].toString(16).padStart(6, '0')}`);
+    }
+    this.queue();
+  }
+
+  /** What a tile should picture now, or null for a tile without a picture. */
+  private subject(slot: keyof Look, id: string): { subject: Portrait; key: string } | null {
+    const { driver, body } = this.picked;
+    if (slot === 'driver') return { subject: { driver: id as DriverId }, key: id };
+    if (slot === 'body') return { subject: { body: id as Look['body'] }, key: id };
+    // The rest waits until it can be seen.
+    if (this.tab !== 'style' || slot !== this.sub || id === DEFAULTS[this.sub].id) return null;
+    if (slot === 'headgear') return { subject: { driver, headgear: id }, key: `${id} ${driver}` };
+    return slot === 'wheels' ? { subject: { wheels: id }, key: id } : { subject: { body, paint: id }, key: `${id} ${body}` };
+  }
+
+  private queue() {
+    this.unpainted = [];
+    for (const { button, slot, id } of this.tiles) {
+      const want = this.subject(slot, id);
+      if (!want) continue;
+      const art = button.querySelector<HTMLElement>('.g-art')!;
+      want.key = `${slot} ${want.key}`;
+      const ready = this.pictures.get(want.key);
+      if (!ready) this.unpainted.push({ art, ...want });
+      else if (art.firstChild !== ready) art.replaceChildren(ready);
+    }
   }
 
   private tryOut() {
@@ -125,7 +167,8 @@ export class Garage {
     img.alt = '';
     img.draggable = false;
     img.src = this.stage.portrait(next.subject);
-    next.tile.querySelector('.g-art')!.replaceChildren(img);
+    this.pictures.set(next.key, img);
+    next.art.replaceChildren(img);
   }
 
   exit() {
@@ -141,7 +184,8 @@ export class Garage {
   resize() {
     if (!this.open) return;
     const { left, top, width, height } = this.frameBox.getBoundingClientRect();
-    this.stage.fit(innerWidth, innerHeight, { left, top, width, height });
+    const bars = ['.g-top', '.g-tabs'].map((s) => this.find(s).getBoundingClientRect().bottom);
+    this.stage.fit(innerWidth, innerHeight, { left, top, width, height, above: Math.max(0, top - Math.max(...bars) - 6) });
   }
 
   /** Call once per drawn frame while open. */
@@ -165,7 +209,7 @@ export class Garage {
   state() {
     return {
       open: this.open, tab: this.tab, ...this.stage.look,
-      equipped: this.equipped.driver, equippedBody: this.equipped.body,
+      equipped: this.equipped.driver, equippedBody: this.equipped.body, sub: this.sub,
       painting: this.unpainted.length, yaw: this.stage.yaw, dragging: !!this.drag, holds: this.holds.size,
       kart: this.stage.outline(innerWidth, innerHeight),
     };
@@ -185,12 +229,29 @@ export class Garage {
       t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     scroll.scrollTop = this.scrolled[tab] ?? 0;
-    const driving = tab === 'driver' || tab === 'kart';
+    this.queue();
+    const driving = tab === 'driver' || tab === 'kart' || tab === 'style';
     this.find('.g-try').hidden = !driving;
     this.find('.g-save:not(.g-try)').hidden = driving;
     this.find('#g-save-note').textContent = driving ? 'For this practice run only'
-      : this.equipped.driver === 'rookie' && this.equipped.body === 'apex' ? 'Default look equipped'
-      : `Trying ${nameOf(this.equipped.driver)} in ${findBody(this.equipped.body).name}`;
+      : this.equipped.driver === 'rookie' && this.equipped.body === 'apex' && !this.styled ? 'Default look equipped'
+      : `Trying ${nameOf(this.equipped.driver)} in ${findBody(this.equipped.body).name}${this.styled ? ', styled' : ''}`;
+  }
+
+  private get styled() {
+    return STYLE_SLOTS.some((slot) => this.equipped[slot] !== PLAIN[slot]);
+  }
+
+  private showSub(sub: Sub, focus = false) {
+    this.sub = sub;
+    for (const b of this.subs) {
+      const on = b.dataset.sub === sub;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+      this.find(`#g-style-${b.dataset.sub}`).hidden = !on;
+      if (on && focus) b.focus();
+    }
+    this.queue();
   }
 
   /** Tells screen readers the angle, once the kart has come to rest. 0 faces the camera. */
@@ -282,7 +343,8 @@ export class Garage {
       if (!e.repeat) this.exit();
     } else if (e.code === 'Tab') this.cycle(e);
     else if (this.tabs.includes(at as HTMLButtonElement)) this.tabKey(e);
-    else if (this.tiles.includes(at as HTMLButtonElement) && /^(Arrow|Home$|End$)/.test(e.code)) this.tileKey(e);
+    else if (this.subs.includes(at as HTMLButtonElement)) this.subKey(e);
+    else if (at?.closest('.g-keys') && /^(Arrow|Home$|End$)/.test(e.code)) this.tileKey(e);
     else if (e.code in TURN_KEYS && (at === this.view || at?.closest('.g-turn'))) {
       e.preventDefault();
       if (!e.repeat) this.hold(e.code, TURN_KEYS[e.code]);
@@ -302,13 +364,30 @@ export class Garage {
     this.show(TABS[(to + TABS.length) % TABS.length], true);
   }
 
-  /** Moves focus around the roster. Enter or Space picks, as on any button. */
+  private subKey(e: KeyboardEvent) {
+    const i = SUBS.indexOf(this.sub);
+    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: SUBS.length - 1 }[e.code];
+    if (to === undefined) return;
+    e.preventDefault();
+    this.showSub(SUBS[(to + SUBS.length) % SUBS.length], true);
+  }
+
+  /** Moves focus around one group of choices. Enter or Space picks, as on any button. */
   private tileKey(e: KeyboardEvent) {
     e.preventDefault();
-    const tiles = this.tiles.filter((t) => !t.closest('[hidden]'));
-    const i = tiles.indexOf(document.activeElement as HTMLButtonElement);
-    const columns = tiles.filter((t) => t.offsetTop === tiles[0].offsetTop).length;
-    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - columns, ArrowDown: i + columns, Home: 0, End: tiles.length - 1 }[e.code];
+    const at = document.activeElement as HTMLButtonElement;
+    const tiles = [...at.closest('.g-keys')!.querySelectorAll('button')];
+    const i = tiles.indexOf(at);
+    // Rows differ in length, so up and down go to whatever sits closest in the next row.
+    const spots = tiles.map((t) => t.getBoundingClientRect());
+    const row = (way: number) => {
+      const beyond = spots.filter((s) => (s.top - spots[i].top) * way > 1);
+      const top = way * Math.min(...beyond.map((s) => s.top * way));
+      const inRow = beyond.filter((s) => Math.abs(s.top - top) <= 1).sort((a, b) => Math.abs(a.left - spots[i].left) - Math.abs(b.left - spots[i].left));
+      return inRow.length ? spots.indexOf(inRow[0]) : -1;
+    };
+    const moves: Record<string, () => number> = { ArrowLeft: () => i - 1, ArrowRight: () => i + 1, ArrowUp: () => row(-1), ArrowDown: () => row(1), Home: () => 0, End: () => tiles.length - 1 };
+    const to = moves[e.code]?.();
     if (to === undefined || !tiles[to]) return;
     for (const t of tiles) t.tabIndex = t === tiles[to] ? 0 : -1;
     tiles[to].focus();
