@@ -16,7 +16,7 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Milestone 3 / Phase 3A, private rooms and online deathmatches**: built, tested and merged to `main`. Owner playtest pending. Details are in `MULTIPLAYER_PROGRESS.md`.
 - **Bellshot Bay, the second map**: in the game for practice and online rooms, built and tested on `feature/bellshot-bay`. The main menu was redesigned at the same time. Owner playtest pending. Details are in `bellshot-bay/HANDOFF.md`. Deploy client and server together.
 - **Phase 3A, friends' night** (the sprint in `PHASE_3A.md`): the reconnect, results and online help fixes are merged and live. **The playtest with real people is still to do, and closes the phase.**
-- **Phase 3B, Build 01, manual rocket boost**: integrated and tested on `feature/phase-3b-01-integration`. Not committed, merged or deployed. Owner playtest pending. Build 02 is not started.
+- **Phase 3B, Build 01, manual rocket boost**: integrated and tested on `feature/phase-3b-01-integration`. Not merged or deployed. Owner playtest pending. Build 02 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
