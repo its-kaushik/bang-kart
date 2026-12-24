@@ -20,6 +20,7 @@ const svg = (body: string, size = 24) => {
   return t.content.firstElementChild as SVGElement;
 };
 export const crown = () => svg('<path d="M3 18 2 7l6 4 4-7 4 7 6-4-1 11Z" fill="#fccb1a"/>');
+export const tick = () => svg('<path stroke-width="4" d="m4 13 5 5L20 6"/>');
 export const back = () => svg('<path stroke-width="3.400" d="M21 12H4M11 5l-7 7 7 7"/>');
 
 /** Works on plain http too, where the clipboard API is missing: that is every Wi-Fi address. */

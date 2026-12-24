@@ -156,6 +156,7 @@ export function attachGame(http: HttpServer, { dev = false }: GameOptions = {}) 
 
     socket.on('leave', depart);
     socket.on('look', (look) => seated((r, m) => r.setLook(m, cleanLook(look))));
+    socket.on('map', (id) => seated((r, m) => r.setMap(m, id)));
     socket.on('start', () => seated((r, m) => { if (r.canStart(m)) r.start(performance.now()); }));
     socket.on('lobby', () => seated((r, m) => {
       if (m.id === r.host && r.phase !== 'lobby') r.toLobby();

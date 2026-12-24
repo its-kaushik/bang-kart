@@ -94,6 +94,7 @@ export class Strokes {
     this.next = (this.next + 1) % this.slots.length;
     if (slot.owner === null) this.live++;
     Object.assign(slot, o);
+    slot.y += owner.floor ?? 0;
     slot.age = 0;
     slot.seed = this.random();
     slot.owner = owner;

@@ -13,6 +13,7 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 2C.4, headgear, wheels and paint**: Tasks A and B are built and tested. Owner playtest pending.
 - **Phase 2C.5, trails, knockout effects and victory animations**: Tasks A1, A2 and B are built and tested. **Boost trails play only in the Garage, because the game has no boost.** Owner review of the look and sound pending. 2C.6 has not started.
 - **Milestone 3 / Phase 3A, private rooms and online deathmatches**: built, tested and merged to `main`. Owner playtest pending. Details are in `MULTIPLAYER_PROGRESS.md`.
+- **Bellshot Bay, the second map**: in the game for practice and online rooms, built and tested on `feature/bellshot-bay`. The main menu was redesigned at the same time. Owner playtest pending. Details are in `bellshot-bay/HANDOFF.md`. Deploy client and server together.
 - Milestones 4 and 5: not started. Nothing is hosted publicly. `DEPLOYMENT.md` explains how.
 
 ## Next action

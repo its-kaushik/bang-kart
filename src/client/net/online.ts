@@ -2,6 +2,7 @@ import { Group, type Scene, type WebGLRenderer } from 'three';
 import type { CombatInput } from '../../shared/combat/types';
 import { FixedLoop } from '../../shared/fixedLoop';
 import { cleanLook } from '../../shared/net/looks';
+import { findMap } from '../../shared/maps';
 import type { RoomView, ServerToClient } from '../../shared/net/protocol';
 import { endTick, packInput } from '../../shared/net/rules';
 import { CombatAudio } from '../audio/combatAudio';
@@ -22,6 +23,8 @@ import { Predictor } from './predictor';
 interface Parts {
   scene: Scene; graphics: Graphics; chase: ChaseCamera; hud: CombatHud; effects: Effects; audio: AudioManager;
   keyboard: Keyboard; connection: Connection;
+  /** The server confirmed that someone took this crate. Once per pickup. */
+  taken(pickup: number): void;
 }
 
 /** Most effects kept while the page is not being drawn. */
@@ -55,7 +58,8 @@ export class Online {
     const seat = (id: number) => p.connection.room?.members.find((m) => m.fighter === id);
     this.combat = new CombatView(this.root, p.graphics, world, me, p.chase, p.hud, (f) => seatOf(seat(f.id)?.slot ?? 0));
     this.combat.offset = (id) => this.predictor.offsets.get(id);
-    this.predictor.onShift = (f, dx, dz, dyaw) => this.combat.shift(f, dx, dz, dyaw);
+    this.predictor.onShift = (f, dx, dy, dz, dyaw) => this.combat.shift(f, dx, dy, dz, dyaw);
+    this.predictor.onTaken = (pickup) => { if (this.playing && this.predictor.ready) p.taken(pickup); };
     this.cues = new Cues(world, me.id);
     this.cues.listen((cue) => {
       this.heard.push(`${cue.kind}:${cue.id}:${cue.phase}:${cue.mine ? 'me' : 'other'}`);
@@ -80,7 +84,8 @@ export class Online {
 
   /** Follows the room: starts, restarts and ends matches as the server says. */
   follow(room: RoomView) {
-    const { connection } = this.p;
+    const { p } = this;
+    const { connection } = p;
     const fighter = connection.me?.fighter ?? 0;
     if (room.phase !== 'playing' || !fighter) {
       this.stop();
@@ -90,7 +95,11 @@ export class Online {
       this.stop();
       this.match = room.match;
       this.code = room.code;
-      this.predictor.begin(fighter);
+      const map = findMap(room.map);
+      this.predictor.begin(fighter, map);
+      this.combat.remap();
+      p.chase.use(map);
+      p.effects.use(map);
       this.cues.me = fighter;
       this.cues.reset();
       this.sound.series += 1000;
@@ -204,7 +213,7 @@ export class Online {
     return structuredClone({
       ...plain, events: [], me, stats, ready, match: this.match,
       looks: Object.fromEntries(world.fighters.map((f) => [f.id, this.combat.lookOf(f)])),
-      shown: Object.fromEntries(world.fighters.map((f) => [f.id, { x: this.combat.shownKart(f).x, z: this.combat.shownKart(f).z, yaw: this.combat.shownKart(f).yaw }])),
+      shown: Object.fromEntries(world.fighters.map((f) => [f.id, { x: this.combat.shownKart(f).x, y: this.combat.shownKart(f).y, z: this.combat.shownKart(f).z, yaw: this.combat.shownKart(f).yaw }])),
       offsets: Object.fromEntries(offsets), flair: this.combat.flair.stats(),
     });
   }

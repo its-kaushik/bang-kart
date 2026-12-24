@@ -4,12 +4,13 @@ import type { Weapon } from './weapon';
 import { spend } from './weapon';
 
 export const throwGrenade = (f: Fighter, id: number): Projectile => {
-  const { x, z, yaw, vx, vz } = f.kart;
+  const { x, y, z, yaw, vx, vz } = f.kart;
+  const up = G.throwUp + f.kart.vy;
   const tx = vx + Math.sin(yaw) * G.throwSpeed;
   const tz = vz + Math.cos(yaw) * G.throwSpeed;
   return {
-    id, kind: 'grenade', owner: f.id, age: 0, x, y: G.height, z,
-    vx: tx, vy: G.throwUp, vz: tz, launch: Math.hypot(tx, G.throwUp, tz),
+    id, kind: 'grenade', owner: f.id, age: 0, x, y: y + G.height, z,
+    vx: tx, vy: up, vz: tz, launch: Math.hypot(tx, up, tz),
   };
 };
 

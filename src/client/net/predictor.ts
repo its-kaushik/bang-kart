@@ -1,13 +1,14 @@
 import type { CombatEvent, CombatInput, Fighter, World } from '../../shared/combat/types';
-import { addFighter, createWorld, stepWorld } from '../../shared/combat/world';
-import { DEPOT_07 } from '../../shared/map';
+import { addFighter, changeMap, createWorld, stepWorld } from '../../shared/combat/world';
+import type { ArenaMap } from '../../shared/map';
+import { DEFAULT_MAP, findMap } from '../../shared/maps';
 import { clamp } from '../../shared/math';
 import { decodeWorld } from '../../shared/net/codec';
 import { NET } from '../../shared/net/config';
 import { inputAt, STEER_BITS } from '../../shared/net/rules';
 import { SIM } from '../../shared/tuning';
 
-export interface Offset { x: number; z: number; yaw: number }
+export interface Offset { x: number; y: number; z: number; yaw: number }
 
 /** How long a guessed event waits for the server to confirm it, in ms. */
 const CLAIM = 1500;
@@ -38,7 +39,7 @@ function same(a: CombatEvent, b: CombatEvent) {
  * Differences are never shown as jumps. They become an offset that is blended away.
  */
 export class Predictor {
-  readonly world: World = createWorld(DEPOT_07);
+  readonly world: World = createWorld(findMap(DEFAULT_MAP));
   /** The same object for the life of the page, so views can hold on to it. */
   readonly me: Fighter;
   readonly inputs = new Map<number, CombatInput>();
@@ -48,7 +49,9 @@ export class Predictor {
   /** Multiplier for the local clock. */
   pace = 1;
   /** Called when a kart is moved by a correction, before anything is drawn. */
-  onShift: (f: Fighter, dx: number, dz: number, dyaw: number) => void = () => undefined;
+  onShift: (f: Fighter, dx: number, dy: number, dz: number, dyaw: number) => void = () => undefined;
+  /** Called once for each crate the server says was taken. Guesses never count. */
+  onTaken: (pickup: number) => void = () => undefined;
 
   private started = false;
   /** The newest tick the server has told us about. */
@@ -70,7 +73,7 @@ export class Predictor {
   private burning = new Set<number>();
 
   constructor() {
-    this.me = addFighter(this.world, { name: 'You', at: DEPOT_07.spawns[0] });
+    this.me = addFighter(this.world, { name: 'You', at: this.world.arena.spawns[0] });
     this.world.fighters.length = 0;
   }
 
@@ -79,10 +82,10 @@ export class Predictor {
   }
 
   /** Forget everything about the last match. `fighter` is your kart's id in the new one. */
-  begin(fighter: number) {
+  begin(fighter: number, map: ArenaMap = findMap(DEFAULT_MAP)) {
     this.rejoin();
-    this.world.fighters.length = this.world.projectiles.length = this.world.mines.length = this.world.fires.length = 0;
-    this.world.events.length = 0;
+    changeMap(this.world, map);
+    this.world.fighters.length = 0;
     this.me.id = fighter;
     this.me.alive = false;
     this.lastEvent = 0;
@@ -113,7 +116,7 @@ export class Predictor {
   /** `rtt` in ms. `waiting` and `missed` are the server's view of our inputs. */
   receive(data: ArrayBuffer, waiting: number, missed: number, firstEvent: number, events: readonly CombatEvent[], rtt: number, now: number) {
     const { world, stats } = this;
-    const before = new Map(world.fighters.map((f) => [f.id, { x: f.kart.x, z: f.kart.z, yaw: f.kart.yaw, alive: f.alive }]));
+    const before = new Map(world.fighters.map((f) => [f.id, { x: f.kart.x, y: f.kart.y, z: f.kart.z, yaw: f.kart.yaw, alive: f.alive }]));
     let goal = world.tick;
     decodeWorld(data, world, this.bits, (id) => (id === this.me.id ? this.me : { ...structuredClone(this.me), id }));
     this.serverTick = world.tick;
@@ -140,12 +143,12 @@ export class Predictor {
     for (const f of world.fighters) {
       const old = before.get(f.id);
       if (!old) continue;
-      const [dx, dz, dyaw] = [f.kart.x - old.x, f.kart.z - old.z, f.kart.yaw - old.yaw];
-      const size = Math.hypot(dx, dz);
-      const o = this.offsets.get(f.id) ?? { x: 0, z: 0, yaw: 0 };
-      this.onShift(f, dx, dz, dyaw);
+      const [dx, dy, dz, dyaw] = [f.kart.x - old.x, f.kart.y - old.y, f.kart.z - old.z, f.kart.yaw - old.yaw];
+      const size = Math.hypot(dx, dy, dz);
+      const o = this.offsets.get(f.id) ?? { x: 0, y: 0, z: 0, yaw: 0 };
+      this.onShift(f, dx, dy, dz, dyaw);
       if (!wasStarted || !old.alive || !f.alive || size > (f === this.me ? NET.snapDistance : NET.otherSnapDistance) || Math.abs(dyaw) > 2) this.offsets.delete(f.id);
-      else this.offsets.set(f.id, { x: o.x - dx, z: o.z - dz, yaw: o.yaw - dyaw });
+      else this.offsets.set(f.id, { x: o.x - dx, y: o.y - dy, z: o.z - dz, yaw: o.yaw - dyaw });
       if (f === this.me && f.alive && old.alive && wasStarted && size > NET.noticeable) {
         stats.corrections++;
         stats.largest = Math.max(stats.largest, size);
@@ -158,6 +161,7 @@ export class Predictor {
       // Numbered, so nothing is ever played twice.
       if (firstEvent + i <= this.lastEvent) return;
       this.lastEvent = firstEvent + i;
+      if (e.type === 'pickup') this.onTaken(e.pickup);
       if (!this.alreadyShown(e)) this.incoming.push(e);
     });
   }
@@ -274,9 +278,10 @@ export class Predictor {
     for (const [id, o] of this.offsets) {
       const keep = Math.exp(-(id === this.me.id ? NET.ownSmoothing : NET.otherSmoothing) * dt);
       o.x *= keep;
+      o.y *= keep;
       o.z *= keep;
       o.yaw *= keep;
-      if (Math.abs(o.x) + Math.abs(o.z) + Math.abs(o.yaw) < 1e-4) this.offsets.delete(id);
+      if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) + Math.abs(o.yaw) < 1e-4) this.offsets.delete(id);
     }
   }
 }

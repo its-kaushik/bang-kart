@@ -47,7 +47,7 @@ export class Blaze {
         // Leans with the flicker, so tongues lick rather than stand.
         this.m.elements[4] = tall * 0.3 * Math.sin(time * 9 + seed * 3);
         this.m.elements[6] = tall * 0.3 * Math.cos(time * 7 + seed * 2);
-        this.m.setPosition(f.x + Math.cos(seed) * reach, 0, f.z + Math.sin(seed) * reach);
+        this.m.setPosition(f.x + Math.cos(seed) * reach, f.y, f.z + Math.sin(seed) * reach);
         this.mesh.setMatrixAt(n++, this.m);
       }
     }

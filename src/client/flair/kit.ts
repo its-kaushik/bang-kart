@@ -35,7 +35,7 @@ export type PoolId = keyof typeof SPECS;
 
 /** Where a knockout happens. `kart` lends its look: body, driver, hat, wheels and paint. */
 export interface Scene2D {
-  x: number; z: number; yaw: number; kart?: KartView | null;
+  x: number; /** Height of the ground there. */ y?: number; z: number; yaw: number; kart?: KartView | null;
   /** Keeps its size with the camera right beside it. For the player's own knockout and for previews. */
   own?: boolean;
 }
@@ -59,13 +59,15 @@ export class Show {
   over = false;
   readonly root = new Group();
   readonly owner: Owner = this;
+  readonly floor: number;
   /** Run when it ends, however it ends. */
   readonly undo: (() => void)[] = [];
   frame: (t: number, dt: number) => void = () => undefined;
 
   constructor(readonly id: EliminationId, readonly at: Readonly<Scene2D>, private kit: FlairKit) {
     this.root.name = 'flair:' + id;
-    this.root.position.set(at.x, 0, at.z);
+    this.floor = at.y ?? 0;
+    this.root.position.set(at.x, this.floor, at.z);
   }
 
   /** Ends it at once and removes everything it drew. Safe to call twice. */

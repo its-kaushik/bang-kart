@@ -1,3 +1,4 @@
+import { floorAt, fallTo, hug, mineLift, sameLevel, slopeAt } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, ROCKET as R, ticks } from './config';
 import { explode, fighterById } from './damage';
@@ -22,7 +23,8 @@ function sweepKarts(world: World, p: Projectile, radius: number, limit: number, 
     // Karts have already moved this tick, so step them back to where they started it.
     const t = sweepCircle(p.x - (k.x - k.vx * dt), p.z - (k.z - k.vz * dt), (p.vx - k.vx) * dt, (p.vz - k.vz) * dt, radius);
     if (t < 0 || t > limit || (best >= 0 && t >= best)) continue;
-    if (p.y + p.vy * dt * t > COMBAT.kartHeight) continue;
+    const above = p.y + p.vy * dt * t - k.y;
+    if (above > COMBAT.kartHeight || above < -0.3) continue;
     best = t;
     found.fighter = f;
   }
@@ -33,6 +35,8 @@ const found: { fighter: Fighter | null } = { fighter: null };
 /** Returns false once the rocket is gone. */
 function stepRocket(world: World, p: Projectile): boolean {
   const { dt } = SIM;
+  // Rockets skim whatever they were fired along, so they climb and descend ramps. Off an edge they fly level.
+  p.y = hug(world.arena, p.x, p.y, p.z, R.height);
   const blocked = sweepCover(world.arena, p.x, p.y, p.z, p.vx * dt, 0, p.vz * dt, R.radius, hit);
   const wall = hit.t;
   const t = sweepKarts(world, p, COMBAT.hitRadius, wall, found);
@@ -58,10 +62,13 @@ export function flyGrenade(arena: Arena, p: Projectile): number {
     const [ex, ey, ez] = [p.vx * left, p.vy * left, p.vz * left];
     sweepCover(arena, p.x, p.y, p.z, ex, ey, ez, G.radius, hit);
     let touched = hit.t < 1;
-    if (p.y + ey < G.radius) {
-      const floor = ey < 0 ? Math.max(0, (G.radius - p.y) / ey) : 0;
+    const rest = floorAt(arena, p.x, p.y, p.z) + G.radius;
+    if (p.y + ey < rest) {
+      const floor = ey < 0 ? Math.max(0, (rest - p.y) / ey) : 0;
       if (floor < hit.t) {
-        Object.assign(hit, { t: floor, nx: 0, ny: 1, nz: 0 });
+        const slope = slopeAt(arena, p.x, p.y, p.z);
+        const n = Math.hypot(1, slope);
+        Object.assign(hit, { t: floor, nx: slope ? -slope / n : 0, ny: 1 / n, nz: 0 });
         touched = true;
       }
     }
@@ -72,6 +79,8 @@ export function flyGrenade(arena: Arena, p: Projectile): number {
     hardest = Math.max(hardest, reflect(p, hit.nx, hit.ny, hit.nz));
     left *= 1 - hit.t;
   }
+  // Rolling uphill, it must not sink into the ramp.
+  if (arena.relief) p.y = Math.max(p.y, floorAt(arena, p.x, p.y, p.z) + G.radius);
   return hardest;
 }
 
@@ -130,10 +139,11 @@ export function stepProjectiles(world: World) {
 
 /** Slides a pushed mine, stopping it against cover. */
 function slideMine(world: World, m: Mine) {
+  m.y = fallTo(world.arena, m.x, m.y, m.z, SIM.dt);
   const speed = Math.hypot(m.vx, m.vz);
   if (speed === 0) return;
   const { dt } = SIM;
-  const blocked = sweepCover(world.arena, m.x, 0.2, m.z, m.vx * dt, 0, m.vz * dt, 0.35, hit);
+  const blocked = sweepCover(world.arena, m.x, m.y + mineLift(world.arena), m.z, m.vx * dt, 0, m.vz * dt, 0.35, hit);
   m.x += m.vx * dt * hit.t;
   m.z += m.vz * dt * hit.t;
   const keep = blocked ? 0 : Math.max(0, 1 - (MINE_DRAG * dt) / speed);
@@ -152,18 +162,18 @@ export function stepMines(world: World) {
     }
     if (m.age >= ARMED) {
       for (const f of world.fighters) {
-        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft)) continue;
+        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft) || !sameLevel(f.kart.y, m.y)) continue;
         const { x, z, vx, vz } = f.kart;
         const [ex, ez] = [vx * SIM.dt, vz * SIM.dt];
         // Both may be moving.
         if (sweepCircle(x - ex - fromX, z - ez - fromZ, ex - (m.x - fromX), ez - (m.z - fromZ), L.triggerRadius) < 0) continue;
-        if (!exposed(world.arena, m.x, 0.3, m.z, f)) continue;
-        explode(world, m.x, 0.3, m.z, { owner: m.owner, weapon: 'landmine', blast: L.blast });
+        if (!exposed(world.arena, m.x, m.y + 0.3, m.z, f)) continue;
+        explode(world, m.x, m.y + 0.3, m.z, { owner: m.owner, weapon: 'landmine', blast: L.blast });
         return false;
       }
     }
     if (m.age < MINE_LIFE) return true;
-    world.events.push({ type: 'mineExpired', x: m.x, z: m.z });
+    world.events.push({ type: 'mineExpired', x: m.x, y: m.y, z: m.z });
     return false;
   });
 }

@@ -1,5 +1,5 @@
-import type { Box } from '../collision';
-import { segmentHitsBox } from '../collision';
+import { segmentHitsBox, underside, type Box } from '../collision';
+import { inRamp } from '../relief';
 import { COMBAT } from './config';
 import type { Arena, Fighter } from './types';
 
@@ -28,7 +28,7 @@ export function sweepBox(
   const dz = az - box.z;
   const o = [dx * c - dz * s, ay, dx * s + dz * c];
   const d = [ex * c - ez * s, ey, ex * s + ez * c];
-  const lo = [-box.hx - pad, -1, -box.hz - pad];
+  const lo = [-box.hx - pad, underside(box, pad), -box.hz - pad];
   const hi = [box.hx + pad, box.height + pad, box.hz + pad];
   let enter = -Infinity;
   let leave = Infinity;
@@ -82,7 +82,12 @@ export function sweepCircle(ax: number, az: number, ex: number, ez: number, radi
   return t <= 1 ? t : -1;
 }
 
-/** True when no cover stands between a point and a kart's body. */
-export function exposed(arena: Arena, x: number, y: number, z: number, f: Fighter): boolean {
-  return !arena.cover.some((box) => segmentHitsBox(x, y, z, f.kart.x, COMBAT.bodyHeight, f.kart.z, box, 0));
+/** True when nothing solid stands between two points. */
+export function clearLine(arena: Arena, ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+  if (arena.cover.some((box) => segmentHitsBox(ax, ay, az, bx, by, bz, box, 0))) return false;
+  return !arena.relief || !inRamp(arena.relief, ax, ay, az, bx, by, bz);
 }
+
+/** True when no cover stands between a point and a kart's body. */
+export const exposed = (arena: Arena, x: number, y: number, z: number, f: Fighter): boolean =>
+  clearLine(arena, x, y, z, f.kart.x, f.kart.y + COMBAT.bodyHeight, f.kart.z);

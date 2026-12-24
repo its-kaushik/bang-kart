@@ -1,11 +1,14 @@
 import type { Box } from './collision';
+import type { Relief } from './relief';
 
 /**
  * Depot 07. Single source for what is drawn, what is solid and where karts start.
  * The floor spans x -50..50 and z -40..40. -X is the gantry end, +X the dispatch end.
  * Solids are point-symmetric about the centre so neither end has an advantage.
  */
-export type SolidKind = 'wall' | 'container' | 'barrier' | 'crate' | 'gantryLeg' | 'shedPillar';
+export type SolidKind = 'wall' | 'container' | 'barrier' | 'crate' | 'gantryLeg' | 'shedPillar'
+  /** `slab` is the planks of a bridge. Shots meet it, and karts drive on top of it. */
+  | 'cover' | 'rail' | 'slab';
 
 export interface Solid extends Box {
   kind: SolidKind;
@@ -13,11 +16,14 @@ export interface Solid extends Box {
   colors?: number[];
 }
 
-export interface Spawn { x: number; z: number; yaw: number }
+export interface Spawn { x: number; z: number; yaw: number; /** Height, when it is not on the lowest floor. */ y?: number }
 
-export interface PickupPoint { x: number; z: number }
+export interface PickupPoint { x: number; z: number; y?: number }
 
 export interface ArenaMap {
+  id: string;
+  /** Goes up whenever the layout changes, so a page and a server that disagree can tell. */
+  revision: number;
   name: string;
   halfX: number;
   halfZ: number;
@@ -25,6 +31,10 @@ export interface ArenaMap {
   /** The first is the practice start. */
   spawns: Spawn[];
   pickups: PickupPoint[];
+  /** Ramps and decks. Without one the whole map is flat. */
+  relief?: Relief;
+  /** Parts no kart can reach, but the camera could swing into. */
+  overhead?: Solid[];
 }
 
 export const CONTAINER = { length: 12.2, short: 6.1, width: 2.44, height: 2.6 } as const;
@@ -87,6 +97,8 @@ mirrored({ kind: 'gantryLeg', x: -38.2, z: -9, yaw: 0, hx: 0.5, hz: 0.5, height:
 for (const s of solids) if (s.kind === 'gantryLeg' && s.x > 0) Object.assign(s, { kind: 'shedPillar', height: 7 });
 
 export const DEPOT_07: ArenaMap = {
+  id: 'depot-07',
+  revision: 1,
   name: 'Depot 07',
   halfX: HALF_X,
   halfZ: HALF_Z,

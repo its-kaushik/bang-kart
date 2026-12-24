@@ -208,7 +208,7 @@ export class Showcase {
       this.kart.settle(kart);
       this.kart.root.visible = true;
       // The ring that marks a respawn in a match.
-      this.blast?.ring(0, 0, 2.6, 0xffffff, 0x7fe9ff);
+      this.blast?.ring(0, 0, 0, 2.6, 0xffffff, 0x7fe9ff);
     }
   }
 
