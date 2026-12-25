@@ -1,21 +1,46 @@
 /* Under the drift and heat gauges, which can outlast a take-off for a moment, and clear of the landing shadow. */
-#hud .air { position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); display: flex; align-items: center; gap: 7px; white-space: nowrap; opacity: 0; transition: opacity .16s; }
-#hud .air.on { opacity: 1; transition: opacity .05s; }
+#hud .air { position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; }
+#hud .air > div { display: flex; align-items: center; gap: 7px; white-space: nowrap; opacity: 0; transition: opacity .16s; }
+#hud .air > .on { opacity: 1; transition: opacity .05s; }
 #hud .air kbd { padding: 6px 10px 3px; font-size: 16px; font-weight: 800; background: #fccb1a; border: 2.5px solid #14172e; border-radius: 9px; box-shadow: 0 3px 0 #14172e; }
 #hud .air svg { width: 30px; height: 26px; overflow: visible; }
 #hud .air path { fill: #3df0b0; stroke: #14172e; stroke-width: 2.5; stroke-linejoin: round; }
 #hud .air .low { fill: none; stroke: #fff6e3; stroke-width: 4; stroke-linecap: round; paint-order: stroke; }
 #hud .air span { font-size: 19px; line-height: 1; padding-top: 3px; color: #fff; -webkit-text-stroke: 5px #14172e; paint-order: stroke fill; }
-#hud .air[data-mode='ready'] svg { animation: hud-pop .24s; }
+#hud .act[data-mode='ready'] svg { animation: hud-pop .24s; }
 /* Spent: pressed in, grey and crossed out, so it reads without its colour. */
-#hud .air[data-mode='spent'] kbd { position: relative; background: #c9ccd8; color: #5b617c; transform: translateY(3px); box-shadow: 0 0 0 #14172e; }
-#hud .air[data-mode='spent'] kbd::after { content: ''; position: absolute; left: 1px; right: 1px; top: 45%; height: 4px; background: #dc2c18; transform: rotate(-32deg); }
-#hud .air[data-mode='spent'] path { fill: #8f96b4; }
-#hud .air[data-mode='spent'] .low { fill: none; stroke: #8f96b4; }
-#hud .air[data-mode='spent'] span { display: none; }
+#hud .act[data-mode='spent'] kbd { position: relative; background: #c9ccd8; color: #5b617c; transform: translateY(3px); box-shadow: 0 0 0 #14172e; }
+#hud .act[data-mode='spent'] kbd::after { content: ''; position: absolute; left: 1px; right: 1px; top: 45%; height: 4px; background: #dc2c18; transform: rotate(-32deg); }
+#hud .act[data-mode='spent'] path { fill: #8f96b4; }
+#hud .act[data-mode='spent'] .low { fill: none; stroke: #8f96b4; }
+#hud .act[data-mode='spent'] span { display: none; }
+
+/* The two sit side by side, and whichever is alone takes the middle. */
+#hud .air > div:not(.on) { position: absolute; left: 50%; transform: translateX(-50%); }
+
+/* Thrust in the air: the allowance on top, the tank below it, each with its name. */
+#hud .lift .bars { display: grid; gap: 3px; transform: skewX(-16deg); }
+#hud .lift i { position: relative; display: block; width: 104px; height: 15px; overflow: hidden; background: #2b2f48; border: 2px solid #14172e; border-radius: 4px; font-style: normal; }
+#hud .lift b { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(#3df0b0 50%, #1fc48a 50%); }
+#hud .lift .tankful { height: 12px; }
+#hud .lift .tankful b { background: linear-gradient(#4fd6ff 50%, #1f9fe6 50%); }
+#hud .lift u { position: absolute; left: 5px; top: 0; line-height: 13px; font-size: 11px; text-decoration: none; color: #fff; transform: skewX(16deg); -webkit-text-stroke: 3px #14172e; paint-order: stroke fill; }
+#hud .lift .tankful u { line-height: 10px; font-size: 10px; }
+#hud .lift em { display: none; padding: 3px 7px 1px; font-style: normal; font-size: 13px; color: #14172e; background: #fff6e3; border: 2px solid #14172e; border-radius: 7px; }
+#hud .lift.manual em { display: block; }
+#hud .lift span:empty { display: none; }
+#hud .lift[data-state='burning'] kbd { transform: translateY(3px); box-shadow: 0 0 0 #14172e; background: #ff8a24; }
+#hud .lift:is([data-state='used'], [data-state='nofuel']) kbd { background: #c9ccd8; color: #5b617c; transform: translateY(3px); box-shadow: 0 0 0 #14172e; }
+/* The bar that ran out is hatched and outlined. The other keeps its level. */
+#hud .lift[data-state='used'] .allow, #hud .lift[data-state='nofuel'] .tankful { background: repeating-linear-gradient(115deg, #7a1c14 0 6px, #2b2f48 6px 12px); outline: 2px solid #ff7a5c; }
+#hud .lift[data-state='used'] span { color: #8ff5d0; }
+#hud .lift[data-state='nofuel'] span { color: #ff9a80; }
 @media (max-width: 760px), (max-height: 520px) {
-  #hud .air { gap: 5px; }
+  #hud .air { flex-direction: column; gap: 4px; }
+  #hud .air > div { gap: 5px; }
   #hud .air kbd { font-size: 13px; padding: 4px 7px 2px; }
   #hud .air svg { width: 23px; height: 20px; }
   #hud .air span { font-size: 15px; }
+  #hud .lift i { width: 78px; }
+  #hud .lift em { font-size: 11px; }
 }

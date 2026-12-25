@@ -1,4 +1,5 @@
 import type { KartEvents, KartInput, KartState } from '../kart';
+import type { Trick } from '../flight';
 import type { FlipKind } from '../jump';
 import type { Dome, PadKind, PadPoint, PickupPoint, Solid, Spawn } from '../map';
 import type { Relief } from '../relief';
@@ -141,7 +142,25 @@ export interface PendingDamage {
 
 /** Why fuel was paid out. */
 export type RewardReason = 'ko' | 'deflect' | 'ram';
-export interface PendingReward { fighter: number; reason: RewardReason }
+export type PendingReward =
+  | { fighter: number; reason: RewardReason; /** A knockout scored while off the ground. */ air?: true }
+  | { fighter: number; reason: 'stunt'; trick: Trick; clean: boolean; x: number; y: number; z: number }
+  | { fighter: number; reason: 'dodge'; rocket: number; x: number; y: number; z: number };
+
+/** A rocket that would have hit a kart if it had not jumped or flipped. Kept only where damage is settled, and never sent. */
+export interface Dodge {
+  rocket: number;
+  fighter: number;
+  /** Whose it was and which way it flew, to tell a rocket that was turned round. */
+  owner: number;
+  vx: number;
+  vz: number;
+  /** Closest it has come to the hit volume, in metres. */
+  near: number;
+  passed: boolean;
+  /** Paid, or no longer worth anything. */
+  over: boolean;
+}
 
 /** Two karts that have rammed and not yet kept apart for long enough to do it again. `a` is the lower id. */
 export interface RamPair {
@@ -196,7 +215,11 @@ export type CombatEvent =
    */
   | { type: 'ram'; attacker: number; target: number; side: 'rear' | 'side' | 'front'; mutual: boolean; over: boolean; speed: number; knock: number; x: number; y: number; z: number; nx: number; nz: number }
   /** `fuel` is what it added, which is 0 on a full tank. Only the server pays. */
-  | { type: 'boostReward'; fighter: number; reason: RewardReason; fuel: number }
+  | { type: 'boostReward'; fighter: number; reason: RewardReason; fuel: number; /** Only on a `ko` scored while off the ground. */ air?: true }
+  /** One landing's tricks, paid together. `fuel` is all of it, and 0 on a full tank. Only the server pays, so it comes once. The place is where it landed. */
+  | { type: 'stunt'; fighter: number; trick: Trick; clean: boolean; fuel: number; x: number; y: number; z: number }
+  /** A perfect dodge, once the rocket is gone. `fuel` as above, `rocket` is the id it had, and the place is the kart's. Only from the server. */
+  | { type: 'dodge'; fighter: number; rocket: number; fuel: number; x: number; y: number; z: number }
   | { type: 'bump'; a: number; b: number; x: number; y: number; z: number; speed: number };
 
 export interface Arena {
@@ -231,5 +254,6 @@ export interface World {
   /** Fuel earned this tick. Paid by the server alone, so a replay cannot pay twice. */
   rewards: PendingReward[];
   rams: RamPair[];
+  dodges: Dodge[];
   events: CombatEvent[];
 }

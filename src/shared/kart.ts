@@ -1,4 +1,5 @@
 import { circleVsBox, type Box, type Contact } from './collision';
+import { AT_REST } from './flight';
 import { approach, clamp, damp, lerp, smoothstep, wrapAngle } from './math';
 import { BOOST, HANDLING as H, RAM, SIM } from './tuning';
 
@@ -33,7 +34,7 @@ export interface KartState {
   air: number;
   /** Boost fuel, from 0 to BOOST.tank. */
   fuel: number;
-  /** 0 while the rocket is off, 1 while it burns fuel, 2 while a drift pays for it, 3 in emergency thrust. */
+  /** 0 while the rocket is off, 1 while it burns fuel, 2 while a drift pays for it, 3 in emergency thrust, 4 while it pushes through the air. */
   boosting: number;
   /** Ticks on the ground until fuel starts to come back. Also times the slow-down after a boost. */
   boostWait: number;
@@ -67,6 +68,32 @@ export interface KartState {
   flip: number;
   /** Ticks into the flip. */
   flipTime: number;
+
+  // In the air. See flight.ts. On the ground all of these are at rest, apart from `autoLevel`.
+  /** How the kart is held, in radians from -PI to PI: nose up and right side down are positive. A flip comes on top, for show. */
+  pitch: number;
+  roll: number;
+  pitchRate: number;
+  rollRate: number;
+  /** Thrust left before landing, from 1 to 0. Not the fuel. */
+  airThrust: number;
+  /** 1 to turn back to level when the keys are let go. 0 for manual control. A player's choice, kept through respawns. */
+  autoLevel: number;
+  /** 1 while W pushes the nose down. It has to be pressed in the air for that. */
+  dive: number;
+  /** Ticks since takeoff, up to 255, and where that was. */
+  airTime: number;
+  fromX: number;
+  fromZ: number;
+  /** Radians turned towards the next whole turn. */
+  spunPitch: number;
+  spunRoll: number;
+  /** Whole turns since takeoff. */
+  fronts: number;
+  backs: number;
+  rolls: number;
+  /** 1 when nothing done in this flight can pay any more. */
+  spoilt: number;
 }
 
 /** What happened during one tick, for effects. Never feeds back into the simulation. */
@@ -83,6 +110,9 @@ export interface KartEvents {
   leap: number;
   /** Speed into the ground at touchdown, in m/s. Zero when nothing landed. */
   landed: number;
+  /** The trick a landing earned, from 1 in the order of TRICKS, or 0. `clean` is 1 when it was landed level. */
+  trick: number;
+  clean: number;
 }
 
 export const NO_INPUT: Readonly<KartInput> = { throttle: false, brake: false, steer: 0, handbrake: false, boost: false, jump: false };
@@ -91,10 +121,10 @@ export const createKart = (x: number, z: number, yaw: number, y = 0): KartState 
   x, z, yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, grip: H.grip, y, vy: 0, air: 0,
   fuel: BOOST.tank, boosting: 0, boostWait: 0, boostLock: 0, drift: 0, driftGap: 0, burst: 0,
   heat: 0, overheat: 0, reserve: 1, shoved: 0,
-  airActions: 1, jumpWait: 0, jumpHeld: 0, aim: 0, lean: 0, flip: 0, flipTime: 0,
+  airActions: 1, jumpWait: 0, jumpHeld: 0, aim: 0, lean: 0, flip: 0, flipTime: 0, autoLevel: 1, ...AT_REST,
 });
 
-export const createEvents = (): KartEvents => ({ impact: 0, scrape: 0, px: 0, pz: 0, nx: 0, nz: 0, leap: 0, landed: 0 });
+export const createEvents = (): KartEvents => ({ impact: 0, scrape: 0, px: 0, pz: 0, nx: 0, nz: 0, leap: 0, landed: 0, trick: 0, clean: 0 });
 
 export const forwardSpeed = (k: KartState) => k.vx * Math.sin(k.yaw) + k.vz * Math.cos(k.yaw);
 /** Sideways speed, positive to the kart's left. */

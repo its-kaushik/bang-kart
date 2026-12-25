@@ -1,10 +1,10 @@
 import { stepBoost } from './boost';
 import { circleVsBox, type Box, type Contact } from './collision';
 import { chargeDrift } from './drift';
+import { flightCeiling, stepFlight, takeOff } from './flight';
 import { stepFlip, stepJump, touchDown } from './jump';
 import { collide, stepKart, type KartEvents, type KartInput, type KartState } from './kart';
 import { roofOf, type Dome, type Solid } from './map';
-import { damp } from './math';
 import { BOOST, HANDLING } from './tuning';
 
 /**
@@ -132,7 +132,7 @@ export function driveKart(k: KartState, input: KartInput, ground: Ground, dt: nu
  * This only decides which solids are at the kart's height, and moves it up and down.
  */
 function move(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents) {
-  if (k.air) return fly(k, ground, dt, ev);
+  if (k.air) return fly(k, input, ground, dt, ev);
   const { solids, relief } = ground;
   // Most driving is on a flat floor, where everything is at the kart's height.
   if (!relief && k.y === 0) return stepKart(k, input, solids, dt, ev);
@@ -148,7 +148,7 @@ function move(k: KartState, input: KartInput, ground: Ground, dt: number, ev: Ka
   } else if (onRoof(k, solids)) {
     k.vy = 0;
   } else if (k.y > RELIEF.step) {
-    k.air = 1;
+    takeOff(k);
     k.vy = 0;
   } else {
     // On the sand, or rolling on at the toe of a ramp.
@@ -161,11 +161,11 @@ const onRoof = (k: KartState, solids: readonly Solid[]): boolean =>
   k.y > 0 && solids.some((s) => Math.abs(k.y - s.height) < 0.01 && roofOf(s) === 'land' && inFootprint(s, k.x, k.z));
 
 /**
- * Nothing to push against in the air: speed is kept, and only gravity and what the kart touches act.
+ * Nothing to push against in the air: speed is kept, and only the rocket, gravity and what the kart touches act.
  * Up and down come first, then across, then what is underfoot, then walls. At the fastest a kart can go, one tick is
  * 0.55 m across and under 0.4 m down. Both are less than what they are tested against, so nothing is passed through.
  */
-function fly(k: KartState, g: Ground, dt: number, ev: KartEvents) {
+function fly(k: KartState, input: KartInput, g: Ground, dt: number, ev: KartEvents) {
   ev.impact = ev.scrape = 0;
   if (k.shoved) k.shoved--;
   stepFlip(k);
@@ -175,6 +175,10 @@ function fly(k: KartState, g: Ground, dt: number, ev: KartEvents) {
     k.vz /= over;
   }
 
+  stepFlight(k, input, dt);
+  // Never faster upwards than what gravity stops at the ceiling, so a kart eases up to it.
+  k.vy = Math.min(k.vy, Math.sqrt(2 * RELIEF.gravity * Math.max(0, flightCeiling(g) - k.y)));
+
   const from = k.y;
   const rising = k.vy;
   k.vy -= RELIEF.gravity * dt;
@@ -183,8 +187,6 @@ function fly(k: KartState, g: Ground, dt: number, ev: KartEvents) {
   const slope = g.relief?.over(k.x, k.z) ? g.relief.height(k.x) : Infinity;
   k.x += k.vx * dt;
   k.z += k.vz * dt;
-  k.yawRate *= 1 - damp(1.5, dt);
-  k.yaw += k.yawRate * dt;
 
   if (settle(k, g, from, slope, ev)) return;
   near.length = 0;
@@ -203,6 +205,8 @@ function bumpHead(k: KartState, g: Ground, from: number) {
     if (from > most + 0.01 || k.y <= most || !circleVsBox(k.x, k.z, HANDLING.radius, s, contact)) continue;
     k.y = Math.max(from, most);
     k.vy = Math.min(0, k.vy);
+    // No tricks off a ceiling.
+    k.spoilt = 1;
   }
 }
 

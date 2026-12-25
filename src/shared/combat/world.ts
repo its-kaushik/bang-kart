@@ -1,5 +1,6 @@
 import { createEvents, createKart, NO_INPUT } from '../kart';
 import { driftTier } from '../drift';
+import { TRICKS } from '../flight';
 import { FLIPS } from '../jump';
 import type { ArenaMap, Spawn } from '../map';
 import { driveKart, sameLevel } from '../relief';
@@ -7,6 +8,7 @@ import { SIM } from '../tuning';
 import { COMBAT, PICKUPS, ticks, type WeaponId } from './config';
 import { stepContacts } from './contacts';
 import { clearBurn, clearWeapon, settleDamage } from './damage';
+import { stepDodges, watchDodges } from './dodge';
 import { stepBurns, stepFires } from './fire';
 import { stepPads, type From } from './pads';
 import { recovery, settleRewards } from './rewards';
@@ -35,7 +37,7 @@ const ground = (map: ArenaMap) => ({
 /** Moves a world to another map and clears its floor. Fighters stay, and must be placed again. */
 export function changeMap(world: World, map: ArenaMap) {
   Object.assign(world, ground(map));
-  world.projectiles.length = world.mines.length = world.fires.length = world.pending.length = world.rewards.length = world.rams.length = world.events.length = 0;
+  world.projectiles.length = world.mines.length = world.fires.length = world.pending.length = world.rewards.length = world.rams.length = world.dodges.length = world.events.length = 0;
 }
 
 export function createWorld(map: ArenaMap, seed = 1): World {
@@ -51,6 +53,7 @@ export function createWorld(map: ArenaMap, seed = 1): World {
     pending: [],
     rewards: [],
     rams: [],
+    dodges: [],
     events: [],
   };
 }
@@ -80,7 +83,8 @@ export function equip(f: Fighter, weapon: WeaponId | null) {
 export function spawnFighter(world: World, f: Fighter, at: Spawn, protection = 0) {
   // A boost cut short by a knockout or a reset does not carry on in the next life. It takes a fresh press. So does Q.
   const boostLock = Number(f.kart.boosting > 0 || f.kart.boostLock > 0);
-  Object.assign(f.kart, createKart(at.x, at.z, at.yaw, at.y), { boostLock, jumpHeld: 1 });
+  const { autoLevel } = f.kart;
+  Object.assign(f.kart, createKart(at.x, at.z, at.yaw, at.y), { boostLock, jumpHeld: 1, autoLevel });
   Object.assign(f.contact, createEvents());
   clearWeapon(f);
   clearBurn(f);
@@ -185,12 +189,17 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
       const tier = driftTier(f.kart);
       const idle = !f.kart.burst;
       const { x, y, z } = f.kart;
-      driveKart(f.kart, inputs.get(f.id) ?? NO_COMBAT_INPUT, world.arena, SIM.dt, f.contact, recovery(f));
+      const input = inputs.get(f.id) ?? NO_COMBAT_INPUT;
+      // Only a fresh press can be a dodge.
+      const before = authority && input.jump && !f.kart.jumpHeld && world.projectiles.length ? { ...f.kart } : null;
+      driveKart(f.kart, input, world.arena, SIM.dt, f.contact, recovery(f));
       if (idle && f.kart.burst) world.events.push({ type: 'driftBoost', fighter: f.id, tier });
-      const { leap, landed } = f.contact;
+      const { leap, landed, trick, clean } = f.contact;
+      if (before && leap) watchDodges(world, f, before, input);
       if (leap >= 3) world.events.push({ type: 'flip', fighter: f.id, flip: FLIPS[leap - 3], x, y, z });
       else if (leap) world.events.push({ type: 'jump', fighter: f.id, second: leap === 2, x, y, z });
       if (landed) world.events.push({ type: 'land', fighter: f.id, speed: landed, x: f.kart.x, y: f.kart.y, z: f.kart.z });
+      if (trick) world.rewards.push({ fighter: f.id, reason: 'stunt', trick: TRICKS[trick - 1], clean: clean > 0, x: f.kart.x, y: f.kart.y, z: f.kart.z });
     } else if (f.away) continue;
     else if (!authority) f.respawn = Math.max(1, f.respawn - 1);
     else if (--f.respawn <= 0) spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
@@ -208,6 +217,7 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
   stepProjectiles(world);
   stepMines(world);
   if (authority) {
+    stepDodges(world);
     settleDamage(world);
     settleRewards(world);
   } else world.pending.length = world.rewards.length = 0;

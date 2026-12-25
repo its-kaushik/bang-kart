@@ -44,9 +44,10 @@ describe('the first jump', () => {
   it.each([['driving', 22, GO], ['boosted', 33, { ...GO, boost: true }], ['reversing', -8, { ...NO_INPUT, brake: true }], ['coasting', 5, NO_INPUT]] as const)('keeps its speed when %s', (_, speed, input) => {
     const k = createKart(0, 0, 0.7);
     Object.assign(k, { vx: Math.sin(0.7) * speed, vz: Math.cos(0.7) * speed, boosting: Number(speed > 22), boostWait: speed > 22 ? 120 : 0 });
-    tick(k, { ...input, throttle: false, brake: false, jump: true });
+    // E pushes in the air too, so it is let go here. See flight.test.ts.
+    tick(k, { ...input, throttle: false, brake: false, boost: false, jump: true });
     const { fuel } = k;
-    fall(k, OPEN, input, () => { if (k.air) expect(forwardSpeed(k)).toBeCloseTo(speed, 6); });
+    fall(k, OPEN, { ...input, boost: false, brake: false }, () => { if (k.air) expect(forwardSpeed(k)).toBeCloseTo(speed, 6); });
     expect(k.fuel).toBeCloseTo(fuel, 6);
   });
 
@@ -66,13 +67,13 @@ describe('the first jump', () => {
     expect(k.air).toBe(1);
   });
 
-  it('throws away a drift, and stops the rocket until the wheels are down', () => {
+  it('throws away a drift, and stops the rocket until the wheels are down when E is let go', () => {
     const k = createKart(0, 0, 0);
     Object.assign(k, { vz: 20, drift: 130, heat: 40 });
-    tick(k, { ...GO, boost: true, jump: true });
+    tick(k, { ...GO, jump: true });
     expect(k).toMatchObject({ drift: 0, burst: 0, boosting: 0, air: 1 });
     const { heat } = k;
-    fall(k, OPEN, { ...GO, boost: true, jump: true }, () => { if (k.air) expect(k).toMatchObject({ boosting: 0, fuel: 100 }); });
+    fall(k, OPEN, { ...GO, jump: true }, () => { if (k.air) expect(k).toMatchObject({ boosting: 0, fuel: 100 }); });
     expect(k.heat).toBeLessThan(heat);
     tick(k, { ...GO, boost: true });
     expect(k.boosting).toBe(1);

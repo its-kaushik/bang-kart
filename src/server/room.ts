@@ -26,6 +26,8 @@ export interface Member {
   slot: number;
   name: string;
   look: Look;
+  /** Their choice of flying: 1 levels itself, 0 is manual. */
+  autoLevel: number;
   token: string;
   link: Link | null;
   droppedAt: number;
@@ -120,7 +122,7 @@ export class Room {
     let slot = 0;
     while (slots.has(slot)) slot++;
     const m: Member = {
-      id: this.nextMember++, slot, name: uniqueName(name, this.members.map((o) => o.name)), look, token: randomBytes(24).toString('base64url'),
+      id: this.nextMember++, slot, name: uniqueName(name, this.members.map((o) => o.name)), look, autoLevel: 1, token: randomBytes(24).toString('base64url'),
       link, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, bits: 0, quiet: 0, tap: false, leap: 0, lean: false, heard: 0, used: 0, missed: 0,
     };
     this.members.push(m);
@@ -178,6 +180,13 @@ export class Room {
     this.share();
   }
 
+  /** Changes nothing but who levels the kart, so it may change at any time. */
+  setAutoLevel(m: Member, on: boolean) {
+    m.autoLevel = Number(on);
+    const f = this.fighterOf(m);
+    if (f) f.kart.autoLevel = m.autoLevel;
+  }
+
   /** The host's choice. Locked while a match runs, so everyone in it is always on the same ground. */
   setMap(m: Member, id: unknown) {
     if (m.id !== this.host || this.phase === 'playing' || !isMap(id) || id === this.map.id) return;
@@ -213,6 +222,7 @@ export class Room {
     this.members.forEach((m, i) => {
       const f = addFighter(this.world!, { name: m.name, at: spawns[i] });
       m.fighter = f.id;
+      f.kart.autoLevel = m.autoLevel;
       m.played = false;
       this.freshInputs(m);
       if (m.link) return;
@@ -257,6 +267,7 @@ export class Room {
     if (!world) return;
     const f = addFighter(world, { name: m.name, at: this.map.spawns[0] });
     m.fighter = f.id;
+    f.kart.autoLevel = m.autoLevel;
     m.played = false;
     spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
   }
@@ -269,6 +280,8 @@ export class Room {
     f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.burst = 0;
     cancelDrift(f.kart);
     endFlip(f.kart);
+    // A flight goes on when they return, with the thrust it had left. Its tricks do not.
+    f.kart.spoilt = f.kart.air;
   }
 
   /** Back where it was, no better off than if it had stayed. Timers have run on with the match, but a burn still has to be sat out. */
@@ -457,7 +470,7 @@ export class Room {
       if (c.do === 'equip') equip(f, c.weapon);
       else if (c.do === 'hp') f.hp = c.hp;
       else {
-        Object.assign(f.kart, createKart(c.x, c.z, c.yaw, c.y));
+        Object.assign(f.kart, createKart(c.x, c.z, c.yaw, c.y), { autoLevel: m.autoLevel });
         f.protection = 0;
       }
     }

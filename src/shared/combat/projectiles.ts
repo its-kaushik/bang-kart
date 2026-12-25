@@ -1,3 +1,4 @@
+import type { KartState } from '../kart';
 import { floorAt, fallTo, hug, mineLift, slopeAt } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, ROCKET as R, ticks } from './config';
@@ -12,18 +13,21 @@ const FUSE = ticks(G.fuse);
 const ARMED = ticks(L.armTime);
 const MINE_LIFE = ticks(L.life);
 
+/** When a shot meets a kart's hit volume this tick, from 0 to 1, or -1. Karts have already moved, so step them back to where they started it. */
+export function meetsBody(p: Projectile, k: KartState, radius: number): number {
+  const { dt } = SIM;
+  const t = sweepCircle(p.x - (k.x - k.vx * dt), p.z - (k.z - k.vz * dt), (p.vx - k.vx) * dt, (p.vz - k.vz) * dt, radius);
+  return t >= 0 && inBody(p.y + p.vy * dt * t, k.y - k.vy * dt * (1 - t)) ? t : -1;
+}
+
 /** Earliest kart met this tick, allowing for the kart's own movement. Returns its time or -1. */
 function sweepKarts(world: World, p: Projectile, radius: number, limit: number, found: { fighter: Fighter | null }) {
-  const { dt } = SIM;
   let best = -1;
   found.fighter = null;
   for (const f of world.fighters) {
     if (!f.alive || f.id === p.owner) continue;
-    const k = f.kart;
-    // Karts have already moved this tick, so step them back to where they started it.
-    const t = sweepCircle(p.x - (k.x - k.vx * dt), p.z - (k.z - k.vz * dt), (p.vx - k.vx) * dt, (p.vz - k.vz) * dt, radius);
+    const t = meetsBody(p, f.kart, radius);
     if (t < 0 || t > limit || (best >= 0 && t >= best)) continue;
-    if (!inBody(p.y + p.vy * dt * t, k.y - k.vy * dt * (1 - t))) continue;
     best = t;
     found.fighter = f;
   }
@@ -31,17 +35,24 @@ function sweepKarts(world: World, p: Projectile, radius: number, limit: number, 
 }
 const found: { fighter: Fighter | null } = { fighter: null };
 
-/** Returns false once the rocket is gone. */
-function stepRocket(world: World, p: Projectile): boolean {
+/** What cover does to a rocket this tick: how far it gets, from 0 to 1, and `go` to move it that far or less. */
+export function flyRocket(arena: Arena, p: Projectile) {
   const { dt } = SIM;
   // Rockets skim whatever they were fired along, so they climb and descend ramps. Off an edge they fly level.
-  p.y = hug(world.arena, p.x, p.y, p.z, R.height);
-  const blocked = sweepCover(world.arena, p.x, p.y, p.z, p.vx * dt, 0, p.vz * dt, R.radius, hit);
-  const wall = hit.t;
-  const t = sweepKarts(world, p, COMBAT.hitRadius, wall, found);
-  const end = t >= 0 ? t : wall;
-  p.x += p.vx * dt * end;
-  p.z += p.vz * dt * end;
+  p.y = hug(arena, p.x, p.y, p.z, R.height);
+  const blocked = sweepCover(arena, p.x, p.y, p.z, p.vx * dt, 0, p.vz * dt, R.radius, hit);
+  const go = (share: number) => {
+    p.x += p.vx * dt * share;
+    p.z += p.vz * dt * share;
+  };
+  return { blocked, end: hit.t, go };
+}
+
+/** Returns false once the rocket is gone. */
+function stepRocket(world: World, p: Projectile): boolean {
+  const { blocked, end, go } = flyRocket(world.arena, p);
+  const t = sweepKarts(world, p, COMBAT.hitRadius, end, found);
+  go(t >= 0 ? t : end);
   p.age++;
   if (t < 0 && !blocked && p.age < ROCKET_LIFE) return true;
   explode(world, p.x, p.y, p.z, {

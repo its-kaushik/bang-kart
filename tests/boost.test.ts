@@ -66,7 +66,7 @@ describe('fuel', () => {
     const parked = { ...createKart(0, 0, 0), fuel: 40 };
     expect(run(parked, NO_INPUT, 600).fuel).toBe(40);
     const flying = { ...createKart(0, 0, 0, 900), air: 1, vx: 10, fuel: 40, boostWait: 30 };
-    expect(run(flying, FIRE, 300, BELLSHOT_BAY)).toMatchObject({ fuel: 40, boosting: 0, boostWait: 30 });
+    expect(run(flying, GO, 300, BELLSHOT_BAY)).toMatchObject({ fuel: 40, boosting: 0, boostWait: 30 });
   });
 
   it('an empty tank needs a fresh press, so it never stutters', () => {
@@ -119,15 +119,16 @@ describe('thrust', () => {
     expect(turn(FIRE) / turn(GO)).toBeCloseTo(0.9, 1);
   });
 
-  it('keeps its speed off the deck, without firing or slowing down in the air', () => {
+  it('keeps its speed off the deck with E let go, without firing or slowing down in the air', () => {
     const { deck } = BAY;
     const k = { ...createKart(0, deck.halfZ - 1, 0, deck.top), vz: 33, boostWait: 120 };
     run(k, FIRE, 1, BELLSHOT_BAY);
     while (!k.air) run(k, FIRE, 1, BELLSHOT_BAY);
+    run(k, GO, 1, BELLSHOT_BAY);
     const [fuel, before] = [k.fuel, speed(k)];
     expect(before).toBeGreaterThan(30);
     let flown = 0;
-    while (k.air) { run(k, FIRE, 1, BELLSHOT_BAY); if (k.air) { flown++; expect(k).toMatchObject({ boosting: 0, fuel }); } }
+    while (k.air) { run(k, GO, 1, BELLSHOT_BAY); if (k.air) { flown++; expect(k).toMatchObject({ boosting: 0, fuel }); } }
     expect(flown).toBeGreaterThan(20);
     expect(speed(k)).toBeCloseTo(before, 3);
     expect(run(k, FIRE, 1, BELLSHOT_BAY).boosting).toBe(1);

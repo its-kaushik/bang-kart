@@ -20,9 +20,9 @@ export function stepRams(world: World) {
   });
 }
 
-/** Whether `f` is boosting nose first into something in direction (nx, nz), and bringing enough of the speed itself. */
+/** Whether `f` is on the ground and boosting nose first into something in direction (nx, nz), and bringing enough of the speed itself. */
 function attacking({ kart: k }: Fighter, nx: number, nz: number): boolean {
-  return k.boosting > 0 && k.vx * nx + k.vz * nz >= RAM.attack && Math.sin(k.yaw) * nx + Math.cos(k.yaw) * nz >= NOSE;
+  return k.boosting > 0 && !k.air && k.vx * nx + k.vz * nz >= RAM.attack && Math.sin(k.yaw) * nx + Math.cos(k.yaw) * nz >= NOSE;
 }
 
 function knock(target: Fighter, by: Fighter, dx: number, dz: number, speed: number, tick: number) {

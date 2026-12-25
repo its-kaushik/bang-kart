@@ -17,6 +17,12 @@ export const AXIS: Record<Flip, Vector3> = {
 const FLOAT: Record<Flip, number> = { front: .1, back: .34, left: .16, right: .16 };
 /** Radians per second at which a flip that was cut short finds its feet: in the air, and on the ground, where it is urgent. */
 const RECOVER = { air: 9, ground: 17 };
+/**
+ * Controlled flight. The drawn kart keeps to the rules' own attitude. Anything faster than `most`, in radians per second,
+ * is a correction, a reset or a hand-over, and is taken up and eased away at `settle` instead of being shown as a snap.
+ * On the ground it goes at `landed`.
+ */
+const HOLD = { most: 13, settle: 9, landed: 16 } as const;
 /** Turned less than this, a flip that is cut short goes back the way it came. */
 const POINT_OF_RETURN = 2.4;
 
@@ -29,7 +35,7 @@ const speedFor = ({ spring, damper }: Ride) => {
   return w * Math.exp(z / Math.sqrt(1 - z * z) * Math.acos(z));
 };
 
-const UP = new Quaternion(), X = new Vector3(1, 0, 0), q = new Quaternion(), pivot = new Vector3(0, PIVOT, 0);
+const UP = new Quaternion(), X = new Vector3(1, 0, 0), q = new Quaternion(), r = new Quaternion(), pivot = new Vector3(0, PIVOT, 0);
 
 /** Height of the lowest corner of a kart turned by `r` about its middle, measured from where its wheels would be. */
 export function lowest({ x, y, z, w }: Quaternion) {
@@ -60,6 +66,12 @@ export class AirPose {
   /** The flip being drawn and how far round it is, in radians. */
   flip: Flip | null = null;
   angle = 0;
+
+  /** The controlled attitude as it is drawn, without the flip. */
+  readonly held = new Quaternion();
+  private goalHeld = new Quaternion();
+  /** What the drawing still owes the rules after a jump in their attitude. */
+  private owed = new Quaternion();
 
   private p = 0;
   private goal: number | null = null;
@@ -92,9 +104,12 @@ export class AirPose {
     const ride = rideOf(body);
     this.time += dt;
     this.follow(dt, v);
+    this.hold(dt, v);
     const up = !!v?.up, rise = up ? v!.rise : 0;
 
-    const lean = up ? clamp(-rise * .015, -.13, .13) * (calm ? .5 : 1) : 0;
+    // A kart that is being flown shows its own nose, not the path.
+    const flown = 1 - Math.min(1, this.held.angleTo(UP) / .5);
+    const lean = up ? clamp(-rise * .015, -.13, .13) * (calm ? .5 : 1) * (v!.flight?.thrust ? 0 : flown) : 0;
     this.tilt += (lean - this.tilt) * damp(up ? 7 : 16, dt);
     // A kerb does not let the wheels hang.
     this.springs(dt, up ? ride.up * Math.min(1, v!.above / .7) : 0, ride);
@@ -110,7 +125,7 @@ export class AirPose {
     this.nod += ((this.flip ? .28 : up ? clamp(-rise * .022, -.12, .18) : 0) - this.nod) * damp(10, dt);
 
     // Turn: the tilt of the flight path outside the flip itself.
-    this.turn.setFromAxisAngle(X, this.tilt);
+    this.turn.setFromAxisAngle(X, this.tilt).multiply(this.held);
     if (this.flip) this.turn.multiply(q.setFromAxisAngle(AXIS[this.flip], this.angle));
     this.rest.slerp(UP, damp(14, dt));
     this.turn.multiply(this.rest);
@@ -119,13 +134,27 @@ export class AirPose {
     // Near the ground a turned kart rises just enough to clear it.
     lift = Math.max(lift, -lowest(this.turn) - above);
     if (ride.hover) lift += Math.max(-.075, this.ride);
-    this.moved = Math.abs(this.tilt) > 1e-4 || !!this.flip || Math.abs(lift) > 1e-4 || this.rest.w < .99999;
+    this.moved = Math.abs(this.tilt) > 1e-4 || !!this.flip || Math.abs(lift) > 1e-4 || Math.abs(this.rest.w) < .99999 || Math.abs(this.held.w) < .999999;
     this.shift.copy(pivot).applyQuaternion(this.turn).negate().add(pivot);
     this.shift.y += lift;
   }
 
   /** Anything at all is off its resting place. */
   get busy() { return this.moved || this.ride !== 0 || this.squash > 0 || this.shake > 0 || Math.abs(this.seat) > 0; }
+
+  /** Follows the rules' attitude at once, and hides whatever no kart could have turned in one frame. */
+  private hold(dt: number, v: AirView | null) {
+    if (dt <= 0) return;
+    // Back on its wheels the rules are level at once. The drawing takes a moment.
+    q.copy(v?.up && v.flight ? v.flight.attitude : UP);
+    const jump = this.goalHeld.angleTo(q), most = HOLD.most * Math.min(dt, .1) + .02;
+    // The drawing stays where it was, and the difference is owed.
+    if (jump > most) this.owed.copy(this.held).multiply(r.copy(q).invert());
+    this.goalHeld.copy(q);
+    this.owed.slerp(UP, damp(v?.up ? HOLD.settle : HOLD.landed, dt));
+    if (this.owed.angleTo(UP) < .002) this.owed.identity();
+    this.held.copy(this.owed).multiply(this.goalHeld);
+  }
 
   /** Keeps to the rules' progress, smoothly between ticks and through corrections. */
   private follow(dt: number, v: AirView | null) {
@@ -166,6 +195,9 @@ export class AirPose {
 
   reset() {
     this.end();
+    this.held.identity();
+    this.goalHeld.identity();
+    this.owed.identity();
     this.rest.identity();
     this.turn.identity();
     this.shift.set(0, 0, 0);

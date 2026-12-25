@@ -74,6 +74,8 @@ export interface ClientToServer {
   look(look: Look): void;
   /** Host only, and only between matches. */
   map(id: string): void;
+  /** Whether this player's kart turns back to level by itself in the air. On until they say otherwise. Any time, also during a match. */
+  autoLevel(on: boolean): void;
   start(): void;
   /** Host only: back to the lobby, during or after a match. */
   lobby(): void;

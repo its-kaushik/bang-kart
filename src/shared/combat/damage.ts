@@ -1,4 +1,5 @@
 import { cancelDrift } from '../drift';
+import { endFlight } from '../flight';
 import { endFlip } from '../jump';
 import { DRIFT } from '../tuning';
 import { COMBAT, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
@@ -94,6 +95,7 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.vy = f.kart.boosting = f.kart.burst = 0;
   cancelDrift(f.kart);
   endFlip(f.kart);
+  endFlight(f.kart);
   f.kart.boostLock = 1;
   clearWeapon(f);
   clearBurn(f);
@@ -101,7 +103,7 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   const scorer = attacker === f.id ? undefined : fighterById(world, attacker);
   if (!scorer) return;
   scorer.kos++;
-  world.rewards.push({ fighter: scorer.id, reason: 'ko' });
+  world.rewards.push({ fighter: scorer.id, reason: 'ko', ...(scorer.kart.air > 0 && { air: true as const }) });
 }
 
 export function clearWeapon(f: Fighter) {

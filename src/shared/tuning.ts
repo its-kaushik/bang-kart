@@ -174,6 +174,43 @@ export const FLIP = {
   forwardWindow: 0.2,
 } as const;
 
+/** Flying: E in the air pushes along the nose. Gravity is RELIEF.gravity. Speeds are in m/s, turning in rad/s. */
+export const FLIGHT = {
+  /** Fuel per second, and seconds of thrust between one landing and the next. */
+  burn: 37.5,
+  seconds: 2,
+  /** Push along the nose, in m/s². Holding a height takes the nose 43 degrees up. */
+  accel: 32,
+  /** Thrust speeds a kart up no further than this: across, upwards and downwards. A faster kart keeps its speed. */
+  topSpeed: BOOST.topSpeed,
+  climb: 9,
+  dive: 20,
+  /** Highest the wheels can get, above the highest ground on the map. Low enough to stay below the top of every canopy. */
+  ceiling: 4.5,
+  /** Fastest turn with a key held. A whole loop takes about 1.5 seconds, and a roll 1.1. */
+  pitchRate: 4.5,
+  rollRate: 6.5,
+  yawRate: 2.6,
+  /** How quickly turning follows a key, and how quickly it stops without one. */
+  response: 9,
+  settle: 6,
+  /** Levelling with the keys let go: turn rate per radian of tilt, and its limit. */
+  level: 3,
+  levelRate: 2.5,
+} as const;
+
+/** What makes a trick count when the wheels come down. The fuel it pays is in ADRENALINE, in combat/config.ts. */
+export const STUNT = {
+  /** Shortest flight, in seconds, and the least distance from takeoff to landing, in metres. */
+  air: 0.5,
+  travel: 6,
+  /** A turn may be this much short of a full circle, in radians. */
+  slack: 0.2,
+  /** Furthest from level, in pitch or roll, that a landing still counts, and that it is a clean one. */
+  upright: 0.8,
+  clean: 0.3,
+} as const;
+
 export const CAMERA = {
   distance: 6,
   height: 3.5,

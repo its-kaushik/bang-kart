@@ -19,12 +19,16 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3B, Build 01, manual rocket boost**: integrated, tested and merged to `main` in PR #11. Its Railway deploy failed, and the fix is in Build 02's integration. Owner playtest pending.
 - **Phase 3B, Build 02, drift boost and pads**: integrated on `feature/phase-3b-02-integration` and tested as listed in the Build 02 section below. Owner playtest pending. Since merged to `main` in PR #12.
 - **Phase 3B, Build 03, boost ramming, adrenaline and overboost**: integrated and committed on `feature/phase-3b-03-integration`, not merged or deployed. Tested as listed in the Build 03 section below. Owner playtest pending. This is the last build of 3B.1.
-- **Phase 3B, Build 04, jump, double jump and flips**: integrated and committed on `feature/phase-3b-04-integration`, not merged or deployed. Tested as listed in the Build 04 section below. Owner playtest pending. The full regression run waits until after Build 06. Build 05 is not started.
+- **Phase 3B, Build 04, jump, double jump and flips**: integrated and committed on `feature/phase-3b-04-integration`, not merged or deployed. Tested as listed in the Build 04 section below. Owner playtest pending. The full regression run waits until after Build 06.
+- **Phase 3B, Build 05, flight, freestyle, stunt rewards and perfect dodge**: integrated and committed on `feature/phase-3b-05-integration`, not merged or deployed. Tested as listed in the Build 05 section below. Owner playtest pending. Build 06 is not started.
+- **Phase 3B, Build 05.5, movement balancing and refinement**: prepared, nothing implemented. Two branches start from the Build 05 commit: `feature/phase-3b-055-balance` (port 5187) and `feature/phase-3b-055-geometry` (port 5188). Build 05 stays on port 5186 for comparison. The starting points are "Balance, measured but not changed" and "Invisible walls" in the Build 05 section.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
 
-Playtest Build 04 with a friend: **Q**, then **Q** again with W held, then a tap of **W** just before the second **Q**. Judge the 0.2 second window for the front flip, the high jumps off the ship's ramps, and the lower camera at the ends of the underpass. Do not start Build 05 before the owner asks.
+Playtest Build 05 with a friend: tap **Q**, hold **E**, lift the nose with **S**, and roll with **Shift + A/D**. Judge whether flying everywhere beats driving, whether everyone hops for fuel, the 0.08 second dodge, and the invisible walls above double containers. Do not start Build 06 before the owner asks.
+
+Playtest Build 04 with a friend: **Q**, then **Q** again with W held, then a tap of **W** just before the second **Q**. Judge the 0.2 second window for the front flip, the high jumps off the ship's ramps, and the lower camera at the ends of the underpass.
 
 Playtest Build 03 with a friend: ram someone from behind, from the side and head-on while boosting, then hold **W + E** past an empty tank and let go before full heat. Judge the 5 second lockout and whether pads give too much fuel.
 
@@ -43,6 +47,49 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3B · Build 05 · Flight, stunts and perfect dodge (2026-12-25)
+
+Both agents' uncommitted work, combined on `62383ff`. No file was changed by both. The wiring patch, `connect.patch`, applied cleanly and **is already in**. It, the filming script `film.mjs` and the recordings are not committed, and exist only in the `kart-3b05-integration` checkout. Details are in the [rules](phase-3b5/RULES-HANDOFF.md) and [presentation](phase-3b5/HANDOFF.md) handoffs. `PROTOCOL` is now 6, so deploy client and server together. No game code or tuning value was changed in integration.
+
+Added in integration: `e2e/flightMatch.spec.ts`, a `demo` scene in `phase-3b5/film.mjs`, recordings in `phase-3b5/integrated/`, and the flight controls in the README.
+
+### Tests
+
+| Check | State |
+| --- | --- |
+| Type check and production build | Pass |
+| Focused unit tests, 18 files, 371 tests | Pass |
+| Focused network tests, 5 files, 67 tests, up to 200 ms | Pass |
+| Browser: `airView`, `flightView`, `jumpOnline`, 13 tests, up to 150 ms with jitter | Pass |
+| Browser: airborne KO on both maps, at 0 and 150 ms | Pass: paid 30 once, only the scorer is told |
+| Browser: four flying at once, one shooting, one losing the line in the air, a fifth joining | Pass: same state on every page, no landing paid twice |
+| A real Build 04 page against this server | Refused, and told to refresh |
+| Six bodies with six trails, in flight, rolling and landed | Looked at: nothing detached, exhaust against the thrust |
+| Flight sounds after landing, reset, knockout, respawn and pause | Silent |
+| Frame rate | 60 FPS in practice with each body, and about 60 on each of four pages flying at once, on this laptop |
+
+Not run: the full suites, by instruction. Not judged by a person: feel and sound. Not tested on a real network.
+
+### Balance, measured but not changed
+
+Simulated with simple scripted pilots on open ground, so these show direction rather than exact numbers.
+
+- **Stunt farming pays.** Hopping with a barrel roll nonstop earns about 12 fuel a second at full driving speed. Ordinary recovery is 5. If this spoils play, lower `ADRENALINE.stunt` or pay less for repeats.
+- **Flying beats driving.** Fly, roll, land and repeat averaged 32 m/s, against 24 for boosting on the ground, and was in the air 79% of the time. The roll rewards pay most of the fuel.
+- **Few weapons reach a flying kart.** From the ground, rocket, machine gun and flamethrower hit karts up to about 1 m, and the grenade up to about 2.5 m. That script was above 1.7 m for about half the time.
+- **Perfect dodge is narrow at every range.** It pays for about 5 ticks (0.08 s), 10 to 14 ticks before impact, from 15 to 60 m. Closer than 15 m it is all but impossible. Delay does not shrink it, because the page runs ahead of the server, but it shortens the warning: a rocket from 30 m is seen about 34 ticks ahead at 0 ms, 27 at 100 ms and 21 at 200 ms. Expect it to be mostly luck. `DODGE.window` makes it wider.
+
+### Invisible walls
+
+- **Depot 07**: the eight double containers stop a kart up to the 7.1 m ceiling, 1.9 m above their visible top. This is the one players will notice. Suggested: make their roofs `land`.
+- **Bellshot Bay**: the lighthouse, palm fort, fish market and dry dock do the same for 2.7 m above their 7.7 m collision height. Their models may be taller in places.
+- The outer walls hold at every height on both maps. That has to stay, and may deserve a visible effect.
+
+### Known
+
+- Dedicated recordings are missing for: air rocket lighting, sustained air thrust, air roll, thrust used up, stunt landed, perfect landing, perfect dodge and airborne KO. Existing sounds stand in.
+- Build 06 needs a second control byte for F, and so another `PROTOCOL`.
 
 ## Phase 3B · Build 04 · Jump, double jump and flips (2026-12-25)
 

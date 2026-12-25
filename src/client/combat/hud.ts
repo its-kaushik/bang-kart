@@ -2,7 +2,9 @@ import './hud.css';
 import { COMBAT, type WeaponId } from '../../shared/combat/config';
 import type { Fighter } from '../../shared/combat/types';
 import { AirGauge } from '../air/gauge';
-import type { AirView } from '../air/view';
+import type { FlightNews } from '../air/news';
+import { Stunts } from '../air/stunts';
+import type { AirView, Flip } from '../air/view';
 import { BoostMeter } from '../boost/meter';
 import { Rewards, type RewardReason } from '../boost/rewards';
 import { readBoost, type ReadBoost } from '../boost/view';
@@ -31,6 +33,7 @@ export class CombatHud {
   private rewards = new Rewards();
   private heat = new HeatGauge();
   private air = new AirGauge();
+  private stunts = new Stunts();
   /** Where the boost meter gets its numbers. Tests and previews may replace it. */
   boost: ReadBoost = readBoost;
   /** Whether low health is speeding up your fuel. Tests and previews may replace it too. */
@@ -50,7 +53,7 @@ export class CombatHud {
     this.find('.gear').append(this.meter.root);
     this.meter.root.append(this.rewards.root);
     this.gauge.root.append(this.heat.root, this.air.root);
-    this.root.append(this.gauge.root);
+    this.root.append(this.gauge.root, this.stunts.root);
     this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
     this.root.hidden = false;
   }
@@ -103,6 +106,17 @@ export class CombatHud {
     if (share > 0) this.meter.surge();
   }
 
+  /** You turned right over in the air. Whether it pays is not known yet. */
+  tried(trick: Flip, times: number) {
+    this.stunts.tried(trick, times);
+  }
+
+  /** The rules paid for something you did in the air. */
+  flew(news: FlightNews) {
+    this.stunts.confirmed(news);
+    if (news.fuel > 0) this.meter.surge();
+  }
+
   /** Lingering burn: a steady low glow rather than a hit. */
   smoulder() {
     this.edge = Math.max(this.edge, 0.3);
@@ -119,6 +133,7 @@ export class CombatHud {
     this.rewards.reset();
     this.heat.reset();
     this.air.reset();
+    this.stunts.reset();
     this.meter.reset();
   }
 
@@ -143,7 +158,8 @@ export class CombatHud {
     this.heat.update(heat, dt, trying, boost ?? undefined);
     this.rewards.update(dt);
     this.gauge.update(drift, dt);
-    this.air.update(f.alive ? air : null, dt);
+    this.air.update(f.alive ? air : null, dt, boost);
+    this.stunts.update(dt);
     const burning = f.alive && f.burn > 0;
     if (this.changed('burn', String(burning))) this.find('.health').classList.toggle('burning', burning);
 

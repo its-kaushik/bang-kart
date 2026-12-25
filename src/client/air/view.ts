@@ -1,6 +1,7 @@
 import { flipOf } from '../../shared/jump';
 import type { KartState } from '../../shared/kart';
 import { FLIP } from '../../shared/tuning';
+import { readFlight, type FlightRules, type ReadFlight } from './flight';
 import { AirWatch, type AirCue } from './watch';
 
 /** Which way a kart goes over. Left and right are the driver's own. */
@@ -25,6 +26,8 @@ export interface AirView extends AirRules {
   /** Metres from the wheels to whatever is under them, and how steep that is, as rise per metre towards +x. */
   above: number;
   slope: number;
+  /** Controlled flight, or null while the rules have none. */
+  flight?: FlightRules | null;
 }
 export type ReadAir = (k: KartState) => AirRules;
 
@@ -42,13 +45,21 @@ interface Entry { view: AirView | null; watch: AirWatch; cue: AirCue | null }
 /** The air state of every kart, read once per drawn frame so that pose, effects, camera and gauge all show the same thing. */
 export class Airs {
   private now = new Map<number, Entry>();
-  constructor(private read: ReadAir = readAir) {}
+  constructor(private read: ReadAir = readAir, private fly: ReadFlight = readFlight) {}
 
-  /** `above` and `slope` are of the surface under where the kart is drawn. */
-  update(dt: number, id: number, k: KartState, above: number, slope: number, alive: boolean): Entry {
+  /**
+   * `above` and `slope` are of the surface under where the kart is drawn. `from` is the kart a tick earlier, and `alpha`
+   * how far between the two it is drawn. Attitudes are blended as rotations: angles in between would go the long way round.
+   */
+  update(dt: number, id: number, k: KartState, above: number, slope: number, alive: boolean, from: KartState | null = null, alpha = 1): Entry {
     let e = this.now.get(id);
     if (!e) this.now.set(id, e = { view: null, watch: new AirWatch(), cue: null });
-    e.view = alive ? { ...this.read(k), above: Math.max(0, above), slope } : null;
+    const flight = alive ? this.fly(k) : null, was = flight && from ? this.fly(from) : null;
+    if (flight && was) {
+      flight.attitude.copy(was.attitude.slerp(flight.attitude, alpha));
+      flight.push.lerpVectors(was.push, flight.push, alpha).normalize();
+    }
+    e.view = alive ? { ...this.read(k), above: Math.max(0, above), slope, flight } : null;
     e.cue = e.watch.step(dt, e.view);
     return e;
   }

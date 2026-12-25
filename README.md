@@ -39,6 +39,8 @@ Drive nose first into another kart while boosting to ram it. The faster you clos
 
 Press **Q** to jump, and again in the air to jump higher, once per flight. In the air, **A** or **D** with **Q** is a barrel roll and **S** with **Q** a backflip. For a front flip, tap **W** in the air just before **Q**: W held down from driving does not count, so Q then is a plain double jump.
 
+Hold **E** in the air to fly where the nose points, for up to two seconds per flight. Only landing gives that back. **S** lifts the nose and a fresh press of **W** lowers it, **A** and **D** turn, and **Shift** with **A** or **D** rolls. The kart levels itself when you let go. To turn that off, untick **Level the kart by itself in the air** in the menu. Land flips and rolls upright, or jump clear of a rocket at the last moment, to earn fuel.
+
 Hold **Shift** while turning to drift, and let go for a free boost. The longer the drift, the longer the boost: blue sparks after 0.6 seconds, orange after 1.2 and purple after 2. Keep the throttle down to use it. Hitting something loses the charge. Energy pads on the floor refill the tank: small ones add 20%, large ones fill it.
 
 Drive through a **?** crate to get a random weapon, then use it with **Space**. You carry one weapon at a time. Crates return after five seconds. Five dummies take damage, explode and come back. They only shoot when you ask them to.

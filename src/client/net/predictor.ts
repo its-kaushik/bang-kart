@@ -3,13 +3,13 @@ import { addFighter, changeMap, createWorld, stepWorld } from '../../shared/comb
 import type { KartState } from '../../shared/kart';
 import type { ArenaMap } from '../../shared/map';
 import { DEFAULT_MAP, findMap } from '../../shared/maps';
-import { clamp } from '../../shared/math';
+import { clamp, wrapAngle } from '../../shared/math';
 import { decodeWorld } from '../../shared/net/codec';
 import { NET } from '../../shared/net/config';
 import { DROPPED, inputAt, STEER_BITS } from '../../shared/net/rules';
 import { SIM } from '../../shared/tuning';
 
-export interface Offset { x: number; y: number; z: number; yaw: number }
+export interface Offset { x: number; y: number; z: number; yaw: number; /** In radians, like `KartState.pitch` and `roll`. */ pitch: number; roll: number }
 
 /** How long a guessed event waits for the server to confirm it, in ms. */
 const CLAIM = 1500;
@@ -127,7 +127,7 @@ export class Predictor {
   /** `rtt` in ms. `waiting` and `missed` are the server's view of our inputs. */
   receive(data: ArrayBuffer, waiting: number, missed: number, firstEvent: number, events: readonly CombatEvent[], rtt: number, now: number) {
     const { world, stats } = this;
-    const before = new Map(world.fighters.map((f) => [f.id, { x: f.kart.x, y: f.kart.y, z: f.kart.z, yaw: f.kart.yaw, alive: f.alive }]));
+    const before = new Map(world.fighters.map((f) => [f.id, { x: f.kart.x, y: f.kart.y, z: f.kart.z, yaw: f.kart.yaw, pitch: f.kart.pitch, roll: f.kart.roll, alive: f.alive }]));
     let goal = world.tick;
     decodeWorld(data, world, this.bits, (id) => (id === this.me.id ? this.me : { ...structuredClone(this.me), id }));
     this.serverTick = world.tick;
@@ -157,10 +157,11 @@ export class Predictor {
       if (!old) continue;
       const [dx, dy, dz, dyaw] = [f.kart.x - old.x, f.kart.y - old.y, f.kart.z - old.z, f.kart.yaw - old.yaw];
       const size = Math.hypot(dx, dy, dz);
-      const o = this.offsets.get(f.id) ?? { x: 0, y: 0, z: 0, yaw: 0 };
+      const o = this.offsets.get(f.id) ?? { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+      const [dpitch, droll] = [wrapAngle(f.kart.pitch - old.pitch), wrapAngle(f.kart.roll - old.roll)];
       this.onShift(f, dx, dy, dz, dyaw);
       if (!wasStarted || !old.alive || !f.alive || size > (f === this.me ? NET.snapDistance : NET.otherSnapDistance) || Math.abs(dyaw) > 2) this.offsets.delete(f.id);
-      else this.offsets.set(f.id, { x: o.x - dx, y: o.y - dy, z: o.z - dz, yaw: o.yaw - dyaw });
+      else this.offsets.set(f.id, { x: o.x - dx, y: o.y - dy, z: o.z - dz, yaw: o.yaw - dyaw, pitch: wrapAngle(o.pitch - dpitch), roll: wrapAngle(o.roll - droll) });
       if (f === this.me && f.alive && old.alive && wasStarted && size > NET.noticeable) {
         stats.corrections++;
         stats.largest = Math.max(stats.largest, size);
@@ -310,7 +311,9 @@ export class Predictor {
       o.y *= keep;
       o.z *= keep;
       o.yaw *= keep;
-      if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) + Math.abs(o.yaw) < 1e-4) this.offsets.delete(id);
+      o.pitch *= keep;
+      o.roll *= keep;
+      if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) + Math.abs(o.yaw) + Math.abs(o.pitch) + Math.abs(o.roll) < 1e-4) this.offsets.delete(id);
     }
   }
 }

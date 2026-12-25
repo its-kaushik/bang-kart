@@ -9,9 +9,11 @@ const remember = (v: boolean) => { try { localStorage.setItem(HIDDEN_KEY, v ? '1
 const KEYS: [string[], string][] = [
   [['WASD', 'Arrows'], 'Drive'],
   [['Shift'], 'Drift (hold in a turn)'],
-  [['E'], 'Boost (hold)'],
+  [['E'], 'Boost (hold), also in the air'],
   [['Q'], 'Jump, again to double jump'],
   [['WASD', 'Q'], 'Air flip (tap W, don\'t hold)'],
+  [['WASD'], 'In the air: pitch and turn'],
+  [['Shift', 'A', 'D'], 'In the air: roll'],
   [['Space'], 'Use weapon'],
 ];
 
@@ -21,7 +23,7 @@ export const howToPlay = () => [
   h('p', { class: 'charges' }, 'Let go of Shift for a free boost: ', h('i', {}, 'Blue'), h('i', {}, 'Orange'), h('i', {}, 'Purple')),
   h('p', {}, 'Longer drifts boost longer. Energy pads refill E.'),
   h('p', {}, 'Hold E past empty to overboost. Overheat, and you lose all boost for 5 seconds.'),
-  h('p', {}, 'Ram rivals while boosting to earn fuel.'),
+  h('p', {}, 'Earn fuel: ram rivals while boosting, land flips and rolls upright, or jump clear of a rocket.'),
   h('p', {}, 'Find a crate. Most KOs wins. Fewer deaths breaks a tie.'),
 ];
 

@@ -1,7 +1,7 @@
 import { BAT, MACHINE_GUN, ROCKET } from '../../shared/combat/config';
 import './audio.css';
 import { voiceByKey, VOICES, type VoiceCue } from './catalog';
-import { AIR_CUES } from './airSounds';
+import { AIR_CUES, FLIGHT_CUES } from './airSounds';
 import { button, slider } from './controls';
 import { DRIFT_CUES } from './driftSounds';
 import { GAME_SOUNDS, MAP_SOUNDS } from './gameSounds';
@@ -19,6 +19,9 @@ const RAM_NAMES: Record<keyof typeof RAM_CUES, string> = {
 };
 const AIR_NAMES: Record<keyof typeof AIR_CUES, string> = {
   jump: 'Jump', double: 'Double jump', flipFront: 'Front flip', flipBack: 'Backflip', flipRoll: 'Barrel roll', landLight: 'Light landing', landHeavy: 'Heavy landing',
+};
+const FLIGHT_NAMES: Record<keyof typeof FLIGHT_CUES, string> = {
+  ignite: 'Air rocket lights', dry: 'Air thrust used up', stunt: 'Stunt landed', stuntDouble: 'Double rotation landed', perfect: 'Perfect landing', dodge: 'Perfect dodge', airKo: 'Airborne KO',
 };
 const heading = (text: string) => Object.assign(document.createElement('h3'), { textContent: text });
 
@@ -83,7 +86,8 @@ export class AudioTestPanel {
     ram.append(...Object.entries(RAM_CUES).map(([id, cues]) => cue(RAM_NAMES[id as keyof typeof RAM_CUES], cues)));
     const air = document.createElement('div');
     air.className = 'mixes';
-    air.append(...Object.entries(AIR_CUES).map(([id, cues]) => cue(AIR_NAMES[id as keyof typeof AIR_CUES], cues)));
+    air.append(...Object.entries(AIR_CUES).map(([id, cues]) => cue(AIR_NAMES[id as keyof typeof AIR_CUES], cues)),
+      ...Object.entries(FLIGHT_CUES).map(([id, cues]) => cue(FLIGHT_NAMES[id as keyof typeof FLIGHT_CUES], cues)));
     const game = document.createElement('div');
     game.className = 'rows';
     for (const [key, s] of Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS })) {
@@ -97,7 +101,7 @@ export class AudioTestPanel {
       audio.settings.change((s) => { s.trim = {}; });
       for (const show of this.shows) show(1);
     });
-    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Drift and boost pads'), drift, heading('Ramming and heat'), ram, heading('Jumping'), air, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
+    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Drift and boost pads'), drift, heading('Ramming and heat'), ram, heading('Jumping and flying'), air, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
     document.body.append(this.root);
     // Buttons and sliders give focus back, so Space and arrows keep driving the kart.
     this.root.addEventListener('click', (e) => { if (!(e.target instanceof HTMLSelectElement)) (document.activeElement as HTMLElement | null)?.blur(); });

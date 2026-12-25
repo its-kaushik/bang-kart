@@ -5,6 +5,8 @@ import { forwardSpeed, sideSpeed, type KartInput, type KartState } from '../../s
 import { meetsKart } from '../../shared/relief';
 import { HANDLING as H } from '../../shared/tuning';
 import { landingForce, type AirView } from '../air/view';
+import { FlightWatch } from '../air/flightWatch';
+import { readNews, type FlightNews } from '../air/news';
 import { AirWatch } from '../air/watch';
 import type { BodyId } from '../bodies';
 import { Ignition } from '../boost/ignition';
@@ -15,7 +17,7 @@ import type { HeatView } from '../heat/view';
 import { HeatWatch } from '../heat/watch';
 import { severityOf, type RamView } from '../ram/view';
 import { isElimination, isTrail, KEEPS, type EliminationId } from '../flair';
-import { AIR_CUES, AIR_RIVAL, AIR_WIND, FLIP_CUE, LANDS, type AirCueId } from './airSounds';
+import { AIR_CUES, AIR_RIVAL, AIR_WIND, FLIGHT_CUES, FLIGHT_LOOPS, FLIGHT_RIVAL, FLIGHT_WIND, FLIP_CUE, LANDS, type AirCueId, type FlightCueId } from './airSounds';
 import { BITE, CHARGE_HUM, DRIFT_CUES, RELEASE_KICK, RIVAL_RANGE, type DriftCueId } from './driftSounds';
 import { blend, ENGINES, MOST_LAYERS, shift, targetRevs } from './engines';
 import type { GameSoundKey } from './gameSounds';
@@ -35,7 +37,7 @@ const SURFACES = {
   timber: { light: 'wood_tap', heavy: 'wood_crash', bullet: 'gun_hit_wood' },
 } as const;
 /** Ticks before the same thing may sound again. */
-const GAP = { wall: 12, bump: 10, hurt: 8, confirm: 5, blocked: 6, flair: 6, ram: 20, reward: 9, locked: 20, air: 5 };
+const GAP = { wall: 12, bump: 10, hurt: 8, confirm: 5, blocked: 6, flair: 6, ram: 20, reward: 9, locked: 20, air: 5, flight: 12 };
 
 const ramp = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)));
 /** Slight changes of pitch stop repeated sounds from feeling mechanical. */
@@ -46,7 +48,7 @@ const STOCK_THRUST = { key: 'afterburner', gain: 0.7, rate: 0.82 };
 /** A boost starts loud and high, then settles into its loop. It is one sound throughout, so it can never play twice. */
 const KICK = { gain: 0.55, rate: 0.4 };
 
-interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean; ignition: Ignition; drift: DriftWatch; bite: number; heat: HeatWatch; tried: boolean; air: AirWatch }
+interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean; ignition: Ignition; drift: DriftWatch; bite: number; heat: HeatWatch; tried: boolean; air: AirWatch; flight: FlightWatch }
 /** What someone has equipped, and how hard they are boosting, from 0 to 1. */
 export interface FlairNow { trail: string; elimination: string; boost: number; /** Left out, or null, while the rules have no drift charge. */ drift?: DriftView | null; /** The same for heat. */ heat?: HeatView | null; /** The same for a jump. */ air?: AirView | null }
 interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined; flair(f: Fighter): FlairNow }
@@ -63,7 +65,7 @@ export class GameAudio {
 
   private rig(f: Fighter) {
     let r = this.rigs.get(f.id);
-    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false, ignition: new Ignition(), drift: new DriftWatch(), bite: 0, heat: new HeatWatch(), tried: false, air: new AirWatch() });
+    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false, ignition: new Ignition(), drift: new DriftWatch(), bite: 0, heat: new HeatWatch(), tried: false, air: new AirWatch(), flight: new FlightWatch() });
     return r;
   }
 
@@ -107,6 +109,44 @@ export class GameAudio {
   airCue(id: AirCueId, at: At = null, loudness = 1) {
     const { range, gain: far } = AIR_RIVAL;
     for (const { key, gain, rate } of AIR_CUES[id]) this.play(key, at, at ? { gain: gain * loudness * far, rate: rate * vary(0.03), range } : { gain: gain * loudness, rate: rate * vary(0.03) });
+  }
+
+  /** One of the sounds of flying, through the same volume, distance and limits. */
+  flightCue(id: FlightCueId, at: At = null) {
+    const { range, gain: far } = FLIGHT_RIVAL;
+    for (const { key, gain, rate } of FLIGHT_CUES[id]) this.play(key, at, at ? { gain: gain * far, rate: rate * vary(0.02), range } : { gain, rate: rate * vary(0.02) });
+  }
+
+  /** The rocket lighting and running out in the air, and the rush of a roll. */
+  private aloft(f: Fighter, r: Rig, air: AirView | null, dt: number, silent: boolean, at: At) {
+    const id = `kart${f.id}`, mine = f === this.me, far = mine ? 1 : FLIGHT_RIVAL.gain;
+    // Steps on through a pause as well, so that resuming brings no old news.
+    for (const cue of r.flight.step(dt, air)) {
+      if (silent || cue.kind === 'trick') continue;
+      // Only the driver needs to know that it ran out.
+      if (cue.kind === 'dry' ? mine : mine || this.due('flight ignite', GAP.flight)) this.flightCue(cue.kind, at);
+    }
+    const flight = air?.up && !silent ? air.flight : null, { thrust, roll } = FLIGHT_LOOPS;
+    const whirl = flight ? ramp(r.flight.spin, roll.from, roll.to) : 0;
+    this.audio.stream(`${id}.jet`, thrust.key, { gain: thrust.gain * (flight?.thrust ?? 0) * far, rate: thrust.rate, at });
+    this.audio.stream(`${id}.whirl`, roll.key, { gain: roll.gain * whirl * far, rate: roll.rate[0] + (roll.rate[1] - roll.rate[0]) * whirl, at });
+  }
+
+  /** The rules paid for something you did in the air. */
+  private flew(news: FlightNews) {
+    const at = this.at(news.fighter);
+    if (at) {
+      // Someone else's reward is their own business. The rocket cutting past them is not.
+      const [whoosh] = FLIGHT_CUES.dodge;
+      if (news.kind === 'dodge') this.play(whoosh.key, at, { gain: whoosh.gain * AIR_RIVAL.gain, rate: whoosh.rate, range: AIR_RIVAL.range });
+      return;
+    }
+    if (news.kind === 'dodge') this.flightCue('dodge');
+    else if (news.kind === 'airKo') { if (news.fuel > 0 && this.due('reward', GAP.reward)) this.flightCue('airKo'); }
+    else {
+      this.flightCue(news.trick === 'double' ? 'stuntDouble' : 'stunt');
+      if (news.clean) this.flightCue('perfect');
+    }
   }
 
   /** Jumps and landings, once each. Rivals who jump together make one sound, not a volley. */
@@ -180,7 +220,8 @@ export class GameAudio {
   }
 
   private hear(e: CombatEvent) {
-    const me = this.me.id;
+    const me = this.me.id, news = readNews(e);
+    if (news) return this.flew(news);
     switch (e.type) {
       case 'pickup': this.play('crate_pickup', this.at(e.fighter), { range: 18 }); break;
       case 'padTaken': this.padTaken(this.world.pads[e.pad].kind, e.fighter); break;
@@ -266,7 +307,7 @@ export class GameAudio {
 
   private stop(id: number) {
     this.stopEngine(`kart${id}`);
-    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail', 'charge', 'roar', 'shudder', 'hiss']) this.audio.stopStream(`kart${id}.${part}`);
+    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail', 'charge', 'roar', 'shudder', 'hiss', 'jet', 'whirl']) this.audio.stopStream(`kart${id}.${part}`);
     this.audio.stopEffect(`ko${id}`);
   }
 
@@ -338,6 +379,7 @@ export class GameAudio {
     const localPan = -0.35 * Math.tanh(lateral / 5);
     const { trail, boost, drift = null, heat = null, air = null } = this.from.flair(f);
     this.leap(f, r, air, dt, silent, at);
+    this.aloft(f, r, air, dt, silent, at);
     // Steps on through a pause as well, so that resuming brings no old news.
     const news = r.drift.step(dt, drift);
     r.bite = news?.kind === 'start' ? 1 : Math.max(0, r.bite - dt / BITE.seconds);
@@ -359,7 +401,7 @@ export class GameAudio {
     this.audio.stream(`${id}.shield`, 'shield_hum', { gain: on * Number(f.shield > 0), at });
     if (mine) {
       const fast = ramp(Math.abs(speed), 7, H.topSpeed);
-      this.audio.stream('wind', 'wind', { gain: on * Math.min(1, fast ** 1.5 + (flying ? AIR_WIND * ramp(air?.above ?? 0, 0.3, 1.5) : 0)), rate: 0.91 + 0.18 * fast, bus: 'engine' });
+      this.audio.stream('wind', 'wind', { gain: on * Math.min(1, fast ** 1.5 + (flying ? (AIR_WIND + FLIGHT_WIND * (air?.flight?.thrust ?? 0)) * ramp(air?.above ?? 0, 0.3, 1.5) : 0)), rate: 0.91 + 0.18 * fast, bus: 'engine' });
     }
   }
 

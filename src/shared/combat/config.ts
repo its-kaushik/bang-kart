@@ -58,10 +58,19 @@ export const PADS: Record<PadKind, { radius: number; fuel: number; cooldown: num
 export const ADRENALINE = {
   /** Fuel for a weapon knockout, a perfect bat return and a boost ram. */
   reward: { ko: 30, deflect: 20, ram: 15 },
+  /** For a weapon knockout scored while off the ground. Paid instead of `ko`, never on top. */
+  airKo: 30,
+  /** Tricks, paid on landing. `double` is for two whole turns or more, and replaces the others. `clean` comes on top of any. */
+  stunt: { front: 5, back: 10, roll: 10, double: 20, clean: 5 },
+  /** Jumping or flipping out of the way of a rocket. See DODGE. */
+  dodge: 15,
   /** At this health or less, fuel comes back at `recover` a second instead of BOOST.recover. */
   lowHp: 25,
   recover: 7,
 } as const;
+
+/** A perfect dodge. The rocket has to have been going to hit within `window` seconds, and then miss the hit volume by `clearance` metres at most. */
+export const DODGE = { window: 0.25, clearance: 0.5 } as const;
 
 export const ROCKET = {
   ammo: 1,

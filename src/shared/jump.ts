@@ -1,4 +1,5 @@
 import { cancelDrift } from './drift';
+import { countFlip, judgeLanding, takeOff } from './flight';
 import type { KartEvents, KartInput, KartState } from './kart';
 import { clamp } from './math';
 import { BOOST, FLIP, HANDLING, JUMP, RAM, SIM } from './tuning';
@@ -23,11 +24,14 @@ function aim(k: KartState, input: KartInput): number {
   if (input.dropped) {
     // W has to be seen up before it counts as a fresh press again.
     k.aim = 1;
-    k.lean = 0;
+    k.lean = k.dive = 0;
     return 0;
   }
   const now = Number(input.throttle) | Number(input.brake) << 1 | Number(input.steer < 0) << 2 | Number(input.steer > 0) << 3;
   const fresh = now & ~(k.aim & 15);
+  // For as long as that press lasts, W also pushes the nose down.
+  if (!k.air || !(now & 1)) k.dive = 0;
+  else if (fresh & 1) k.dive = 1;
   if (!k.air) k.lean = 0;
   else if (fresh & 1) k.lean = FORWARD;
   else if (k.lean) k.lean--;
@@ -40,7 +44,7 @@ function aim(k: KartState, input: KartInput): number {
 
 /** Turns a press of Q into a jump, a second jump or a flip. Runs once per tick for a kart in play, before anything else moves it. */
 export function stepJump(k: KartState, input: KartInput, ev: KartEvents) {
-  ev.leap = ev.landed = 0;
+  ev.leap = ev.landed = ev.trick = ev.clean = 0;
   const pressed = !!input.jump && !input.dropped && !k.jumpHeld;
   // Keys that were taken away have to be seen up before they count again.
   k.jumpHeld = Number(!!input.jump || !!input.dropped);
@@ -52,7 +56,7 @@ export function stepJump(k: KartState, input: KartInput, ev: KartEvents) {
   if (!k.air) {
     if (waiting) return;
     k.vy = JUMP.speed + Math.max(0, k.vy) * JUMP.climb;
-    k.air = 1;
+    takeOff(k);
     cancelDrift(k);
     ev.leap = 1;
   } else if (k.airActions > 0) {
@@ -70,6 +74,8 @@ export function stepJump(k: KartState, input: KartInput, ev: KartEvents) {
 function flip(k: KartState, kind: FlipKind) {
   k.flip = FLIPS.indexOf(kind) + 1;
   k.flipTime = 0;
+  // This press of W was for the flip. Held on, it does not push the nose down afterwards.
+  k.dive = 0;
   k.vy = Math.max(k.vy, FLIP.lift);
   const [fx, fz] = [Math.sin(k.yaw), Math.cos(k.yaw)];
   const [dx, dz] = { front: [fx, fz], back: [-fx, -fz], left: [fz, -fx], right: [-fz, fx] }[kind];
@@ -85,19 +91,22 @@ function flip(k: KartState, kind: FlipKind) {
 
 /** One tick of a flip. It ends by itself after a full turn. */
 export function stepFlip(k: KartState) {
-  if (k.flip && ++k.flipTime >= SPIN) endFlip(k);
+  if (!k.flip || ++k.flipTime < SPIN) return;
+  countFlip(k, k.flip);
+  endFlip(k);
 }
 export function endFlip(k: KartState) {
   k.flip = k.flipTime = 0;
 }
 
-/** Wheels down on something that counts as ground, itself rising at `rise` under a kart going uphill. The only thing that gives a jump back. */
+/** Wheels down on something that counts as ground, itself rising at `rise` under a kart going uphill. The only thing that gives a jump and the thrust back. */
 export function touchDown(k: KartState, ev: KartEvents, rise = 0) {
   // Never quite zero, which would mean that nothing landed.
   ev.landed = Math.max(0.1, rise - k.vy);
   k.vy = k.air = 0;
   k.airActions = 1;
   k.jumpWait = COOLDOWN;
+  judgeLanding(k, ev);
   endFlip(k);
   // Faster than the engine allows: ease off the way a ram does, instead of losing the extra speed at once.
   const forward = k.vx * Math.sin(k.yaw) + k.vz * Math.cos(k.yaw);

@@ -12,7 +12,7 @@ const listen = (page: Page) => page.evaluate(() => {
   audio.effect = function (key: string, at: any, shape: any) { w.heard.push(`${key}${at ? '*' : ''}`); return effect.apply(this, [key, at, shape]); };
   let last: number | null = null;
   const look = () => {
-    const gauge = [...document.querySelectorAll<HTMLElement>('#hud .air')].find((e) => e.offsetParent);
+    const gauge = [...document.querySelectorAll<HTMLElement>('#hud .air .act')].find((e) => e.offsetParent);
     if (gauge?.classList.contains('on') && w.said.at(-1) !== gauge.dataset.mode) w.said.push(gauge.dataset.mode);
     const y = kartDev.state().camera[1];
     if (last !== null) w.camera.step = Math.max(w.camera.step, Math.abs(y - last));

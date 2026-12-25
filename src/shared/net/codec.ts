@@ -1,6 +1,7 @@
 import type { WeaponId } from '../combat/config';
 import type { Fighter, Fire, Mine, Pickup, Projectile, RamPair, World } from '../combat/types';
 import { ITEM_IDS } from '../combat/weapons';
+import { AT_REST, endFlight } from '../flight';
 import { createEvents, createKart } from '../kart';
 
 /**
@@ -44,7 +45,10 @@ type Fields<T> = readonly (readonly [keyof T & string, Kind])[];
 const KART: Fields<Fighter['kart']> = [['x', 'f32'], ['z', 'f32'], ['yaw', 'f32'], ['vx', 'f32'], ['vz', 'f32'], ['yawRate', 'f32'], ['steer', 'f32'], ['grip', 'f32'], ['y', 'f32'], ['vy', 'f32'], ['air', 'u8'],
   ['fuel', 'f32'], ['boosting', 'u8'], ['boostWait', 'u8'], ['boostLock', 'u8'], ['drift', 'u8'], ['driftGap', 'u8'], ['burst', 'u8'],
   ['heat', 'f32'], ['overheat', 'u16'], ['reserve', 'u8'], ['shoved', 'u8'],
-  ['airActions', 'u8'], ['jumpWait', 'u8'], ['jumpHeld', 'u8'], ['aim', 'u8'], ['lean', 'u8'], ['flip', 'u8'], ['flipTime', 'u8']];
+  ['airActions', 'u8'], ['jumpWait', 'u8'], ['jumpHeld', 'u8'], ['aim', 'u8'], ['lean', 'u8'], ['flip', 'u8'], ['flipTime', 'u8'], ['autoLevel', 'u8']];
+/** Only sent for a kart in the air. On the ground these are all as in AT_REST. */
+const FLIGHT: Fields<typeof AT_REST> = [['pitch', 'f32'], ['roll', 'f32'], ['pitchRate', 'f32'], ['rollRate', 'f32'], ['airThrust', 'f32'], ['dive', 'u8'],
+  ['airTime', 'u8'], ['fromX', 'f32'], ['fromZ', 'f32'], ['spunPitch', 'f32'], ['spunRoll', 'f32'], ['fronts', 'u8'], ['backs', 'u8'], ['rolls', 'u8'], ['spoilt', 'u8']];
 const FIGHTER: Fields<Fighter> = [
   ['id', 'u32'], ['hp', 'f32'], ['respawn', 'u16'], ['protection', 'u8'], ['ammo', 'u16'], ['cooldown', 'u8'], ['shield', 'u16'],
   ['heat', 'u16'], ['swing', 'u8'], ['uses', 'u16'], ['burn', 'u8'], ['burnFrom', 'u32'], ['trailing', 'u8'], ['kos', 'u16'], ['deaths', 'u16'],
@@ -72,6 +76,7 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
   for (const f of world.fighters) {
     write(w, FIGHTER, f);
     write(w, KART, f.kart);
+    if (f.kart.air) write(w, FLIGHT, f.kart);
     w.put('u8', FLAGS.reduce((sum, key, i) => sum | Number(f[key]) << i, 0));
     w.put('u8', f.weapon ? ITEM_IDS.indexOf(f.weapon) + 1 : 0);
     w.put('u8', bits.get(f.id) ?? 0);
@@ -129,6 +134,8 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
     const f = world.fighters.find((o) => o.id === id) ?? make(id);
     read(r, FIGHTER, f);
     read(r, KART, f.kart);
+    if (f.kart.air) read(r, FLIGHT, f.kart);
+    else endFlight(f.kart);
     const flags = r.get('u8');
     FLAGS.forEach((key, i) => { f[key] = (flags >> i & 1) === 1; });
     const weapon = r.get('u8');

@@ -1,5 +1,5 @@
 import type { Scene, WebGLRenderer } from 'three';
-import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Object3D, ShaderMaterial, SphereGeometry, Color } from 'three';
+import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Object3D, Quaternion, ShaderMaterial, SphereGeometry, Color, Vector3 } from 'three';
 import { BAT, FLAMETHROWER, GRENADE, HORN, LANDMINE, ticks } from '../../shared/combat/config';
 import { fighterById } from '../../shared/combat/damage';
 import { predictGrenade } from '../../shared/combat/projectiles';
@@ -13,6 +13,11 @@ import type { Look } from '../../shared/net/looks';
 import { clamp, damp, lerp } from '../../shared/math';
 import { BOOST, SIM } from '../../shared/tuning';
 import { AirFx } from '../air/airFx';
+import { FlightFx } from '../air/flightFx';
+import { FlightWatch } from '../air/flightWatch';
+import { NearMisses } from '../air/nearMiss';
+import { readNews, type FlightNews } from '../air/news';
+import { landingSpot, LAND_RING } from '../air/landingSpot';
 import { LandingMark } from '../air/landingMark';
 import { Airs, landingForce } from '../air/view';
 import { readBoost } from '../boost/view';
@@ -42,6 +47,7 @@ import { CameraShake } from './shake';
 export interface Livery { paint: number; accent: number }
 
 const MUZZLE = 1;
+const LEVEL = new Quaternion();
 const BAT_ZONE = { reach: BAT.reach, halfAngle: BAT.halfArc };
 const HORN_ZONE = { reach: HORN.range, halfAngle: HORN.halfAngle };
 const ARC_DOTS = 12;
@@ -96,6 +102,7 @@ export class CombatView {
   private dots: InstancedMesh;
   private arc = Array.from({ length: ARC_DOTS }, () => ({ x: 0, y: 0, z: 0 }));
   private matrix = new Matrix4();
+  private nose = new Vector3();
   private hit = createHit();
   private time = 0;
   /** Slope under each kart, eased so it tips over a crest instead of snapping. */
@@ -121,6 +128,13 @@ export class CombatView {
   private airs = new Airs();
   private air: AirFx;
   private mark: LandingMark;
+  private flights = new Map<number, FlightWatch>();
+  private flight: FlightFx;
+  /** Where a flight will come down, while that is somewhere else than straight below. */
+  private spot: LandingMark;
+  /** Rockets already dodged, so that none is shown twice. */
+  private dodged: string[] = [];
+  private misses = new NearMisses();
   /** Trails and knockout effects for every kart here. */
   readonly flair: FlairKit;
   private trails = new Map<number, Trail>();
@@ -142,6 +156,8 @@ export class CombatView {
     this.heat = new HeatFx(this.flair);
     this.air = new AirFx(this.flair);
     this.mark = new LandingMark(scene);
+    this.flight = new FlightFx(this.flair);
+    this.spot = new LandingMark(scene);
     this.sync();
     this.crates = new Crates(scene, world.pickups, graphics);
     const mesh = (make: () => Mesh) => () => {
@@ -225,6 +241,16 @@ export class CombatView {
     this.airs.clear();
     this.mark.clear();
     this.leans.clear();
+    this.grounded();
+  }
+
+  /** Forgets every flight. */
+  private grounded() {
+    this.flight.clear();
+    this.flights.clear();
+    this.spot.clear();
+    this.dodged.length = 0;
+    this.misses.clear();
   }
 
   /** The simulation moved a kart between ticks. Blending carries on from the new place. */
@@ -273,6 +299,8 @@ export class CombatView {
     this.heat.drop(id);
     this.air.drop(id);
     this.airs.drop(id);
+    this.flight.drop(id);
+    this.flights.delete(id);
   }
 
   /** The trail this kart should have, refitted after a change of look. */
@@ -342,6 +370,7 @@ export class CombatView {
     this.air.clear();
     this.airs.clear();
     this.mark.clear();
+    this.grounded();
     this.lines.clear();
     this.pads.clear();
     this.flair.clear();
@@ -359,6 +388,8 @@ export class CombatView {
   /** Call right after each tick. Effects start here, so their density never depends on frame rate. */
   afterTick(inputs: ReadonlyMap<number, CombatInput>) {
     this.inputs = inputs;
+    // First, because a dodge may be confirmed on this very tick.
+    this.misses.watch(this.world.projectiles, this.world.fighters);
     for (const e of this.world.events) this.play(e);
     for (const p of this.world.projectiles) {
       if (p.kind !== 'rocket') continue;
@@ -434,6 +465,8 @@ export class CombatView {
     // Someone may have left while their last events were on the way.
     const about = 'fighter' in e ? [e.fighter] : e.type === 'ram' ? [e.attacker, e.target] : 'target' in e ? [e.target] : e.type === 'bump' ? [e.a, e.b] : [];
     if (about.some((id) => !this.views.has(id as number))) return;
+    const news = readNews(e);
+    if (news) return this.flew(news);
     switch (e.type) {
       case 'pickup': {
         const k = fighter(e.fighter).kart;
@@ -602,6 +635,22 @@ export class CombatView {
     }
   }
 
+  /** Something the rules confirmed in the air. Everyone sees the cut of a dodge. Only its driver is told about the reward. */
+  private flew(news: FlightNews) {
+    if (news.kind === 'dodge') {
+      const key = `${news.fighter} ${news.rocket}`;
+      if (this.dodged.includes(key)) return;
+      this.dodged.push(key);
+      if (this.dodged.length > 16) this.dodged.shift();
+      const at = this.shown.get(news.fighter)!;
+      // Online the rocket may never have been seen close by. Then the cut lies along the kart.
+      const miss = this.misses.of(news.rocket, news.fighter) ?? { x: at.x, y: Math.max(0.5, at.y - 0.3), z: at.z, dx: Math.sin(at.yaw), dz: Math.cos(at.yaw) };
+      this.flight.dodge(news.fighter, miss, at, news.fighter === this.me.id);
+      if (news.fighter === this.me.id) this.lines.burst(0x7fe9ff);
+    }
+    if (news.fighter === this.me.id) this.hud.flew(news);
+  }
+
   /** Blends every kart and projectile between ticks. `alpha` runs from 0 to 1. */
   update(alpha: number, dt: number) {
     this.time += dt;
@@ -621,13 +670,14 @@ export class CombatView {
       const view = this.views.get(f.id)!;
       view.kart.calm = this.calm.matches;
       const heat = this.heatOf(f);
-      view.kart.rattle = rattleOf(heat);
+      // Thrust in the air hums through the kart, far below the shaking of an overboost.
+      view.kart.rattle = Math.max(rattleOf(heat), f.alive && f.kart.air && this.driving(f).boosting ? 0.24 : 0);
       const was = this.leans.get(f.id) ?? 0;
       const slope = was + (this.slopeOf(shown) - was) * damp(14, dt);
       this.leans.set(f.id, slope);
       const ground = this.floor(shown.x, shown.y, shown.z), rules = this.driving(f);
       // On the road there is nothing under the wheels but the road, whatever a correction is doing to the height.
-      const { view: air, cue } = this.airs.update(dt, f.id, rules, rules.air ? shown.y - ground : 0, slopeAt(world.arena, shown.x, shown.y, shown.z), f.alive);
+      const { view: air, cue } = this.airs.update(dt, f.id, rules, rules.air ? shown.y - ground : 0, slopeAt(world.arena, shown.x, shown.y, shown.z), f.alive, from, alpha);
       view.kart.air = air;
       if (cue) {
         view.kart.airCue(cue);
@@ -637,21 +687,32 @@ export class CombatView {
         }
       }
       view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time, { floor: this.floor, slope });
+      let watch = this.flights.get(f.id);
+      if (!watch) this.flights.set(f.id, watch = new FlightWatch());
+      const flying = watch.step(dt, air), power = f.alive ? this.boost(f) || 0 : 0;
+      if (f === this.me) for (const c of flying) if (c.kind === 'trick') this.hud.tried(c.trick, c.times);
       const drift = this.drifts.update(f.id, this.driving(f), f.alive);
-      this.trailOf(f, view.kart).update(dt, shown, this.flairOf(f).boost);
+      const { spin: pose, flair: { trail } } = view.kart, aloft = air?.up ? air.flight : null;
+      this.trailOf(f, view.kart).update(dt, shown, clamp(power, 0, 1), aloft ? { above: air!.above, rise: air!.rise, turn: pose.turn, shift: pose.shift, held: pose.held, push: aloft.push } : null);
       if (!f.alive) continue;
       this.drift.update(dt, f.id, shown, view.kart.bodyId, drift, f === this.me, slope);
       this.rams.update(dt, f.id, shown, view.kart.bodyId, f === this.me, slope);
       this.heat.update(dt, f.id, shown, view.kart.bodyId, heat, f === this.me, slope);
-      this.air.update(dt, f.id, shown, view.kart.bodyId, air, cue, view.kart.spin, f === this.me);
+      this.air.update(dt, f.id, shown, view.kart.bodyId, air, cue, pose, f === this.me);
+      this.flight.update(dt, f.id, shown, view.kart.bodyId, trail, air, flying, pose, watch.spin, f === this.me);
     }
     const mine = this.drifts.of(this.me.id);
     this.chase.boost = this.flairOf(this.me).boost;
     this.chase.burst = mine?.firing ? mine.burst : 0;
     const flight = this.airs.of(this.me.id);
     this.chase.flipping = !!flight?.flip;
-    this.mark.update(dt, this.shown.get(this.me.id)!, flight, world.arena);
-    this.lines.update(dt, mine, this.flair.calm);
+    const at = this.shown.get(this.me.id)!, aloft = flight?.up ? flight.flight ?? null : null;
+    this.chase.flight = aloft && { thrust: aloft.thrust > 0, level: this.nose.set(0, 0, 1).applyQuaternion(aloft.attitude).z, tipped: aloft.attitude.angleTo(LEVEL), above: flight!.above };
+    // Under thrust nobody can say where it ends, so there is only the ring straight below.
+    const land = aloft && !aloft.thrust ? landingSpot(at, flight!.above, this.floor) : null;
+    this.mark.update(dt, at, land ? null : flight, world.arena);
+    this.spot.update(dt, land ?? at, land && { ...flight!, above: LAND_RING, slope: slopeAt(world.arena, land.x, land.y - LAND_RING, land.z) }, world.arena);
+    this.lines.update(dt, mine, this.flair.calm, aloft?.thrust ?? 0);
     this.pads.update(readPads(world), dt, this.chase.camera.position);
     this.flair.update(dt, this.chase.camera.position);
     this.drift.frame(dt);
