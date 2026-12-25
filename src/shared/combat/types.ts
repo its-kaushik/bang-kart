@@ -56,12 +56,24 @@ export interface Fighter {
   /** Who last rammed this kart in this life, and on which tick. Zero for nobody. Only the server's copy counts. */
   rammedBy: number;
   rammedAt: number;
+  /** Tricks landed lately, and what they paid. Only the server's copy counts, and it is never sent. */
+  stunts: StuntLog;
   kos: number;
   deaths: number;
   /** False for practice dummies, which leave crates to players. */
   collects: boolean;
   /** Fixed respawn point, or null to pick a clear one. */
   home: Spawn | null;
+}
+
+export interface StuntLog {
+  /** The last kind of trick landed, and how many times in a row. */
+  kind: string;
+  run: number;
+  /** Ticks driven since without leaving the ground. */
+  calm: number;
+  /** Stunt fuel added, and the world tick it was added on. Only what still counts towards the limit. */
+  paid: { tick: number; fuel: number }[];
 }
 
 export interface Projectile {
@@ -216,8 +228,12 @@ export type CombatEvent =
   | { type: 'ram'; attacker: number; target: number; side: 'rear' | 'side' | 'front'; mutual: boolean; over: boolean; speed: number; knock: number; x: number; y: number; z: number; nx: number; nz: number }
   /** `fuel` is what it added, which is 0 on a full tank. Only the server pays. */
   | { type: 'boostReward'; fighter: number; reason: RewardReason; fuel: number; /** Only on a `ko` scored while off the ground. */ air?: true }
-  /** One landing's tricks, paid together. `fuel` is all of it, and 0 on a full tank. Only the server pays, so it comes once. The place is where it landed. */
-  | { type: 'stunt'; fighter: number; trick: Trick; clean: boolean; fuel: number; x: number; y: number; z: number }
+  /**
+   * One landing's tricks, paid together. `fuel` is all of it, and 0 on a full tank. Only the server pays, so it comes once.
+   * `share` is what is left of the reward for a trick done again and again, from 1 to 0. `capped` means the limit on stunt
+   * fuel held some of it back. Either can make `fuel` 0 while the tank is not full. The place is where it landed.
+   */
+  | { type: 'stunt'; fighter: number; trick: Trick; clean: boolean; fuel: number; share: number; capped: boolean; x: number; y: number; z: number }
   /** A perfect dodge, once the rocket is gone. `fuel` as above, `rocket` is the id it had, and the place is the kart's. Only from the server. */
   | { type: 'dodge'; fighter: number; rocket: number; fuel: number; x: number; y: number; z: number }
   | { type: 'bump'; a: number; b: number; x: number; y: number; z: number; speed: number };

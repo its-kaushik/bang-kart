@@ -89,7 +89,7 @@ describe('what is sent', () => {
     m.kart(b).kart.autoLevel = 0;
     const world = m.room.world!;
     const data = encodeWorld(world, new Map());
-    expect(data.byteLength - parked).toBe(42);
+    expect(data.byteLength - parked).toBe(38);
     const copy = createWorld(findMap('depot-07'));
     decodeWorld(data, copy, new Map());
     const [from, to] = [m.kart(a).kart, copy.fighters.find((f) => f.id === a.fighter)!.kart];
@@ -199,6 +199,88 @@ describe('comings and goings', () => {
     m.start();
     expect(m.kart(a).kart.autoLevel).toBe(0);
     expect(m.kart(b).kart.autoLevel).toBe(1);
+  });
+});
+
+describe('the Build 05.5 limits online', () => {
+  const stunts = (l: CombatEvent[]) => l.flatMap((e) => (e.type === 'stunt' ? [e] : []));
+  /** Comes down on the next tick with a clean roll behind it. */
+  const drop = (f: Fighter) => Object.assign(f.kart, { air: 1, y: 0.01, vy: -3, airTime: 60, fromX: f.kart.x - 10, fromZ: f.kart.z, rolls: 1, fuel: 0 });
+
+  it('thrust comes back on the page as it does on the server, without a correction, and carries over', () => {
+    const m = match();
+    const [a, b] = m.members;
+    m.run(2);
+    const { p, step } = page(m, a, 0);
+    for (let t = 0; t < 30; t++) step(0);
+    const { corrections } = p.stats;
+    for (let t = 0; t < 40; t++) step(t < 4 ? Q : keys({ boost: true }), t % 5 === 0);
+    while (m.kart(a).kart.air || p.me.kart.air) step(0, false);
+    const low = p.me.kart.airThrust;
+    expect(low).toBeLessThan(0.9);
+    const seen: number[] = [];
+    for (let t = 0; t < 100; t++) {
+      step(0, t % 7 === 0);
+      seen.push(p.me.kart.airThrust);
+      // The page runs a few ticks ahead of the server.
+      expect(p.me.kart.airThrust - m.kart(a).kart.airThrust).toBeGreaterThanOrEqual(-1e-6);
+      expect(p.me.kart.airThrust - m.kart(a).kart.airThrust).toBeLessThan(12 / 90);
+    }
+    expect(seen.every((v, i) => !i || v >= seen[i - 1] - 1e-6)).toBe(true);
+    expect(seen.at(-1)).toBe(1);
+    expect(p.stats.corrections).toBe(corrections);
+    // Someone who joins while a kart is on the ground sees how much it has.
+    m.kart(b).kart.airThrust = 0.2;
+    const c = m.room.join('Meera', DEFAULT_LOOK, m.link(2));
+    m.run(2);
+    const rival = page(m, c, 2).p.world.fighters.find((f) => f.id === b.fighter)!;
+    expect(rival.kart.air).toBe(0);
+    expect(rival.kart.airThrust).toBeGreaterThan(0.2);
+    expect(rival.kart.airThrust).toBeLessThan(0.45);
+  });
+
+  it('a lost connection gives back neither the repeat, the limit nor the thrust', () => {
+    const m = match(['Asha', 'Ravi', 'Meera']);
+    const [a] = m.members;
+    m.run(2);
+    for (let i = 0; i < 2; i++) { drop(m.kart(a)); m.run(1); }
+    expect(stunts(m.events).map((e) => [e.fuel, e.share, e.capped])).toEqual([[15, 1, false], [7.5, 0.5, false]]);
+    m.events.length = 0;
+    m.kart(a).kart.airThrust = 0;
+    m.drop(a);
+    m.run(20);
+    m.room.resume(a, m.link(0));
+    m.hold.set(a, 0);
+    expect(m.kart(a).kart.airThrust).toBeCloseTo(20 / 90, 5);
+    drop(m.kart(a)); m.run(1);
+    // 2.5 is all that is left of 25, and a quarter of 15 is more.
+    expect(stunts(m.events)).toMatchObject([{ fuel: 2.5, share: 0.25, capped: true }]);
+    // Long enough to be taken off the track, with nothing coming back meanwhile.
+    m.kart(a).kart.airThrust = 0;
+    m.drop(a);
+    m.run(200);
+    const { airThrust } = m.kart(a).kart;
+    m.run(100);
+    expect(m.kart(a)).toMatchObject({ away: true, kart: { airThrust } });
+    m.room.resume(a, m.link(0));
+    m.events.length = 0;
+    drop(m.kart(a)); m.run(1);
+    expect(stunts(m.events)).toMatchObject([{ fuel: 0, share: 0, capped: false }]);
+    // A rematch starts afresh.
+    m.start();
+    expect(m.kart(a)).toMatchObject({ stunts: { run: 0, paid: [] }, kart: { airThrust: 1 } });
+  });
+
+  it('what a kart was paid before stays on the server', () => {
+    const m = match();
+    const [a] = m.members;
+    m.run(2);
+    const { p, seen, step } = page(m, a, 0);
+    drop(m.kart(a));
+    for (let t = 0; t < 12; t++) step(0, t % 4 === 0);
+    expect(stunts(seen)).toMatchObject([{ share: 1, capped: false, fuel: 15 }]);
+    expect(m.kart(a).stunts).toMatchObject({ run: 1, paid: [{ fuel: 15 }] });
+    expect(p.me.stunts).toMatchObject({ run: 0, paid: [] });
   });
 });
 

@@ -1,6 +1,16 @@
 # Deploying Kart Arena
 
-One Node process serves the built game and runs every multiplayer room. There is no database, no build step at run time and no second service. Nothing has been deployed yet.
+One Node process serves the built game and runs every multiplayer room. There is no database, no build step at run time and no second service.
+
+## Production: Railway
+
+The official address is <https://bang-kart-production-9c1ea696.up.railway.app/>. Railway watches `main` of `its-kaushik/bang-kart`, builds the `Dockerfile` and runs `node dist-server/main.js`. It sets `PORT` itself. Vercel is not used, because it cannot run the rooms.
+
+- **A merge to `main` is a deploy.** It ends every running room, so look at `rooms` on `/healthz` first and do not merge during a playtest.
+- **Client and server always go out together**, because one image holds both. A page left open from before is told to refresh when the network version (`PROTOCOL`, now 7) or the revision of its map (now 3 for both) has changed.
+- **Only the files allowed by `.dockerignore` reach the build.** A test or source file that imports from a `phase-*` folder builds on a laptop and fails on Railway. That is what broke the Build 01 deploy on 24 December 2026.
+- **To see what is live**: the deployment list on GitHub names the commit and its state, `gh api repos/its-kaushik/bang-kart/deployments`. The file names in the page's `<script>` and `<link>` change with their content, so they match a local build of the same commit.
+- **To go back**: revert on `main`, or redeploy an earlier deployment in the Railway dashboard.
 
 ## Build and start
 
@@ -12,7 +22,7 @@ npm start
 
 `npm run build` type checks everything, writes the browser files to `dist/` and the server to `dist-server/main.js`. The server needs both folders, `node_modules` and `package.json`.
 
-## Deploy to Fly.io
+## Another host: Fly.io
 
 `Dockerfile` and `fly.toml` are ready: one small machine in Singapore that never sleeps. Fly.io's region list had no Mumbai on 24 December 2026; `fly platform regions` shows the current one.
 
@@ -44,6 +54,7 @@ The `Dockerfile` has nothing specific to Fly.io, so it also suits other hosts th
 | --- | --- | --- |
 | `PORT` | `4173` | Port to listen on. Most hosts set it for you |
 | `HOST` | `0.0.0.0` | Address to listen on |
+| `KART_BALANCE` | none | Only read by the dev server, to compare balance values. A build ignores it |
 | `KART_DEV_TOOLS` | off | `1` allows test commands such as giving weapons and playing alone. **Never set it on a public server** |
 
 There are no secrets to configure.

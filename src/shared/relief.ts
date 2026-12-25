@@ -1,10 +1,10 @@
 import { stepBoost } from './boost';
 import { circleVsBox, type Box, type Contact } from './collision';
 import { chargeDrift } from './drift';
-import { flightCeiling, stepFlight, takeOff } from './flight';
+import { flightCeiling, restThrust, stepFlight, takeOff } from './flight';
 import { stepFlip, stepJump, touchDown } from './jump';
 import { collide, stepKart, type KartEvents, type KartInput, type KartState } from './kart';
-import { roofOf, type Dome, type Solid } from './map';
+import { isGround, roofOf, type Dome, type Solid } from './map';
 import { BOOST, HANDLING } from './tuning';
 
 /**
@@ -122,6 +122,7 @@ const contact: Contact = { nx: 0, nz: 0, depth: 0, px: 0, pz: 0 };
 /** Advances one kart by one tick: what Q does, whether the rocket fires, then the move itself, then what the slide has earned. */
 export function driveKart(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents, recover?: number) {
   stepJump(k, input, ev);
+  restThrust(k);
   stepBoost(k, input, !k.air, recover);
   move(k, input, ground, dt, ev);
   chargeDrift(k, input, ev);
@@ -158,7 +159,7 @@ function move(k: KartState, input: KartInput, ground: Ground, dt: number, ev: Ka
 }
 
 const onRoof = (k: KartState, solids: readonly Solid[]): boolean =>
-  k.y > 0 && solids.some((s) => Math.abs(k.y - s.height) < 0.01 && roofOf(s) === 'land' && inFootprint(s, k.x, k.z));
+  k.y > 0 && solids.some((s) => Math.abs(k.y - s.height) < 0.01 && isGround(s) && inFootprint(s, k.x, k.z));
 
 /**
  * Nothing to push against in the air: speed is kept, and only the rocket, gravity and what the kart touches act.
@@ -230,11 +231,11 @@ function settle(k: KartState, g: Ground, from: number, slope: number, ev: KartEv
   if (k.vy <= 0) {
     for (const s of g.solids) {
       if (s.height <= top || k.y > s.height || from < s.height - RELIEF.edge) continue;
-      const roof = roofOf(s);
-      if ((roof !== 'land' && roof !== 'slide') || !inFootprint(s, k.x, k.z)) continue;
+      const slides = roofOf(s) === 'slide';
+      if ((!slides && !isGround(s)) || !inFootprint(s, k.x, k.z)) continue;
       top = s.height;
       rise = 0;
-      slide = roof === 'slide' ? s : null;
+      slide = slides ? s : null;
     }
     for (const d of g.domes ?? []) {
       if (d.height <= top || k.y > d.height || from < d.height - RELIEF.edge || !inDome(d, k.x, k.z)) continue;

@@ -31,6 +31,9 @@
 #hud .lift span:empty { display: none; }
 #hud .lift[data-state='burning'] kbd { transform: translateY(3px); box-shadow: 0 0 0 #14172e; background: #ff8a24; }
 #hud .lift:is([data-state='used'], [data-state='nofuel']) kbd { background: #c9ccd8; color: #5b617c; transform: translateY(3px); box-shadow: 0 0 0 #14172e; }
+/* On the ground E is the ordinary boost and the tank has its own meter, so only the allowance is left, filling up. */
+#hud .lift[data-state='refill'] :is(kbd, .tankful, em) { display: none; }
+#hud .lift[data-state='refill'] span { color: #8ff5d0; }
 /* The bar that ran out is hatched and outlined. The other keeps its level. */
 #hud .lift[data-state='used'] .allow, #hud .lift[data-state='nofuel'] .tankful { background: repeating-linear-gradient(115deg, #7a1c14 0 6px, #2b2f48 6px 12px); outline: 2px solid #ff7a5c; }
 #hud .lift[data-state='used'] span { color: #8ff5d0; }

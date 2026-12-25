@@ -1,3 +1,4 @@
+import { BALANCE } from './balance';
 import type { KartEvents, KartInput, KartState } from './kart';
 import { roofOf, type Solid } from './map';
 import { clamp, damp } from './math';
@@ -6,8 +7,8 @@ import { FLIGHT, SIM, STUNT } from './tuning';
 const TURN = Math.PI * 2;
 /** `KartState.boosting` while the rocket pushes a kart through the air. */
 export const AIR_THRUST = 4;
-/** Share of the airborne thrust that one tick uses up. */
-export const THRUST_TICK = 1 / Math.round(FLIGHT.seconds * SIM.tickRate);
+/** Share of the airborne thrust that one tick of it uses up. */
+export const thrustTick = () => 1 / Math.round(BALANCE.air.seconds * SIM.tickRate);
 const LONG_ENOUGH = Math.round(STUNT.air * SIM.tickRate);
 /** Ticks in the air are counted up to this, so they fit in a byte. */
 const MOST_TICKS = 255;
@@ -16,22 +17,36 @@ const MOST_TICKS = 255;
 export type Trick = 'front' | 'back' | 'roll' | 'double';
 export const TRICKS: readonly Trick[] = ['front', 'back', 'roll', 'double'];
 
-/** Everything about one flight. All of it is at rest on the ground, so it is only sent for karts in the air. */
+/** Everything about one flight, apart from the thrust left. All of it is at rest on the ground, so it is only sent for karts in the air. */
 export const AT_REST = {
-  pitch: 0, roll: 0, pitchRate: 0, rollRate: 0, airThrust: 1, dive: 0,
+  pitch: 0, roll: 0, pitchRate: 0, rollRate: 0, dive: 0,
   airTime: 0, fromX: 0, fromZ: 0, spunPitch: 0, spunRoll: 0, fronts: 0, backs: 0, rolls: 0, spoilt: 0,
 };
 export function endFlight(k: KartState) {
   Object.assign(k, AT_REST);
 }
 
-/** The wheels leave the ground. The thrust left is not touched: only a landing gives it back. */
+/** The wheels leave the ground. The thrust left is not touched: only time on the ground gives it back. */
 export function takeOff(k: KartState) {
   k.air = 1;
   k.airTime = 0;
   k.fromX = k.x;
   k.fromZ = k.z;
 }
+
+/**
+ * One tick that began with the wheels on the floor, a deck or a roof that counts as ground. Nothing else leaves
+ * `air` at 0, so walls, rivals, barriers and roofs a kart slides off give nothing back.
+ */
+export function restThrust(k: KartState) {
+  const { recovery } = BALANCE.air;
+  if (k.air || k.airThrust === 1) return;
+  const tick = recovery ? 1 / Math.round(recovery * SIM.tickRate) : 1;
+  k.airThrust = k.airThrust > 1 - tick * 1.5 ? 1 : k.airThrust + tick;
+}
+
+/** For the HUD: seconds on the ground until all of the thrust is back. 0 when it is. Pair it with `airThrust`, the share there is now. */
+export const thrustWait = (k: KartState): number => (1 - k.airThrust) * BALANCE.air.recovery;
 
 const wrap = (a: number) => (a > Math.PI ? a - TURN : a < -Math.PI ? a + TURN : a);
 
@@ -115,7 +130,7 @@ export function countFlip(k: KartState, flip: number) {
   else k.rolls++;
 }
 
-/** Decides what a flight has earned on the tick it ends, then puts the kart level with all of its thrust back. */
+/** Decides what a flight has earned on the tick it ends, then puts the kart level. The thrust left carries on. */
 export function judgeLanding(k: KartState, ev: KartEvents) {
   const turns = k.fronts + k.backs + k.rolls;
   const tilt = Math.max(Math.abs(k.pitch), Math.abs(k.roll));

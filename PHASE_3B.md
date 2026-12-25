@@ -193,6 +193,8 @@ These new keys are proposed defaults. Check present bindings and simultaneous ke
 
 ### 05 · Aerial rocket boost, air roll, stunt rewards and perfect dodge
 
+**Since changed by Build 05.5**: 45 fuel/s, 1.5 seconds of thrust that comes back over 1.5 seconds on the ground, less for repeated tricks, 25 stunt fuel in any 5 seconds, and a 0.34 s dodge. The numbers below are the ones Build 05 started from. See `src/shared/balance.ts`.
+
 **Flight.** Apply E thrust along controlled orientation, using 37.5 fuel/s. Limit vertical velocity, altitude and flight time. Start with two cumulative seconds of thrust per airborne sequence and cap height relative to the highest legal platform. Preserve gravity. No passive refuelling, pad collection through the air, emergency thrust or resetting the flight budget on a roof bounce. Default to gentle auto-level when directional input is released. Offer optional manual control without changing available thrust. Keep the camera horizon independent. A scripted flip must not introduce an unintended frame-by-frame thrust reversal.
 
 **Stunts.** Track actual rotations since takeoff. Pay +5 for front flip, +10 for backflip or barrel roll, +20 for a double rotation in place of two trick payouts. Add +5 for a clean upright landing after a qualifying stunt. Require real travel, for example 6 m horizontal and 0.5 s airborne. Pay once per landing. Reject resets, collisions with ceilings, KO, slam landings and stationary farming. An airborne elimination earns +30 once, replacing a simultaneous weapon KO reward. Keep the distinct perfect-deflection reward.
@@ -311,23 +313,23 @@ Check each box only after it works in the integrated build. The numbers are buil
 
 ### 3B.1 · Six
 
-- [ ] 01 · Manual Rocket Boost
-- [ ] 02 · Three-Stage Drift Boost
-- [ ] 02 · Arena Boost Pads
-- [ ] 03 · Boost Ramming
-- [ ] 03 · Adrenaline Boost
-- [ ] 03 · Overboost
+- [x] 01 · Manual Rocket Boost
+- [x] 02 · Three-Stage Drift Boost
+- [x] 02 · Arena Boost Pads
+- [x] 03 · Boost Ramming
+- [x] 03 · Adrenaline Boost
+- [x] 03 · Overboost
 
 ### 3B.2 · Eight
 
-- [ ] 04 · Tactical Jump
-- [ ] 04 · Double Jump and Directional Flip
-- [ ] 05 · Aerial Rocket Boost
+- [x] 04 · Tactical Jump
+- [x] 04 · Double Jump and Directional Flip
+- [x] 05 · Aerial Rocket Boost
 - [ ] 06 · Ground Slam
-- [ ] 05 · Stunt Rewards
+- [x] 05 · Stunt Rewards
 - [ ] 06 · Aerial Ramming
-- [ ] 05 · Air Roll and Freestyle Control
-- [ ] 05 · Perfect Dodge
+- [x] 05 · Air Roll and Freestyle Control
+- [x] 05 · Perfect Dodge
 
 ### 3B.3 · Eight
 

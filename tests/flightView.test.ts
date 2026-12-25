@@ -5,7 +5,7 @@ import { flying, type Flying } from './flightFixture';
 import { attitudeOf, noseOf, readFlight } from '../src/client/air/flight';
 import { FlightFx } from '../src/client/air/flightFx';
 import { FlightWatch, type FlightCue } from '../src/client/air/flightWatch';
-import { thrustState } from '../src/client/air/gauge';
+import { liftState, thrustState } from '../src/client/air/gauge';
 import { landingSpot, LAND_RING } from '../src/client/air/landingSpot';
 import { NearMisses } from '../src/client/air/nearMiss';
 import { readNews, type FlightEvent } from '../src/client/air/news';
@@ -260,18 +260,30 @@ describe('trails and effects', () => {
 });
 
 describe('what is confirmed', () => {
-  const stunt = (o: object): FlightEvent => ({ type: 'stunt', fighter: 1, trick: 'roll', clean: true, fuel: 15, ...o } as FlightEvent);
+  const stunt = (o: object): FlightEvent => ({ type: 'stunt', fighter: 1, trick: 'roll', clean: true, fuel: 15, share: 1, capped: false, ...o } as FlightEvent);
   it('is read from the events of the rules, and nothing else', () => {
-    expect(readNews(stunt({}))).toEqual({ kind: 'stunt', fighter: 1, trick: 'roll', clean: true, fuel: .15 });
+    expect(readNews(stunt({}))).toEqual({ kind: 'stunt', fighter: 1, trick: 'roll', clean: true, fuel: .15, none: null });
     expect(readNews({ type: 'dodge', fighter: 2, rocket: 9, fuel: 15 })).toMatchObject({ kind: 'dodge', rocket: 9 });
     expect(readNews({ type: 'boostReward', fighter: 1, reason: 'ko', fuel: 30, air: true })).toMatchObject({ kind: 'airKo', fuel: .3 });
     expect(readNews({ type: 'boostReward', fighter: 1, reason: 'ko', fuel: 30 } as CombatEvent)).toBeNull();
     expect(readNews({ type: 'respawn', fighter: 1 })).toBeNull();
   });
   it('looks different from an attempt, and shows the fuel really added', () => {
-    expect(tryNotice('left', 2)).toEqual({ look: 'try', title: 'Barrel roll ×2', extra: '', fuel: null });
-    expect(noticeFor(readNews(stunt({ trick: 'double', fuel: 25 }))!)).toEqual({ look: 'paid', title: 'DOUBLE ROTATION!', extra: 'PERFECT LANDING!', fuel: .25 });
+    expect(tryNotice('left', 2)).toEqual({ look: 'try', title: 'Barrel roll ×2', extra: '', fuel: '' });
+    expect(noticeFor(readNews(stunt({ trick: 'double', fuel: 25 }))!)).toEqual({ look: 'paid', title: 'DOUBLE ROTATION!', extra: 'PERFECT LANDING!', fuel: '+25 fuel' });
     expect(noticeFor(readNews(stunt({ clean: false }))!).extra).toBe('');
+  });
+  it('says why nothing was paid, and calls the tank full only when it is', () => {
+    const says = (o: object) => noticeFor(readNews(stunt(o))!);
+    expect(says({ fuel: 0 }).fuel).toBe('Tank full');
+    expect(says({ fuel: 0, share: 0 }).fuel).toBe('Repeated trick');
+    expect(says({ fuel: 0, capped: true }).fuel).toBe('Stunt reward limit reached');
+    expect(says({ fuel: 0, share: .5, capped: true }).fuel).toBe('Stunt reward limit reached');
+    // Some of it was paid, so that is what counts.
+    expect(says({ fuel: 2.5, share: .25, capped: true }).fuel).toBe('+3 fuel');
+    expect(says({ fuel: 1e-9, capped: true }).fuel).toBe('Stunt reward limit reached');
+    for (const o of [{ share: 0 }, { capped: true }, {}]) expect(says({ fuel: 0, ...o })).toMatchObject({ look: 'paid', title: 'BARREL ROLL!', extra: 'PERFECT LANDING!' });
+    expect(noticeFor({ kind: 'dodge', fighter: 1, rocket: 2, fuel: 0 }).fuel).toBe('Tank full');
   });
   it('remembers where a rocket passed after it has gone', () => {
     const m = new NearMisses(), kart = { id: 1, kart: { x: 0, y: 1.5, z: 0 } };
@@ -287,6 +299,17 @@ it('tells a spent allowance from an empty tank', () => {
   expect(thrustState(.5, 0, false)).toBe('nofuel');
   expect(thrustState(0, 0, false)).toBe('used');
   expect(thrustState(.5, .5, true)).toBe('burning');
+});
+it('shows the allowance coming back on the ground, and leaves once it is all there', () => {
+  const down = (airThrust: number) => viewOf({ ...flying({ airThrust }), air: 0 }, 0);
+  expect(liftState(down(.4), 0, 1)).toBe('refill');
+  expect(liftState(down(0), 0, 0)).toBe('refill');
+  expect(liftState(down(1), 0, 1)).toBeNull();
+  // A bump neither hides it nor brings it out.
+  expect(liftState(viewOf(flying({ airThrust: .4 }), .1), .02, 1)).toBe('refill');
+  expect(liftState(viewOf(flying(), .1), .02, 1)).toBeNull();
+  expect(liftState(viewOf(flying({ airThrust: .4 })), 1, 1)).toBe('ready');
+  expect(liftState(null, 0, 1)).toBeNull();
 });
 it('marks where a coasting kart comes down, and only when that is somewhere else', () => {
   const k = { x: 0, y: 9, z: 0, vx: 0, vy: 0, vz: 20 }, spot = landingSpot(k, 9, () => 0)!;
@@ -323,8 +346,8 @@ describe('sound', () => {
   it('keeps the rewards of others to themselves', () => {
     const s = setup();
     const hear = (e: FlightEvent) => { s.effects.length = 0; s.world.events.length = 0; s.world.events.push(e as CombatEvent); s.sound.tick(); return s.effects.map((o) => o.key); };
-    expect(hear({ type: 'stunt', fighter: s.me.id, trick: 'roll', clean: true, fuel: 15 })).toEqual([...FLIGHT_CUES.stunt, ...FLIGHT_CUES.perfect].map((c) => c.key));
-    expect(hear({ type: 'stunt', fighter: s.rival.id, trick: 'roll', clean: true, fuel: 15 })).toEqual([]);
+    expect(hear({ type: 'stunt', fighter: s.me.id, trick: 'roll', clean: true, fuel: 15, share: 1, capped: false })).toEqual([...FLIGHT_CUES.stunt, ...FLIGHT_CUES.perfect].map((c) => c.key));
+    expect(hear({ type: 'stunt', fighter: s.rival.id, trick: 'roll', clean: true, fuel: 15, share: 1, capped: false })).toEqual([]);
     expect(hear({ type: 'dodge', fighter: s.rival.id, rocket: 3, fuel: 15 })).toEqual(['swing']);
   });
 });

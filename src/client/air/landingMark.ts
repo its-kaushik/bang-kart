@@ -6,7 +6,7 @@ import type { AirView } from './view';
 
 /** Wheels this far up show no mark: a kerb or a crest is not a jump. */
 const FROM = .35;
-type Area = Pick<Solid, 'x' | 'z' | 'yaw' | 'hx' | 'hz'>;
+type Area = Pick<Solid, 'x' | 'z' | 'yaw' | 'hx' | 'hz'> & { round?: boolean };
 type Ground = Pick<ArenaMap, 'relief'> & { solids: readonly Solid[] };
 const ANYWHERE: Area = { x: 0, z: 0, yaw: 0, hx: 1e4, hz: 1e4 };
 
@@ -14,6 +14,7 @@ const ANYWHERE: Area = { x: 0, z: 0, yaw: 0, hx: 1e4, hz: 1e4 };
 function surface({ relief, solids }: Ground, x: number, y: number, z: number): Area {
   if (y < .05) return ANYWHERE;
   const roof = solids.find((s) => Math.abs(s.height - y) < .02 && s.kind !== 'slab' && inBox(s, x, z));
+  if (roof?.top) return { x: roof.top.x, z: roof.top.z, yaw: 0, hx: roof.top.rx, hz: roof.top.rz, round: true };
   return roof ?? (relief ? { ...ANYWHERE, hz: relief.deck.halfZ } : ANYWHERE);
 }
 const inBox = (b: Area, x: number, z: number) => {
@@ -35,7 +36,7 @@ export class LandingMark {
   constructor(private parent: Object3D) {
     this.mesh = new Mesh(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
-      uniforms: { radius: { value: 1 }, alpha: { value: 0 }, edge: { value: new Vector4() }, tilt: { value: 0 } },
+      uniforms: { radius: { value: 1 }, alpha: { value: 0 }, edge: { value: new Vector4() }, tilt: { value: 0 }, oval: { value: 0 } },
       vertexShader: /* glsl */ `
         varying vec2 p; varying vec2 w;
         void main() {
@@ -45,11 +46,12 @@ export class LandingMark {
           gl_Position = projectionMatrix * viewMatrix * at;
         }`,
       fragmentShader: /* glsl */ `
-        varying vec2 p; varying vec2 w; uniform float radius; uniform float alpha; uniform vec4 edge; uniform float tilt;
+        varying vec2 p; varying vec2 w; uniform float radius; uniform float alpha; uniform vec4 edge; uniform float tilt; uniform float oval;
         void main() {
           // Never hangs over the side of a deck or a roof.
           vec2 d = w - edge.xy; float c = cos(tilt), s = sin(tilt);
-          if (abs(d.x * c - d.y * s) > edge.z || abs(d.x * s + d.y * c) > edge.w) discard;
+          vec2 on = abs(vec2(d.x * c - d.y * s, d.x * s + d.y * c)) / edge.zw;
+          if (oval > .5 ? dot(on, on) > 1. : max(on.x, on.y) > 1.) discard;
           float r = length(p) * radius;
           float turn = fract(atan(p.y, p.x) / 6.2831853 * 4. + .5);
           // Four strokes with gaps, inked on both sides so it reads on sand, planks and asphalt.
@@ -81,6 +83,7 @@ export class LandingMark {
     const on = surface(map, k.x, ground, k.z);
     edge.value.set(on.x, on.z, on.hx, on.hz);
     tilt.value = on.yaw;
+    this.mesh.material.uniforms.oval.value = Number(!!on.round);
   }
 
   clear() {

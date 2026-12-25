@@ -67,6 +67,7 @@ it.concurrent.each(['depot-07', 'bellshot-bay'])('%s: someone who joins late or 
   expect(seen.heat).toBeGreaterThan(0);
 
   const { welcome, me } = a, id = me.id, { fuel, overheat } = me.kart;
+  b.events.length = 0;
   a.stop();
   const back = new Player(port);
   stops.push(() => back.stop());
@@ -75,6 +76,9 @@ it.concurrent.each(['depot-07', 'bellshot-bay'])('%s: someone who joins late or 
   expect(back.me.id).toBe(id);
   expect(back.me.kart.overheat).toBeGreaterThan(0);
   expect(back.me.kart.overheat).toBeLessThan(overheat);
-  expect(back.me.kart.fuel).toBeLessThan(fuel + 10);
+  // Coming back gives no fuel. The kart rolls on meanwhile, though, and may cross an energy pad, which the other player sees a little later.
+  const came = back.me.kart.fuel;
+  const pads = () => of(b.events, 'padTaken').filter((e) => e.fighter === id).reduce((sum, e) => sum + e.fuel, 0);
+  await until('pads that explain its fuel', () => came < fuel + pads() + 10, 2000);
   expect(of(back.events, 'boostReward')).toEqual([]);
 });

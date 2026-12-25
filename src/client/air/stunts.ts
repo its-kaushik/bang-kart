@@ -1,24 +1,29 @@
 import './stunts.css';
 import { amountOf } from '../boost/rewards';
-import type { FlightNews, Trick } from './news';
+import type { FlightNews, NoFuel, Trick } from './news';
 import type { Flip } from './view';
 
 const NAME: Record<Flip, string> = { front: 'Front flip', back: 'Backflip', left: 'Barrel roll', right: 'Barrel roll' };
 const PAID: Record<Trick, string> = { front: 'FRONT FLIP!', back: 'BACKFLIP!', roll: 'BARREL ROLL!', double: 'DOUBLE ROTATION!' };
+/** What the card says in place of fuel. The trick itself is celebrated all the same. */
+const NONE: Record<NoFuel, string> = { full: 'Tank full', repeat: 'Repeated trick', limit: 'Stunt reward limit reached' };
 /** Seconds a confirmed notice stays, how soon the next one may take its place, and how long an attempt lasts. */
 const STAY = 1.35, NEXT = .6, TRY = .9;
 /** Confirmed notices waiting behind the one on screen. Older ones give way. */
 const MOST = 2;
 
-/** `fuel` of null is an attempt that nobody has judged. */
-export interface Notice { look: 'try' | 'paid' | 'dodge' | 'ko'; title: string; extra: string; fuel: number | null }
+/** `fuel` is the words about it. Empty is an attempt that nobody has judged. */
+export interface Notice { look: 'try' | 'paid' | 'dodge' | 'ko'; title: string; extra: string; fuel: string }
 
-export const tryNotice = (trick: Flip, times: number): Notice => ({ look: 'try', title: NAME[trick] + (times > 1 ? ` ×${times}` : ''), extra: '', fuel: null });
+/** Dodges and knockouts have no limit, so there only a full tank pays nothing. */
+const paid = (share: number, none: NoFuel | null = share > 0 ? null : 'full') => (none ? NONE[none] : `${amountOf(share)} fuel`);
+
+export const tryNotice = (trick: Flip, times: number): Notice => ({ look: 'try', title: NAME[trick] + (times > 1 ? ` ×${times}` : ''), extra: '', fuel: '' });
 
 export function noticeFor(n: FlightNews): Notice {
-  if (n.kind === 'dodge') return { look: 'dodge', title: 'DODGED!', extra: '', fuel: n.fuel };
-  if (n.kind === 'airKo') return { look: 'ko', title: 'AIRBORNE KO!', extra: '', fuel: n.fuel };
-  return { look: 'paid', title: PAID[n.trick], extra: n.clean ? 'PERFECT LANDING!' : '', fuel: n.fuel };
+  if (n.kind === 'dodge') return { look: 'dodge', title: 'DODGED!', extra: '', fuel: paid(n.fuel) };
+  if (n.kind === 'airKo') return { look: 'ko', title: 'AIRBORNE KO!', extra: '', fuel: paid(n.fuel) };
+  return { look: 'paid', title: PAID[n.trick], extra: n.clean ? 'PERFECT LANDING!' : '', fuel: paid(n.fuel, n.none) };
 }
 
 /**
@@ -68,11 +73,11 @@ export class Stunts {
 
   private show(n: Notice) {
     this.now = n;
-    this.left = n.fuel === null ? TRY : STAY;
+    this.left = n.look === 'try' ? TRY : STAY;
     this.age = 0;
     this.title.textContent = n.title;
     this.extra.textContent = n.extra;
-    this.fuel.textContent = n.fuel === null ? '' : n.fuel > 0 ? `${amountOf(n.fuel)} fuel` : 'Tank full';
+    this.fuel.textContent = n.fuel;
     this.root.className = `stunt ${n.look}`;
     void this.root.offsetWidth;
     this.root.classList.add('on');

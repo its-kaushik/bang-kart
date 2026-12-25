@@ -6,6 +6,20 @@ The team has a playable private game. The next milestone is a group of friends j
 
 **Team update after the audit** · Railway is the official deployment. Yashneet’s audio PR #8 has merged. Both items are closed for Phase 3A.
 
+## Since the audit · 26 December 2026
+
+The rest of this page is the audit of 24 December and has not been rewritten. These rows replace what it says about the same things. "Tested" means automated tests and scripted browsers. **No row has been approved by a playtest yet.**
+
+| Area | State now |
+|---|---|
+| Phase 3A | Reconnecting keeps the same kart, health and score. Leavers stay in the results. Controls are shown online. Pull requests are checked automatically. The playtest with real people is still to do. |
+| Ground movement, Builds 01–03 | Rocket boost, three-stage drift boost, boost pads, ramming, adrenaline and overboost. Built and tested. The six trails play in matches. |
+| Air movement, Builds 04–05 | Jump, double jump, flips, flight, freestyle control, stunt rewards, airborne KO and perfect dodge. Built and tested. |
+| Balance and collisions, Build 05.5 | Shorter flights, no endless stunt fuel, an easier dodge, landable container roofs, and landmarks as solid as they look. Built and tested. |
+| Hosting | Railway, from `main`. |
+
+**Still to build in Phase 3B**: 06 ground slam and aerial ramming · 07 head-on catastrophe, human billiards and wall splat · 08 vehicle destruction and ejection seat · 09 ring-outs · 10 destructible scenery and traps. These cover the old 3C knockback experiment. The eleven special weapons and match variety below come after.
+
 ## What the team shipped
 
 | Area | Verified in the audit | What remains |

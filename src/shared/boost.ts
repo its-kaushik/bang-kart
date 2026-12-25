@@ -1,10 +1,10 @@
+import { BALANCE } from './balance';
 import { releaseDrift } from './drift';
-import { AIR_THRUST, THRUST_TICK } from './flight';
+import { AIR_THRUST, thrustTick } from './flight';
 import { forwardSpeed, type KartInput, type KartState } from './kart';
-import { BOOST, FLIGHT, HANDLING, OVERBOOST, SIM } from './tuning';
+import { BOOST, HANDLING, OVERBOOST, SIM } from './tuning';
 
 const BURN = BOOST.burn / SIM.tickRate;
-const AIR_BURN = FLIGHT.burn / SIM.tickRate;
 const DELAY = Math.round(BOOST.recoverDelay * SIM.tickRate);
 const HEATS = OVERBOOST.full / (OVERBOOST.seconds * SIM.tickRate);
 const COOLS = OVERBOOST.full / (OVERBOOST.cool * SIM.tickRate);
@@ -15,7 +15,7 @@ const LOCKOUT = Math.round(OVERBOOST.lockout * SIM.tickRate);
  * Practice, the server and every browser's prediction all come through here.
  * A free boost from a drift goes first and costs nothing. A held E carries on from the tank once it ends.
  * A held E that empties the tank runs on as emergency thrust, until it is let go or overheats.
- * In the air only E counts, without W, and only for as long as this flight has thrust left.
+ * In the air only E counts, without W, and only while there is thrust left.
  * `recover` is the fuel per second that comes back while driving without it.
  */
 export function stepBoost(k: KartState, input: KartInput, grounded: boolean, recover: number = BOOST.recover) {
@@ -54,8 +54,9 @@ export function stepBoost(k: KartState, input: KartInput, grounded: boolean, rec
   if (k.boosting) {
     if (k.boosting === 1) k.fuel -= BURN;
     else if (k.boosting === AIR_THRUST) {
-      k.fuel -= AIR_BURN;
-      k.airThrust = k.airThrust < THRUST_TICK * 1.5 ? 0 : k.airThrust - THRUST_TICK;
+      k.fuel -= BALANCE.air.burn / SIM.tickRate;
+      const tick = thrustTick();
+      k.airThrust = k.airThrust < tick * 1.5 ? 0 : k.airThrust - tick;
     }
     // Fractions of a tick's worth are rounding, not fuel.
     if (k.fuel < BURN / 2) k.fuel = 0;

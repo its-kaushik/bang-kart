@@ -69,8 +69,8 @@ export const ADRENALINE = {
   recover: 7,
 } as const;
 
-/** A perfect dodge. The rocket has to have been going to hit within `window` seconds, and then miss the hit volume by `clearance` metres at most. */
-export const DODGE = { window: 0.25, clearance: 0.5 } as const;
+/** A perfect dodge. The rocket has to have been going to hit within `BALANCE.dodge.window` seconds, and then miss the hit volume by `clearance` metres at most. */
+export const DODGE = { clearance: 0.5 } as const;
 
 export const ROCKET = {
   ammo: 1,

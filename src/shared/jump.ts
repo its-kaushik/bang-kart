@@ -1,3 +1,4 @@
+import { BALANCE } from './balance';
 import { cancelDrift } from './drift';
 import { countFlip, judgeLanding, takeOff } from './flight';
 import type { KartEvents, KartInput, KartState } from './kart';
@@ -99,7 +100,7 @@ export function endFlip(k: KartState) {
   k.flip = k.flipTime = 0;
 }
 
-/** Wheels down on something that counts as ground, itself rising at `rise` under a kart going uphill. The only thing that gives a jump and the thrust back. */
+/** Wheels down on something that counts as ground, itself rising at `rise` under a kart going uphill. The only thing that gives a jump back, and that lets thrust return. */
 export function touchDown(k: KartState, ev: KartEvents, rise = 0) {
   // Never quite zero, which would mean that nothing landed.
   ev.landed = Math.max(0.1, rise - k.vy);
@@ -107,6 +108,7 @@ export function touchDown(k: KartState, ev: KartEvents, rise = 0) {
   k.airActions = 1;
   k.jumpWait = COOLDOWN;
   judgeLanding(k, ev);
+  if (!BALANCE.air.recovery) k.airThrust = 1;
   endFlip(k);
   // Faster than the engine allows: ease off the way a ram does, instead of losing the extra speed at once.
   const forward = k.vx * Math.sin(k.yaw) + k.vz * Math.cos(k.yaw);

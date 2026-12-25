@@ -146,10 +146,12 @@ test('four fly at once, one shoots, one loses the line in the air, and a fifth a
   await a.page.waitForTimeout(2500);
   for (const id of ids) {
     const own = (await all[ids.indexOf(id)].fighter()).kart;
-    expect(own).toMatchObject({ air: 0, pitch: 0, roll: 0, airThrust: 1 });
+    expect(own).toMatchObject({ air: 0, pitch: 0, roll: 0 });
     for (const who of [...all, e]) {
       const k = (await who.state()).fighters.find((f: any) => f.id === id).kart;
-      expect(k).toMatchObject({ air: 0, pitch: 0, roll: 0, airThrust: 1 });
+      expect(k).toMatchObject({ air: 0, pitch: 0, roll: 0 });
+      // It comes back over 1.5 seconds on the ground.
+      expect(Math.abs(k.airThrust - own.airThrust)).toBeLessThan(0.1);
       expect(Math.abs(k.fuel - own.fuel)).toBeLessThan(2);
       expect(Math.hypot(k.x - own.x, k.z - own.z)).toBeLessThan(1);
     }

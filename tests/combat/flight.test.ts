@@ -123,8 +123,8 @@ describe('perfect dodge', () => {
 
   it('pays 15 for a jump at the last moment, once', () => {
     expect(good.length).toBeGreaterThanOrEqual(3);
-    // All within the quarter second before the rocket would have hit.
-    expect(good[good.length - 1] - good[0]).toBeLessThan(15);
+    // From 0.15 to 0.18 seconds in which Q pays, all within a third of a second of the hit.
+    expect(good).toEqual(Array.from({ length: 10 }, (_, i) => good[0] + i));
     for (const at of good) {
       const { dodges, hp, me } = shot({ at });
       expect(dodges).toMatchObject([{ fighter: me.id, fuel: 15 }]);

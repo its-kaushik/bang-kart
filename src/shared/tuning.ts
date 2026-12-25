@@ -174,11 +174,8 @@ export const FLIP = {
   forwardWindow: 0.2,
 } as const;
 
-/** Flying: E in the air pushes along the nose. Gravity is RELIEF.gravity. Speeds are in m/s, turning in rad/s. */
+/** Flying: E in the air pushes along the nose. What that costs, and for how long it lasts, is in balance.ts. Gravity is RELIEF.gravity. Speeds are in m/s, turning in rad/s. */
 export const FLIGHT = {
-  /** Fuel per second, and seconds of thrust between one landing and the next. */
-  burn: 37.5,
-  seconds: 2,
   /** Push along the nose, in m/s². Holding a height takes the nose 43 degrees up. */
   accel: 32,
   /** Thrust speeds a kart up no further than this: across, upwards and downwards. A faster kart keeps its speed. */
@@ -199,7 +196,7 @@ export const FLIGHT = {
   levelRate: 2.5,
 } as const;
 
-/** What makes a trick count when the wheels come down. The fuel it pays is in ADRENALINE, in combat/config.ts. */
+/** What makes a trick count when the wheels come down. The fuel it pays is in ADRENALINE, in combat/config.ts, less what balance.ts takes off. */
 export const STUNT = {
   /** Shortest flight, in seconds, and the least distance from takeoff to landing, in metres. */
   air: 0.5,

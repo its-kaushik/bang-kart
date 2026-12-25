@@ -13,6 +13,7 @@ import { stepBurns, stepFires } from './fire';
 import { stepPads, type From } from './pads';
 import { recovery, settleRewards } from './rewards';
 import { stepMines, stepProjectiles } from './projectiles';
+import { createStuntLog, restStunts } from './stunts';
 import type { CombatInput, Fighter, World } from './types';
 import { WEAPON_IDS, WEAPONS } from './weapons';
 
@@ -21,7 +22,7 @@ export const NO_COMBAT_INPUT: Readonly<CombatInput> = { ...NO_INPUT, fire: false
 const ground = (map: ArenaMap) => ({
   arena: {
     solids: map.solids,
-    cover: map.solids.map((s) => (s.kind === 'wall' ? { ...s, height: 100 } : s)),
+    cover: [...map.solids.map((s) => (s.kind === 'wall' ? { ...s, height: 100 } : s)), ...(map.overhead ?? []).filter((s) => s.blocks)],
     spawns: map.spawns,
     pickups: map.pickups,
     pads: map.pads,
@@ -65,7 +66,7 @@ export function addFighter(world: World, o: FighterOptions): Fighter {
     id: world.nextId++, name: o.name, kart: createKart(o.at.x, o.at.z, o.at.yaw, o.at.y), contact: createEvents(),
     hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
     flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false,
-    burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, rammedBy: 0, rammedAt: 0, kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
+    burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, rammedBy: 0, rammedAt: 0, stunts: createStuntLog(), kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
   };
   world.fighters.push(f);
   return f;
@@ -193,6 +194,7 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
       // Only a fresh press can be a dodge.
       const before = authority && input.jump && !f.kart.jumpHeld && world.projectiles.length ? { ...f.kart } : null;
       driveKart(f.kart, input, world.arena, SIM.dt, f.contact, recovery(f));
+      if (authority) restStunts(f);
       if (idle && f.kart.burst) world.events.push({ type: 'driftBoost', fighter: f.id, tier });
       const { leap, landed, trick, clean } = f.contact;
       if (before && leap) watchDodges(world, f, before, input);

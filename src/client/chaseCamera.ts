@@ -44,6 +44,8 @@ const F = FLIGHT_VIEW;
 const ROOF_GAP = 0.4;
 /** Ducking under something low: how far ahead it looks, in seconds, and how fast the camera goes down and comes back up. */
 const DUCK_AHEAD = 0.45, DUCK_RATE = 7, RISE_RATE = 4;
+/** Fastest it goes down, in m/s. The ship's underpass never asks for this much. A kart that falls past something hanging would. */
+const DUCK_SPEED = 14;
 /** Room it keeps under that: enough that the last of the way down does not cost it its distance. */
 const DUCK_GAP = 0.5;
 /** Solids further from the kart than this never touch the boom. */
@@ -59,7 +61,7 @@ export class ChaseCamera {
   private look = new Vector3();
   relief: Relief | undefined;
   private near: Box[] = [];
-  /** Things that hang lower than the camera rides: the ribs at the ends of the ship's underpass. */
+  /** Things that can hang lower than the camera rides, such as the ribs at the ends of the ship's underpass. */
   private hanging: readonly Box[] = [];
   /** Most height the camera may have on its way under one of them, or Infinity. */
   private duck = Infinity;
@@ -99,7 +101,7 @@ export class ChaseCamera {
   /** Moves to another map. Call `snap` next. */
   use(map: ArenaMap) {
     this.solids = [...map.solids, ...(map.overhead ?? [])];
-    this.hanging = map.overhead ?? [];
+    this.hanging = [...(map.overhead ?? []), ...map.solids.filter((s) => s.base !== undefined && s.kind === 'cover')];
     this.relief = map.relief;
   }
 
@@ -228,7 +230,8 @@ export class ChaseCamera {
   /** Goes low before the kart is under a rib, and back up once the camera is out as well. */
   private stoop(k: KartState, dt: number) {
     const low = this.lowest(k, 0.8) - DUCK_GAP, free = this.floor + this.offset(this.reach).height;
-    if (low < free) this.duck = Math.min(this.duck, free) + (low - Math.min(this.duck, free)) * damp(DUCK_RATE, dt);
+    const from = Math.min(this.duck, free);
+    if (low < free) this.duck = from + Math.max((low - from) * damp(DUCK_RATE, dt), -DUCK_SPEED * dt);
     else if (this.duck < free - 0.02) this.duck += (free - this.duck) * damp(RISE_RATE, dt);
     else this.duck = Infinity;
   }

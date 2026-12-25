@@ -69,14 +69,15 @@ export interface KartState {
   /** Ticks into the flip. */
   flipTime: number;
 
+  /** Thrust there is for the air, from 1 to 0. Not the fuel. Spent in the air, comes back on the ground, and carries over from one jump to the next. */
+  airThrust: number;
+
   // In the air. See flight.ts. On the ground all of these are at rest, apart from `autoLevel`.
   /** How the kart is held, in radians from -PI to PI: nose up and right side down are positive. A flip comes on top, for show. */
   pitch: number;
   roll: number;
   pitchRate: number;
   rollRate: number;
-  /** Thrust left before landing, from 1 to 0. Not the fuel. */
-  airThrust: number;
   /** 1 to turn back to level when the keys are let go. 0 for manual control. A player's choice, kept through respawns. */
   autoLevel: number;
   /** 1 while W pushes the nose down. It has to be pressed in the air for that. */
@@ -121,7 +122,7 @@ export const createKart = (x: number, z: number, yaw: number, y = 0): KartState 
   x, z, yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, grip: H.grip, y, vy: 0, air: 0,
   fuel: BOOST.tank, boosting: 0, boostWait: 0, boostLock: 0, drift: 0, driftGap: 0, burst: 0,
   heat: 0, overheat: 0, reserve: 1, shoved: 0,
-  airActions: 1, jumpWait: 0, jumpHeld: 0, aim: 0, lean: 0, flip: 0, flipTime: 0, autoLevel: 1, ...AT_REST,
+  airActions: 1, jumpWait: 0, jumpHeld: 0, aim: 0, lean: 0, flip: 0, flipTime: 0, airThrust: 1, autoLevel: 1, ...AT_REST,
 });
 
 export const createEvents = (): KartEvents => ({ impact: 0, scrape: 0, px: 0, pz: 0, nx: 0, nz: 0, leap: 0, landed: 0, trick: 0, clean: 0 });

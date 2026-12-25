@@ -265,7 +265,7 @@ describe('what a kart lands on', () => {
       expect(ticks).toBeLessThan(90);
       expect(k.y).toBe(0);
     }
-    const [reef] = BAY_MAP.domes!;
+    const reef = BAY_MAP.domes!.at(-1)!;
     const k = createKart(reef.x + 0.1, reef.z, 0, reef.height + 1);
     Object.assign(k, { air: 1, airActions: 0 });
     fall(k, BAY_MAP);

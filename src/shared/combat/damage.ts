@@ -96,6 +96,7 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   cancelDrift(f.kart);
   endFlip(f.kart);
   endFlight(f.kart);
+  f.kart.airThrust = 1;
   f.kart.boostLock = 1;
   clearWeapon(f);
   clearBurn(f);

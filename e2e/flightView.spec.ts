@@ -44,7 +44,13 @@ test('the gauge tells used-up thrust from an empty tank, and stays clear of the 
   await expect(lift).toHaveAttribute('data-state', 'used', { timeout: 6000 });
   await expect(lift).toContainText('Land to recharge');
   await page.waitForFunction(() => kartDev.state().air === 0);
-  // Lands with a quarter of the tank left, which is less than another flight's allowance.
+  // Lands with a third of the tank left, which is less than a full allowance needs. That comes back on the ground first.
+  await expect(lift).toHaveAttribute('data-state', 'refill');
+  await expect(lift).toHaveClass(/\bon\b/);
+  await expect(lift).toContainText('Recharging');
+  await page.screenshot({ path: 'test-results/flight-gauge-ground.png' });
+  await page.waitForFunction(() => kartDev.state().airThrust === 1);
+  await expect(lift).not.toHaveClass(/\bon\b/);
   await fly(page, 400, true);
   await expect(lift).toHaveAttribute('data-state', 'nofuel', { timeout: 6000 });
   await expect(lift).toContainText('No fuel');

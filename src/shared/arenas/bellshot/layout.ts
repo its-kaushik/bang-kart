@@ -1,6 +1,8 @@
 import type { ArenaMap, PadPoint, Solid, Spawn } from '../../map';
 import { clamp } from '../../math';
+import { LANDMARKS } from './landmarks';
 import data from './layout.json' with { type: 'json' };
+import { ring, solid } from './shapes';
 
 /**
  * Bellshot Bay in metres. `layout.json` is the approved plan in W and is never edited here.
@@ -16,8 +18,8 @@ const o = data.overpass;
 
 export const BAY = {
   id: data.id,
-  /** Pads were added after the plan, which counts only its own changes. */
-  revision: data.revision + 1, name: 'Bellshot Bay',
+  /** Pads, then landmarks as solid as they look, were added after the plan, which counts only its own changes. */
+  revision: data.revision + 2, name: 'Bellshot Bay',
   /** Radii of the drivable ellipse. */
   rx: data.ground.ellipseRadii[0] * W,
   rz: data.ground.ellipseRadii[1] * W,
@@ -88,23 +90,6 @@ export const overDeck = (x: number, z: number) => Math.abs(x) <= D.toe && Math.a
 
 // Solids
 
-const solid = (kind: Solid['kind'], x: number, z: number, yaw: number, hx: number, hz: number, height: number, base?: number): Solid =>
-  ({ kind, x, z, yaw, hx, hz, height, ...(base !== undefined && { base }) });
-
-/** Boxes laid along an ellipse. `inside` keeps their outer faces on the line, for something solid. Otherwise they fence it in. */
-function ring(kind: Solid['kind'], cx: number, cz: number, rx: number, rz: number, n: number, depth: number, height: number, inside: boolean): Solid[] {
-  return Array.from({ length: n }, (_, i) => {
-    const at = (k: number) => [cx + rx * Math.cos((k / n) * 2 * Math.PI), cz + rz * Math.sin((k / n) * 2 * Math.PI)];
-    const [[ax, az], [bx, bz]] = [at(i), at(i + 1)];
-    const [dx, dz] = [bx - ax, bz - az];
-    const len = Math.hypot(dx, dz);
-    // Outward normal of this side.
-    const [nx, nz] = [dz / len, -dx / len];
-    const off = (inside ? -1 : 1) * depth / 2;
-    return solid(kind, (ax + bx) / 2 + nx * off, (az + bz) / 2 + nz * off, Math.atan2(-dz, dx), len / 2 + (inside ? 0 : depth / 2), depth / 2, height);
-  });
-}
-
 const rails: Solid[] = [];
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const z = sz * (D.halfZ + BAY.rail.thickness / 2);
@@ -116,16 +101,14 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   }
 }
 
-/** The reefs are low enough to jump at. The landmarks are not, even from the deck. */
-const LOW = 4;
-const landmark = (s: Solid): Solid => ({ ...s, roof: 'sky' });
+/** The reefs are plain. The four landmarks are built from parts. */
+const REEFS = COVERS.filter((c) => !LANDMARKS[c.name]);
+const landmarks = COVERS.flatMap((c) => LANDMARKS[c.name]?.(c) ?? []);
 
 export const SOLIDS: Solid[] = [
   ...ring('wall', 0, 0, BAY.rx, BAY.rz, 72, 1, BAY.wallHeight, false),
-  ...COVERS.flatMap((c) => {
-    const sides = ring('cover', c.x, c.z, c.rx, c.rz, c.rx > 6 ? 28 : 16, 1.6, c.height, true);
-    return c.height > LOW ? sides.map(landmark) : sides;
-  }),
+  ...landmarks.flatMap((l) => l.solids),
+  ...REEFS.flatMap((c) => ring('cover', c.x, c.z, c.rx, c.rz, 16, 1.6, c.height, true)),
   ...rails,
   // The ends of the underpass, solid up to the planks.
   ...[-1, 1].map((s) => solid('cover', s * (D.flat + 1), 0, 0, 1, D.halfZ, D.soffit)),
@@ -146,9 +129,14 @@ export const BELLSHOT_BAY: ArenaMap = {
   // The curved ribs at both ends of the opening.
   overhead: [-1, 1].flatMap((s) => [[0.9, 0.9, 2.1], [3, 1.2, 3.3]].map(([inset, half, base]) =>
     solid('cover', s * (D.flat - inset), 0, 0, half, D.halfZ + BAY.rail.thickness, D.soffit, base))),
-  // The four posts that stand on the rails.
-  airspace: [-1, 1].flatMap((x) => [-1, 1].map((z) => solid('cover', x * BAY.mastX, z * (D.halfZ + BAY.rail.thickness / 2), 0, 0.45, 0.45, D.top + 12, D.top))),
-  domes: COVERS.filter((c) => c.height <= LOW).map(({ x, z, rx, rz, height }) => ({ x, z, rx, rz, height })),
+  airspace: [
+    // The four posts that stand on the rails.
+    ...[-1, 1].flatMap((x) => [-1, 1].map((z) => solid('cover', x * BAY.mastX, z * (D.halfZ + BAY.rail.thickness / 2), 0, 0.45, 0.45, D.top + 12, D.top))),
+    // The bell, and the beam it hangs from.
+    solid('cover', -BAY.mastX, 0, 0, 1.2, 1.2, D.top + 8, D.top + 4.6),
+    solid('cover', -BAY.mastX, 0, 0, 0.6, D.halfZ, D.top + 10, D.top + 5.4),
+  ],
+  domes: [...landmarks.flatMap((l) => l.domes ?? []), ...REEFS.map(({ x, z, rx, rz, height }) => ({ x, z, rx, rz, height }))],
   relief: { over: overDeck, height: deckHeight, slope: deckSlope, deck: D },
 };
 

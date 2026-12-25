@@ -1,3 +1,4 @@
+import { BALANCE } from '../balance';
 import { createEvents, type KartState } from '../kart';
 import { driveKart } from '../relief';
 import { SIM } from '../tuning';
@@ -5,9 +6,8 @@ import { COMBAT, DODGE, ROCKET as R, ticks } from './config';
 import { flyRocket, meetsBody } from './projectiles';
 import type { CombatInput, Dodge, Fighter, Projectile, World } from './types';
 
-const WINDOW = ticks(DODGE.window);
 /** Further off than this, no rocket can arrive within the window. */
-const REACH = (R.speed * 2 + 40) * DODGE.window + COMBAT.hitRadius;
+const reach = () => (R.speed * 2 + 40) * BALANCE.dodge.window + COMBAT.hitRadius;
 const ev = createEvents();
 
 const guarded = (f: Fighter) => f.shield > 0 || f.protection > 0;
@@ -16,7 +16,8 @@ const guarded = (f: Fighter) => f.shield > 0 || f.protection > 0;
 function wouldHit(world: World, rocket: Projectile, before: KartState, input: CombatInput): boolean {
   const [p, k] = [{ ...rocket }, { ...before }];
   const still = { ...input, jump: false };
-  for (let t = 0; t < WINDOW; t++) {
+  const window = ticks(BALANCE.dodge.window);
+  for (let t = 0; t < window; t++) {
     driveKart(k, still, world.arena, SIM.dt, ev);
     const flight = flyRocket(world.arena, p);
     const met = meetsBody(p, k, COMBAT.hitRadius);
@@ -30,8 +31,9 @@ function wouldHit(world: World, rocket: Projectile, before: KartState, input: Co
 /** Call when a kart has just jumped or flipped. `before` is the kart as it was before that tick. */
 export function watchDodges(world: World, f: Fighter, before: KartState, input: CombatInput) {
   if (guarded(f)) return;
+  const far = reach();
   for (const p of world.projectiles) {
-    if (p.kind !== 'rocket' || p.owner === f.id || Math.hypot(p.x - before.x, p.z - before.z) > REACH) continue;
+    if (p.kind !== 'rocket' || p.owner === f.id || Math.hypot(p.x - before.x, p.z - before.z) > far) continue;
     if (world.dodges.some((d) => d.rocket === p.id && d.fighter === f.id) || !wouldHit(world, p, before, input)) continue;
     world.dodges.push({ rocket: p.id, fighter: f.id, owner: p.owner, vx: p.vx, vz: p.vz, near: Infinity, passed: false, over: false });
   }
