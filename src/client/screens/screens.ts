@@ -1,6 +1,7 @@
 import './screens.css';
 import type { Failure } from '../net/connection';
 import type { ResultRow, RoomView } from '../../shared/net/protocol';
+import { BOT_LEVELS, isBotLevel, type BotLevel } from '../../shared/bots/skills';
 import { DEFAULT_MAP, findMap, MAPS } from '../../shared/maps';
 import { NAME, ROOM } from '../../shared/net/config';
 import { cleanCode, cleanName } from '../../shared/net/names';
@@ -10,7 +11,18 @@ import { seatColour } from './colours';
 import { howToPlay, matchHelp } from './controls';
 import { back, copy, crown, h, tick } from './dom';
 
-export type Screen = 'home' | 'create' | 'join' | 'settings' | 'lobby' | 'results' | 'pause' | 'none';
+export type Screen = 'home' | 'create' | 'join' | 'versus' | 'settings' | 'lobby' | 'results' | 'pause' | 'none';
+
+const BOTS_KEY = 'kart-arena.bots';
+const LEVELS: Record<BotLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+/** The last choice of bots, for the next room or solo match. */
+const recallBots = (): { count: number; level: BotLevel } => {
+  try {
+    const { count, level } = JSON.parse(localStorage.getItem(BOTS_KEY) ?? '{}') as { count?: unknown; level?: unknown };
+    return { count: Number.isInteger(count) ? Math.min(ROOM.maxPlayers - 1, Math.max(1, count as number)) : 5, level: isBotLevel(level) ? level : 'medium' };
+  } catch { return { count: 5, level: 'medium' }; }
+};
+const rememberBots = (v: { count: number; level: BotLevel }) => { try { localStorage.setItem(BOTS_KEY, JSON.stringify(v)); } catch { /* storage blocked: lasts until the page closes */ } };
 
 const NAME_KEY = 'kart-arena.name';
 const recall = () => { try { return cleanName(localStorage.getItem(NAME_KEY)) ?? ''; } catch { return ''; } };
@@ -37,6 +49,11 @@ export interface ScreenActions {
   create(name: string): Promise<Failure | null>;
   join(code: string, name: string): Promise<Failure | null>;
   practice(): void;
+  /** Opens a room with bots in it and starts at once. */
+  versus(name: string, count: number, level: BotLevel): Promise<Failure | null>;
+  addBots(count: number, level: BotLevel): void;
+  /** Member 0 means every bot. */
+  botLevel(member: number, level: BotLevel): void;
   garage(): void;
   leave(): void;
   /** A map was picked, for practice or for the next room this player hosts. */
@@ -78,6 +95,7 @@ export class Screens {
   code = '';
   /** The map this player last chose. */
   map = DEFAULT_MAP;
+  private bots = recallBots();
 
   constructor(private on: ScreenActions, private sound: HTMLElement) {
     this.root.append(this.labels, this.panel, this.wiper, this.banner, this.toast);
@@ -164,6 +182,7 @@ export class Screens {
     const list: [string, string, () => void][] = [
       ['Create room', 'Up to 8 players, one link', () => this.friends('create')],
       ['Join room', 'Bring a room code', () => this.friends('join')],
+      ['Play vs bots', 'A real match, right now', () => this.versus()],
       ['Practice', 'Just you and some targets', this.on.practice],
       ['Garage', 'Kart, driver, paint, hats', this.on.garage],
       ['Settings', 'Sound', () => this.settings()],
@@ -272,6 +291,66 @@ export class Screens {
     (!name.value ? name : mode === 'create' ? create : code.value ? join : code).focus({ preventScroll: true });
   }
 
+  /** Three buttons, one lit. */
+  private levels(chosen: BotLevel | null, pick: (level: BotLevel) => void) {
+    return h('div', { class: 's-pair s-maps s-levels', role: 'group', 'aria-label': 'Bot difficulty' },
+      ...BOT_LEVELS.map((l) => h('button', { type: 'button', 'data-key': `level-${l}`, 'aria-pressed': l === chosen ? 'true' : 'false', onclick: () => pick(l) }, LEVELS[l])));
+  }
+
+  /** How many bots, how good, and where. */
+  versus() {
+    const error = h('p', { class: 's-error', role: 'alert', hidden: true });
+    const name = h('input', { id: 's-name', type: 'text', maxlength: 24, autocomplete: 'off', spellcheck: 'false', placeholder: 'Your name', value: recall() || 'Player' });
+    const start = h('button', { type: 'button', class: 's-main', 'data-key': 'start' }, 'Start match');
+    const count = h('output', { class: 's-number', 'aria-live': 'polite' }, String(this.bots.count));
+    const step = (by: number, label: string, sign: string) => h('button', { type: 'button', 'aria-label': label, onclick: () => {
+      this.bots.count = Math.min(ROOM.maxPlayers - 1, Math.max(1, this.bots.count + by));
+      count.textContent = String(this.bots.count);
+      rememberBots(this.bots);
+    } }, sign);
+    const light = (row: HTMLElement, key: string) => { for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.key === key)); };
+    const levels = this.levels(this.bots.level, (l) => {
+      this.bots.level = l;
+      rememberBots(this.bots);
+      light(levels, `level-${l}`);
+    });
+    const maps = this.maps(this.map, (id) => {
+      this.on.map(id);
+      light(maps, `map-${id}`);
+    });
+    let busy = false;
+    start.onclick = async () => {
+      const n = cleanName(name.value);
+      if (!n) {
+        error.textContent = WHY['bad-name'];
+        error.hidden = false;
+        return name.focus();
+      }
+      if (busy) return;
+      busy = true;
+      if (n !== 'Player') remember(n);
+      error.hidden = true;
+      start.textContent = 'Starting…';
+      const request = this.request = { dropped: false };
+      const failed = await this.on.versus(n, this.bots.count, this.bots.level);
+      busy = false;
+      if (!failed && request.dropped && request === this.request) return this.on.leave();
+      start.textContent = 'Start match';
+      if (!failed || this.current !== 'versus') return;
+      error.textContent = explain(failed);
+      error.hidden = false;
+    };
+    name.onkeydown = (e) => { if (e.key === 'Enter') start.click(); };
+    this.put('versus', 's-form', 'Play vs bots');
+    this.panel.replaceChildren(
+      this.withBack('Play vs bots', () => this.escape()),
+      h('label', { for: 's-name' }, 'Your name'), name,
+      h('div', { class: 's-stepper' }, h('span', {}, 'Bots'), step(-1, 'Fewer bots', '−'), count, step(1, 'More bots', '+')),
+      levels, maps, start, error,
+    );
+    start.focus({ preventScroll: true });
+  }
+
   settings(from: Screen = this.current) {
     this.under = from;
     this.put('settings', 's-form', 'Settings');
@@ -286,7 +365,7 @@ export class Screens {
       else this.home();
       return true;
     }
-    if (this.current === 'create' || this.current === 'join') {
+    if (this.current === 'create' || this.current === 'join' || this.current === 'versus') {
       this.request.dropped = true;
       this.code = '';
       this.home();
@@ -314,7 +393,7 @@ export class Screens {
     const waiting = here < ROOM.minPlayers;
     const start = h('button', { type: 'button', class: 's-main', 'data-key': 'start', disabled: waiting && !room.dev, onclick: this.on.start }, waiting && room.dev ? 'Test alone' : 'Start match');
     this.put('lobby', 's-lobby', 'Lobby');
-    this.panel.replaceChildren(
+    this.panel.replaceChildren(...[
       h('header', {}, h('h1', { id: 's-title' }, 'Lobby'), h('span', { class: 's-count' }, `${room.members.length} / ${room.max} players`)),
       h('div', { class: 's-codebox' }, h('span', {}, 'Room code'), h('b', { class: 's-code' }, room.code)),
       h('div', { class: 's-pair' }, copier('Copy code', 'code', room.code), copier('Copy invite link', 'link', this.invite)),
@@ -322,17 +401,29 @@ export class Screens {
       ...(lan ? [h('p', { class: 's-hint' }, 'That address only works on this computer. On the same Wi-Fi, share ', h('b', {}, `${lan}/?room=${room.code}`))] : []),
       h('ul', { class: 's-members' }, ...room.members.map((m) => h('li', { class: m.connected ? '' : 'away', 'data-member': m.id },
         h('i', { style: `background:${seatColour(m.slot)}` }),
-        h('div', {}, h('b', {}, h('span', {}, m.name), m.id === room.host && h('em', { class: 's-crown', title: 'Host' }, crown(), h('span', { class: 's-hidden' }, 'Host')), m.id === you && h('small', {}, 'You')),
-          h('span', {}, m.connected ? `${driverName(m.look.driver)} in ${findBody(m.look.body).name}` : 'Reconnecting…')),
+        h('div', {}, h('b', {}, h('span', {}, m.name), m.id === room.host && h('em', { class: 's-crown', title: 'Host' }, crown(), h('span', { class: 's-hidden' }, 'Host')), m.id === you && h('small', {}, 'You'), m.bot && h('small', { class: 's-bot' }, 'BOT')),
+          h('span', {}, m.connected ? `${m.bot && !host ? `${LEVELS[m.bot]} · ` : ''}${driverName(m.look.driver)} in ${findBody(m.look.body).name}` : 'Reconnecting…')),
+        host && m.bot && h('button', { type: 'button', class: 's-kick s-level', 'data-key': `skill${m.id}`, 'aria-label': `${m.name} is ${LEVELS[m.bot]}. Change difficulty`,
+          onclick: () => this.on.botLevel(m.id, BOT_LEVELS[(BOT_LEVELS.indexOf(m.bot!) + 1) % BOT_LEVELS.length]) }, LEVELS[m.bot]),
         host && m.id !== you && h('button', { type: 'button', class: 's-kick', 'data-key': `kick${m.id}`, 'aria-label': `Remove ${m.name}`, onclick: () => this.on.kick(m.id) }, 'Remove'),
       ))),
+      host && h('div', { class: 's-bots' },
+        h('button', { type: 'button', 'data-key': 'add-bot', disabled: room.members.length >= room.max, onclick: () => this.on.addBots(1, this.bots.level) }, 'Add bot'),
+        h('button', { type: 'button', 'data-key': 'fill-bots', 'aria-label': 'Fill with bots', disabled: room.members.length >= room.max, onclick: () => this.on.addBots(room.max, this.bots.level) }, 'Fill'),
+        this.levels(this.bots.level, (l) => {
+          this.bots.level = l;
+          rememberBots(this.bots);
+          // The answer from the room redraws this. With no bots yet there is nothing to ask.
+          if (room.members.some((m) => m.bot)) this.on.botLevel(0, l);
+          else this.lobby(room, you, lan);
+        })),
       host ? this.maps(room.map, this.on.map) : h('p', { class: 's-hint s-map' }, 'Map: ', h('b', {}, findMap(room.map).name)),
       h('aside', { class: 's-help', 'aria-label': 'Controls' }, ...howToPlay()),
       h('footer', {},
         host ? start : h('p', { class: 's-wait' }, `Waiting for ${room.members.find((m) => m.id === room.host)?.name ?? 'the host'} to start`),
-        host && waiting && h('p', { class: 's-hint' }, 'You need at least one friend to start.'),
+        host && waiting && h('p', { class: 's-hint' }, 'You need a friend or a bot to start.'),
         h('div', { class: 's-pair' }, h('button', { type: 'button', 'data-key': 'garage', onclick: this.on.garage }, 'Change look'), h('button', { type: 'button', 'data-key': 'leave', onclick: this.on.leave }, 'Leave room'))),
-    );
+    ].filter((c): c is HTMLElement => !!c));
     // Redrawn whenever someone comes or goes, so keep the player's place.
     (this.panel.querySelector<HTMLElement>(`[data-key="${focus ?? 'link'}"]`) ?? this.panel.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
   }
@@ -395,7 +486,7 @@ export class Screens {
 
 export const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
-export type TableRow = Pick<ResultRow, 'id' | 'slot' | 'name' | 'kos' | 'deaths' | 'rank'> & { ping: number | null; away?: boolean };
+export type TableRow = Pick<ResultRow, 'id' | 'slot' | 'name' | 'kos' | 'deaths' | 'rank'> & { ping: number | null; away?: boolean; bot?: BotLevel | null };
 /** Rank, player, KOs, deaths and, during a match, ping. */
 export function scoreTable(rows: readonly TableRow[], you: number) {
   const ping = rows.some((r) => r.ping !== null);
@@ -403,7 +494,7 @@ export function scoreTable(rows: readonly TableRow[], you: number) {
     h('thead', {}, h('tr', {}, ...['Rank', 'Player', 'KOs', 'Deaths', ...(ping ? ['Ping'] : [])].map((t) => h('th', { scope: 'col' }, t)))),
     h('tbody', {}, ...rows.map((r) => h('tr', { class: `${r.id === you ? 'you' : ''} ${r.away ? 'away' : ''}`, 'data-member': r.id },
       h('td', {}, String(r.rank)),
-      h('td', {}, h('i', { style: `background:${seatColour(r.slot)}` }), h('span', {}, r.name), r.id === you && h('small', {}, 'You'), !ping && r.away && h('small', {}, 'Left')),
+      h('td', {}, h('i', { style: `background:${seatColour(r.slot)}` }), h('span', {}, r.name), r.id === you && h('small', {}, 'You'), r.bot && h('small', { class: 's-bot' }, 'BOT'), !ping && r.away && h('small', {}, 'Left')),
       h('td', {}, String(r.kos)), h('td', {}, String(r.deaths)),
       ping && h('td', {}, r.away || r.ping === null || r.ping < 0 ? '–' : `${r.ping}`)))));
 }

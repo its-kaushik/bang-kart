@@ -24,7 +24,11 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3B, Build 05.5, movement balancing and refinement**: prepared, nothing implemented. Two branches start from the Build 05 commit: `feature/phase-3b-055-balance` (port 5187) and `feature/phase-3b-055-geometry` (port 5188). Build 05 stays on port 5186 for comparison. The starting points are "Balance, measured but not changed" and "Invisible walls" in the Build 05 section.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
+- **Computer drivers (bots)**: built and tested on `feature/cpu-bots`, on top of Build 05.5. Not merged or deployed. Owner playtest pending. See the Bots section below.
+
 ## Next action
+
+Playtest the bots: **Play vs bots** at each level, then a room with a friend and six bots. Judge whether Easy is easy enough for a beginner and whether Hard feels fair.
 
 Playtest Build 05 with a friend: tap **Q**, hold **E**, lift the nose with **S**, and roll with **Shift + A/D**. Judge whether flying everywhere beats driving, whether everyone hops for fuel, the 0.08 second dodge, and the invisible walls above double containers. Do not start Build 06 before the owner asks.
 
@@ -47,6 +51,21 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Bots (2026-12-26)
+
+Easy, Medium and Hard computer drivers, in **Play vs bots** and in any room. `PROTOCOL` is now 8, so deploy client and server together.
+
+- `src/shared/bots/`: `nav.ts` where karts can drive, on both storeys; `bot.ts` one driver; `squad.ts` those of one match; `skills.ts` what each level is good at; `people.ts` names and looks. `src/server/room.ts` gives them seats.
+- **Same rules.** A bot answers with a player's control byte, so health, speed, weapons and cooldowns are the same. It sees others late by its reaction time, and only in view or within 16 m. Out of sight it only gets a rough guess, "near that crate". Bots spread out over targets.
+- **Rooms.** Host only, and only between matches. They never host, never keep a room open, and the one with the fewest KOs gives up its seat to a person, even mid-match. One sent away leaves no row in the results.
+- They jump over rockets and mines. They do not drift for boost, fly, flip or ram on purpose yet.
+
+Simulated with the final settings, 3 to 4 matches of 5 minutes per row, so rough: seconds between KOs with 2, 4 and 8 Medium bots were 27, 14 and 4 on Depot 07 and 71, 10 and 6 on Bellshot Bay. 6 to 10% of KOs were their own doing. Nobody stood still for over 2 s. Eight bots cost 0.03 to 0.10 ms of a 16.7 ms tick on an Apple M5. Hard beat Medium 12 to 4, and Medium beat Easy 14 to 5, of 20 each.
+
+Checked: type check, build, 1,546 unit and 148 network tests, and 19 of 20 browser tests in `bots`, `firstMatch` and `multiplayer`. The failure is an old wording check for the help card in `firstMatch.spec.ts`, which Build 05.5 had already reworded. The other browser tests were not rerun. Not verified: how they feel to play against, real home networks, Railway's speed, Safari and Firefox.
+
+Known: a match against one bot on Bellshot Bay is quiet. Grenades rarely score for them.
 
 ## Phase 3B · Build 05 · Flight, stunts and perfect dodge (2026-12-25)
 

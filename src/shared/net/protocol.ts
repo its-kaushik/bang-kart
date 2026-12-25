@@ -1,3 +1,4 @@
+import type { BotLevel } from '../bots/skills';
 import type { WeaponId } from '../combat/config';
 import type { CombatEvent } from '../combat/types';
 import type { Look } from './looks';
@@ -11,7 +12,10 @@ export interface MemberView {
   slot: number;
   name: string;
   look: Look;
+  /** Always true for a bot. */
   connected: boolean;
+  /** How good this bot is, or null for a person. */
+  bot: BotLevel | null;
   /** Their kart in the current match. Zero when they have none. */
   fighter: number;
 }
@@ -26,6 +30,7 @@ export interface ResultRow {
   kos: number;
   deaths: number;
   rank: number;
+  bot: BotLevel | null;
   /** Gone before the end, and not back since. */
   away: boolean;
 }
@@ -80,6 +85,10 @@ export interface ClientToServer {
   /** Host only: back to the lobby, during or after a match. */
   lobby(): void;
   kick(member: number): void;
+  /** Host only, and only between matches: this many more bots, or as many as fit. */
+  addBots(count: number, level: BotLevel): void;
+  /** Host only, and only between matches. Member 0 means every bot. */
+  botLevel(member: number, level: BotLevel): void;
   /** Match number, first tick, then one byte per tick. */
   i(match: number, first: number, bits: number[]): void;
   dev(command: DevCommand): void;

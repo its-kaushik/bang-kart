@@ -117,7 +117,7 @@ export class MatchHud {
   private rows(room: RoomView, world: World, pings: ReadonlyMap<number, number>) {
     return rank(room.members.flatMap((m) => {
       const f = world.fighters.find((o) => o.id === m.fighter);
-      return f ? [{ id: m.id, slot: m.slot, name: m.name, kos: f.kos, deaths: f.deaths, ping: pings.get(m.id) ?? 0, away: !m.connected }] : [];
+      return f ? [{ id: m.id, slot: m.slot, name: m.name, kos: f.kos, deaths: f.deaths, bot: m.bot, ping: pings.get(m.id) ?? 0, away: !m.connected }] : [];
     }));
   }
 

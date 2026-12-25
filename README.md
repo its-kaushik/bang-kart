@@ -28,6 +28,10 @@ To try it alone, open two browser windows. Every tab is a separate player. On a 
 
 Network, room and match numbers are in `src/shared/net/config.ts`.
 
+## Bots
+
+**Play vs bots** on the menu opens a room with one to seven computer drivers and starts at once. In any room the host can add bots, fill the empty seats, and set each one to Easy, Medium or Hard. A friend who joins a full room takes a bot's seat. Bots use the same controls, kart and weapons as people. Their skill settings are in `src/shared/bots/skills.ts`.
+
 ## Combat practice
 
 Choose **Practice** from the menu, or open `/?practice` to go straight there. It never needs the server.

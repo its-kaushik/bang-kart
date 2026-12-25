@@ -400,6 +400,15 @@ async function start() {
     create: (name) => connection.create(name, garage.equipped),
     join: (code, name) => connection.join(code, name, garage.equipped),
     practice: goPractice,
+    versus: async (name, count, level) => {
+      const failed = await connection.create(name, garage.equipped);
+      if (failed) return failed;
+      connection.send('addBots', count, level);
+      connection.send('start');
+      return null;
+    },
+    addBots: (count, level) => connection.send('addBots', count, level),
+    botLevel: (id, level) => connection.send('botLevel', id, level),
     garage: () => garage.enter(EQUIP),
     leave: () => {
       connection.leave();

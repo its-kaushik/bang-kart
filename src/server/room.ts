@@ -1,4 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
+import { botLook, botName } from '../shared/bots/people';
+import type { BotLevel } from '../shared/bots/skills';
+import { Squad } from '../shared/bots/squad';
 import { COMBAT } from '../shared/combat/config';
 import { clearWeapon, fighterById } from '../shared/combat/damage';
 import type { CombatEvent, CombatInput, Fighter, World } from '../shared/combat/types';
@@ -29,7 +32,10 @@ export interface Member {
   /** Their choice of flying: 1 levels itself, 0 is manual. */
   autoLevel: number;
   token: string;
+  /** Null while a person's line is down, and always for a bot. */
   link: Link | null;
+  /** How good this bot is, or null for a person. */
+  bot: BotLevel | null;
   droppedAt: number;
   fighter: number;
   /** The match tick at which their kart was taken off the track. */
@@ -76,6 +82,7 @@ export class Room {
   map = findMap(DEFAULT_MAP);
   /** Milliseconds spent on each recent tick is reported here. */
   onTick: (ms: number) => void = () => undefined;
+  private squad: Squad | null = null;
   private solo = false;
   private nextMember = 1;
   private clock = 0;
@@ -87,18 +94,25 @@ export class Room {
 
   constructor(readonly code: string, readonly dev = false) {}
 
+  /** Bots alone do not keep a room open. */
   get empty() {
-    return this.members.length === 0;
+    return this.members.every((m) => m.bot);
   }
+  /** People whose line is up. */
   get connected() {
     return this.members.filter((m) => m.link).length;
   }
+  /** Everyone who could play right now. */
+  private get ready() {
+    return this.members.filter((m) => m.link || m.bot).length;
+  }
+  /** No seat left for a person. A bot gives up its own. */
   get full() {
-    return this.members.length >= ROOM.maxPlayers;
+    return this.members.filter((m) => !m.bot).length >= ROOM.maxPlayers;
   }
 
   view(): RoomView {
-    const members: MemberView[] = this.members.map(({ id, slot, name, look, link, fighter }) => ({ id, slot, name, look, connected: !!link, fighter }));
+    const members: MemberView[] = this.members.map(({ id, slot, name, look, link, bot, fighter }) => ({ id, slot, name, look, connected: !!(link || bot), bot, fighter }));
     return {
       code: this.code, host: this.host, phase: this.phase, match: this.match, map: this.map.id, mapRevision: this.map.revision, seconds: this.seconds, max: ROOM.maxPlayers,
       members, results: this.results, dev: this.dev,
@@ -118,17 +132,45 @@ export class Room {
   // People
 
   join(name: string, look: Look, link: Link): Member {
+    if (this.members.length >= ROOM.maxPlayers) this.makeRoom();
+    const m = this.seat(name, look, link, null);
+    if (!this.members.some((o) => o.id === this.host)) this.host = m.id;
+    if (this.phase === 'playing') this.enter(m);
+    return m;
+  }
+
+  /** Sends the bot with the fewest knockouts away. */
+  private makeRoom() {
+    const kos = (m: Member) => this.fighterOf(m)?.kos ?? 0;
+    const bots = this.members.filter((m) => m.bot).sort((a, b) => kos(a) - kos(b) || b.id - a.id);
+    if (bots.length) this.unseat(bots[0]);
+  }
+
+  private seat(name: string, look: Look, link: Link | null, bot: BotLevel | null): Member {
     const slots = new Set(this.members.map((m) => m.slot));
     let slot = 0;
     while (slots.has(slot)) slot++;
     const m: Member = {
       id: this.nextMember++, slot, name: uniqueName(name, this.members.map((o) => o.name)), look, autoLevel: 1, token: randomBytes(24).toString('base64url'),
-      link, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, bits: 0, quiet: 0, tap: false, leap: 0, lean: false, heard: 0, used: 0, missed: 0,
+      link, bot, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, bits: 0, quiet: 0, tap: false, leap: 0, lean: false, heard: 0, used: 0, missed: 0,
     };
     this.members.push(m);
-    if (!this.members.some((o) => o.id === this.host)) this.host = m.id;
-    if (this.phase === 'playing') this.enter(m);
     return m;
+  }
+
+  // Bots. The host decides, between matches.
+
+  addBots(m: Member, count: number, level: BotLevel) {
+    if (m.id !== this.host || this.phase === 'playing') return;
+    const free = Math.min(count, ROOM.maxPlayers - this.members.length);
+    for (let i = 0; i < free; i++) this.seat(botName(this.members.map((o) => o.name)), botLook(), null, level);
+    if (free > 0) this.share();
+  }
+
+  setBotLevel(m: Member, id: number, level: BotLevel) {
+    if (m.id !== this.host || this.phase === 'playing') return;
+    for (const o of this.members) if (o.bot && (!id || o.id === id)) o.bot = level;
+    this.share();
   }
 
   /** Gives a member back their place. Their old connection, if any, is told it was replaced. */
@@ -155,15 +197,11 @@ export class Room {
     if (i < 0) return;
     if (reason) m.link?.emit('left', reason);
     m.link = null;
-    this.members.splice(i, 1);
-    if (this.world) {
-      if (m.played) this.departed.push(this.row(m, true));
-      this.world.fighters = this.world.fighters.filter((f) => f.id !== m.fighter);
-      this.bits.delete(m.fighter);
-      this.controls.delete(m.fighter);
-    }
+    this.unseat(m);
+    // The room closes with the last person, whoever else is in it.
+    if (this.empty) return;
     if (this.host === m.id && this.members.length) {
-      const next = this.members.find((o) => o.link) ?? this.members[0];
+      const next = this.members.find((o) => o.link) ?? this.members.find((o) => !o.bot)!;
       this.host = next.id;
       this.tell('host-changed', next.name);
     }
@@ -171,6 +209,17 @@ export class Room {
       this.toLobby();
       this.tell('alone');
     } else this.share();
+  }
+
+  /** Their seat, and their kart if a match is on. A bot that is sent away leaves no score behind. */
+  private unseat(m: Member) {
+    this.members.splice(this.members.indexOf(m), 1);
+    if (!this.world) return;
+    if (m.played && !m.bot) this.departed.push(this.row(m, true));
+    this.world.fighters = this.world.fighters.filter((f) => f.id !== m.fighter);
+    this.bits.delete(m.fighter);
+    this.controls.delete(m.fighter);
+    this.squad?.remove(m.fighter);
   }
 
   setLook(m: Member, look: Look) {
@@ -197,7 +246,7 @@ export class Room {
   // Match
 
   canStart(m: Member) {
-    return m.id === this.host && (this.connected >= ROOM.minPlayers || (this.dev && this.solo && this.connected > 0));
+    return m.id === this.host && (this.ready >= ROOM.minPlayers || (this.dev && this.solo && this.connected > 0));
   }
 
   /** Starts a match, or restarts the current one. Everything from before is thrown away with the old world. */
@@ -208,6 +257,7 @@ export class Room {
     this.results = null;
     this.departed = [];
     this.world = createWorld(this.map, randomInt(2 ** 32));
+    this.squad = new Squad(this.map);
     this.events = [];
     this.nextEvent = 1;
     this.bits.clear();
@@ -225,7 +275,8 @@ export class Room {
       f.kart.autoLevel = m.autoLevel;
       m.played = false;
       this.freshInputs(m);
-      if (m.link) return;
+      if (m.bot) this.squad!.add(f.id, m.bot);
+      if (m.link || m.bot) return;
       this.park(m, f);
       // Not on the track yet in this match, so they enter it like a late arrival.
       f.respawn = 1;
@@ -236,7 +287,7 @@ export class Room {
 
   toLobby() {
     this.phase = 'lobby';
-    this.world = null;
+    this.world = this.squad = null;
     this.results = null;
     this.departed = [];
     this.solo = false;
@@ -245,17 +296,17 @@ export class Room {
   }
 
   private finish() {
-    this.results = rank([...this.members.filter((m) => m.played).map((m) => this.row(m, !m.link)), ...this.departed]);
+    this.results = rank([...this.members.filter((m) => m.played).map((m) => this.row(m, !m.link && !m.bot)), ...this.departed]);
     this.departed = [];
     this.phase = 'results';
-    this.world = null;
+    this.world = this.squad = null;
     for (const m of this.members) m.fighter = 0;
     this.share();
   }
 
   private row(m: Member, away: boolean): Omit<ResultRow, 'rank'> {
     const f = this.fighterOf(m);
-    return { id: m.id, slot: m.slot, name: m.name, look: m.look, kos: f?.kos ?? 0, deaths: f?.deaths ?? 0, away };
+    return { id: m.id, slot: m.slot, name: m.name, look: m.look, bot: m.bot, kos: f?.kos ?? 0, deaths: f?.deaths ?? 0, away };
   }
 
   private fighterOf(m: Member): Fighter | undefined {
@@ -379,7 +430,7 @@ export class Room {
   /** Call often. Runs whatever ticks are due, then sends a snapshot if it is time. `now` is in ms. */
   advance(now: number) {
     for (const m of [...this.members]) {
-      if (m.link) continue;
+      if (m.link || m.bot) continue;
       if (now - m.droppedAt >= ROOM.grace * 1000) this.remove(m);
       else if (now - m.droppedAt >= ROOM.parkAfter * 1000) {
         const f = this.fighterOf(m);
@@ -408,7 +459,8 @@ export class Room {
     const began = performance.now();
     const tick = world.tick + 1;
     for (const m of this.members) {
-      const b = this.take(m, tick);
+      // During the countdown a bot sits still like everyone else.
+      const b = !m.bot ? this.take(m, tick) : held(tick) ? 0 : this.squad!.bits(m.fighter, world);
       this.bits.set(m.fighter, b);
       this.controls.set(m.fighter, inputAt(tick, b));
     }
