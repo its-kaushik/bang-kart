@@ -1,5 +1,5 @@
 import type { WeaponId } from '../combat/config';
-import type { Fighter, Fire, Mine, Pickup, Projectile, World } from '../combat/types';
+import type { Fighter, Fire, Mine, Pickup, Projectile, RamPair, World } from '../combat/types';
 import { ITEM_IDS } from '../combat/weapons';
 import { createEvents, createKart } from '../kart';
 
@@ -42,7 +42,8 @@ class Reader {
 
 type Fields<T> = readonly (readonly [keyof T & string, Kind])[];
 const KART: Fields<Fighter['kart']> = [['x', 'f32'], ['z', 'f32'], ['yaw', 'f32'], ['vx', 'f32'], ['vz', 'f32'], ['yawRate', 'f32'], ['steer', 'f32'], ['grip', 'f32'], ['y', 'f32'], ['vy', 'f32'], ['air', 'u8'],
-  ['fuel', 'f32'], ['boosting', 'u8'], ['boostWait', 'u8'], ['boostLock', 'u8'], ['drift', 'u8'], ['driftGap', 'u8'], ['burst', 'u8']];
+  ['fuel', 'f32'], ['boosting', 'u8'], ['boostWait', 'u8'], ['boostLock', 'u8'], ['drift', 'u8'], ['driftGap', 'u8'], ['burst', 'u8'],
+  ['heat', 'f32'], ['overheat', 'u16'], ['reserve', 'u8'], ['shoved', 'u8']];
 const FIGHTER: Fields<Fighter> = [
   ['id', 'u32'], ['hp', 'f32'], ['respawn', 'u16'], ['protection', 'u8'], ['ammo', 'u16'], ['cooldown', 'u8'], ['shield', 'u16'],
   ['heat', 'u16'], ['swing', 'u8'], ['uses', 'u16'], ['burn', 'u8'], ['burnFrom', 'u32'], ['trailing', 'u8'], ['kos', 'u16'], ['deaths', 'u16'],
@@ -51,6 +52,7 @@ const FLAGS = ['alive', 'away', 'flaming', 'flameOn', 'announced', 'scorched', '
 const SHOT: Fields<Projectile> = [['id', 'u32'], ['owner', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['vx', 'f32'], ['vy', 'f32'], ['vz', 'f32'], ['age', 'u16'], ['launch', 'f32']];
 const MINE: Fields<Mine> = [['id', 'u32'], ['owner', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['vx', 'f32'], ['vz', 'f32'], ['age', 'u16']];
 const FIRE: Fields<Fire> = [['id', 'u32'], ['owner', 'u32'], ['victim', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['age', 'u8']];
+const PAIR: Fields<RamPair> = [['a', 'u32'], ['b', 'u32'], ['wait', 'u8']];
 
 function write<T>(w: Writer, fields: Fields<T>, from: T) {
   for (const [key, kind] of fields) w.put(kind, from[key] as number);
@@ -98,13 +100,15 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
     w.put('u8', p.id);
     w.put('u16', p.wait);
   }
+  w.put('u8', world.rams.length);
+  for (const p of world.rams) write(w, PAIR, p);
   return w.view.buffer.slice(0, w.at) as ArrayBuffer;
 }
 
 const blankFighter = (id: number): Fighter => ({
   id, name: '', kart: createKart(0, 0, 0), contact: createEvents(), hp: 0, alive: false, away: false, respawn: 0, protection: 0, weapon: null, ammo: 0,
   cooldown: 0, shield: 0, flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false, burn: 0, burnFrom: 0,
-  trailing: 0, scorched: false, fireHeld: false, kos: 0, deaths: 0, collects: true, home: null,
+  trailing: 0, scorched: false, fireHeld: false, rammedBy: 0, rammedAt: 0, kos: 0, deaths: 0, collects: true, home: null,
 });
 
 /**
@@ -154,5 +158,6 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
     const id = r.get('u8');
     world.pads[id].wait = r.get('u16');
   }
-  world.pending.length = 0;
+  world.rams = list(() => read(r, PAIR, {} as RamPair));
+  world.pending.length = world.rewards.length = 0;
 }

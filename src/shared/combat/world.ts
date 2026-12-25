@@ -8,6 +8,7 @@ import { stepContacts } from './contacts';
 import { clearBurn, clearWeapon, settleDamage } from './damage';
 import { stepBurns, stepFires } from './fire';
 import { stepPads, type From } from './pads';
+import { recovery, settleRewards } from './rewards';
 import { stepMines, stepProjectiles } from './projectiles';
 import type { CombatInput, Fighter, World } from './types';
 import { WEAPON_IDS, WEAPONS } from './weapons';
@@ -30,7 +31,7 @@ const ground = (map: ArenaMap) => ({
 /** Moves a world to another map and clears its floor. Fighters stay, and must be placed again. */
 export function changeMap(world: World, map: ArenaMap) {
   Object.assign(world, ground(map));
-  world.projectiles.length = world.mines.length = world.fires.length = world.pending.length = world.events.length = 0;
+  world.projectiles.length = world.mines.length = world.fires.length = world.pending.length = world.rewards.length = world.rams.length = world.events.length = 0;
 }
 
 export function createWorld(map: ArenaMap, seed = 1): World {
@@ -44,6 +45,8 @@ export function createWorld(map: ArenaMap, seed = 1): World {
     mines: [],
     fires: [],
     pending: [],
+    rewards: [],
+    rams: [],
     events: [],
   };
 }
@@ -55,7 +58,7 @@ export function addFighter(world: World, o: FighterOptions): Fighter {
     id: world.nextId++, name: o.name, kart: createKart(o.at.x, o.at.z, o.at.yaw, o.at.y), contact: createEvents(),
     hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
     flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false,
-    burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
+    burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, rammedBy: 0, rammedAt: 0, kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
   };
   world.fighters.push(f);
   return f;
@@ -80,7 +83,7 @@ export function spawnFighter(world: World, f: Fighter, at: Spawn, protection = 0
   f.hp = COMBAT.maxHp;
   f.alive = true;
   f.away = false;
-  f.respawn = 0;
+  f.respawn = f.rammedBy = f.rammedAt = 0;
   f.protection = ticks(protection);
   world.events.push({ type: 'respawn', fighter: f.id });
 }
@@ -177,7 +180,7 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
       from.set(f.id, { x: f.kart.x, z: f.kart.z });
       const tier = driftTier(f.kart);
       const idle = !f.kart.burst;
-      driveKart(f.kart, inputs.get(f.id) ?? NO_COMBAT_INPUT, world.arena, SIM.dt, f.contact);
+      driveKart(f.kart, inputs.get(f.id) ?? NO_COMBAT_INPUT, world.arena, SIM.dt, f.contact, recovery(f));
       if (idle && f.kart.burst) world.events.push({ type: 'driftBoost', fighter: f.id, tier });
     } else if (f.away) continue;
     else if (!authority) f.respawn = Math.max(1, f.respawn - 1);
@@ -195,8 +198,10 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
   stepBurns(world);
   stepProjectiles(world);
   stepMines(world);
-  if (authority) settleDamage(world);
-  else world.pending.length = 0;
+  if (authority) {
+    settleDamage(world);
+    settleRewards(world);
+  } else world.pending.length = world.rewards.length = 0;
   // After damage, so a knockout or reset also ends the flames.
   for (const f of world.fighters) {
     if (f.flaming === f.flameOn) continue;

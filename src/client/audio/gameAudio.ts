@@ -6,13 +6,18 @@ import { meetsKart } from '../../shared/relief';
 import { HANDLING as H } from '../../shared/tuning';
 import type { BodyId } from '../bodies';
 import { Ignition } from '../boost/ignition';
+import type { RewardReason } from '../boost/rewards';
 import type { DriftView, Tier } from '../drift/view';
 import { DriftWatch } from '../drift/watch';
+import type { HeatView } from '../heat/view';
+import { HeatWatch } from '../heat/watch';
+import { severityOf, type RamView } from '../ram/view';
 import { isElimination, isTrail, KEEPS, type EliminationId } from '../flair';
 import { BITE, CHARGE_HUM, DRIFT_CUES, RELEASE_KICK, RIVAL_RANGE, type DriftCueId } from './driftSounds';
 import { blend, ENGINES, MOST_LAYERS, shift, targetRevs } from './engines';
 import type { GameSoundKey } from './gameSounds';
 import type { AudioManager, At, EffectShape } from './manager';
+import { HISS, RAM_CUES, REWARD_CUE, STRAIN, type RamCueId } from './ramSounds';
 
 /** Bat, horn and flamethrower come with voice lines, so CombatAudio plays them. */
 const FIRE: Partial<Record<WeaponId, GameSoundKey>> = { rocket: 'rocket_launch', grenade: 'grenade_throw', landmine: 'mine_drop', shield: 'shield_on' };
@@ -27,7 +32,7 @@ const SURFACES = {
   timber: { light: 'wood_tap', heavy: 'wood_crash', bullet: 'gun_hit_wood' },
 } as const;
 /** Ticks before the same thing may sound again. */
-const GAP = { wall: 12, bump: 10, hurt: 8, confirm: 5, blocked: 6, flair: 6 };
+const GAP = { wall: 12, bump: 10, hurt: 8, confirm: 5, blocked: 6, flair: 6, ram: 20, reward: 9, locked: 20 };
 
 const ramp = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)));
 /** Slight changes of pitch stop repeated sounds from feeling mechanical. */
@@ -38,9 +43,9 @@ const STOCK_THRUST = { key: 'afterburner', gain: 0.7, rate: 0.82 };
 /** A boost starts loud and high, then settles into its loop. It is one sound throughout, so it can never play twice. */
 const KICK = { gain: 0.55, rate: 0.4 };
 
-interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean; ignition: Ignition; drift: DriftWatch; bite: number }
+interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean; ignition: Ignition; drift: DriftWatch; bite: number; heat: HeatWatch; tried: boolean }
 /** What someone has equipped, and how hard they are boosting, from 0 to 1. */
-export interface FlairNow { trail: string; elimination: string; boost: number; /** Left out, or null, while the rules have no drift charge. */ drift?: DriftView | null }
+export interface FlairNow { trail: string; elimination: string; boost: number; /** Left out, or null, while the rules have no drift charge. */ drift?: DriftView | null; /** The same for heat. */ heat?: HeatView | null }
 interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined; flair(f: Fighter): FlairNow }
 
 /** Engines, tyres, collisions, weapons and player feedback. Only listens: it never changes the game. */
@@ -55,7 +60,7 @@ export class GameAudio {
 
   private rig(f: Fighter) {
     let r = this.rigs.get(f.id);
-    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false, ignition: new Ignition(), drift: new DriftWatch(), bite: 0 });
+    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false, ignition: new Ignition(), drift: new DriftWatch(), bite: 0, heat: new HeatWatch(), tried: false });
     return r;
   }
 
@@ -90,6 +95,27 @@ export class GameAudio {
     for (const { key, gain, rate, range } of DRIFT_CUES[id]) this.play(key, at, { gain, rate: rate * vary(0.015), range: Math.min(most, range ?? 45) });
   }
 
+  /** One of the ram, reward and heat sounds, through the same volume, distance and limits. */
+  ramCue(id: RamCueId, at: At = null, loudness = 1, most = Infinity, without = '') {
+    for (const { key, gain, rate, range } of RAM_CUES[id]) if (key !== without) this.play(key, at, { gain: gain * loudness, rate: rate * vary(0.02), range: Math.min(most, range ?? 45) });
+  }
+
+  /** Two karts rammed. It replaces the ordinary bump of the same two, so call it before `tick`. */
+  ram(ram: RamView) {
+    const { attacker, target } = ram, pair = `${Math.min(attacker, target)}-${Math.max(attacker, target)}`;
+    // Online, your own bump is heard at once and someone else's ram a moment later. Then only the rest of it is added.
+    const bumped = this.world.tick - (this.last.get(`bump${pair}`) ?? -Infinity) < GAP.ram;
+    this.last.set(`bump${pair}`, this.world.tick);
+    if (!this.due(`ram${pair}`, GAP.ram)) return;
+    const s = severityOf(ram), mine = attacker === this.me.id || target === this.me.id;
+    this.ramCue(ram.mutual ? 'ramMutual' : s > 0.5 ? 'ramBig' : 'ram', mine ? null : { x: ram.x, z: ram.z }, 0.7 + 0.3 * s, Infinity, bumped ? 'bump' : '');
+  }
+
+  /** You earned fuel. Rewards that come together make one sound. */
+  rewarded(reason: RewardReason, fuel: number) {
+    if (fuel > 0 && this.due('reward', GAP.reward)) this.ramCue(REWARD_CUE[reason]);
+  }
+
   /** A pad was taken. Call once, for each one shown. */
   padTaken(size: 'small' | 'large', fighter: number) {
     this.cue(size === 'large' ? 'padLarge' : 'padSmall', this.at(fighter));
@@ -110,6 +136,8 @@ export class GameAudio {
 
   /** Call once after each tick. */
   tick() {
+    // First, because a ram stands in for the bump of the same contact.
+    for (const e of this.world.events) if (e.type === 'ram') this.ram(e);
     for (const e of this.world.events) this.hear(e);
     for (const f of this.world.fighters) {
       const r = this.rig(f);
@@ -135,6 +163,7 @@ export class GameAudio {
     switch (e.type) {
       case 'pickup': this.play('crate_pickup', this.at(e.fighter), { range: 18 }); break;
       case 'padTaken': this.padTaken(this.world.pads[e.pad].kind, e.fighter); break;
+      case 'boostReward': if (e.fighter === me) this.rewarded(e.reason, e.fuel); break;
       case 'padReady': this.padReady(this.world.pads[e.pad].kind, this.world.pads[e.pad]); break;
       case 'pickupReady': {
         const p = this.world.pickups.find((o) => o.id === e.pickup);
@@ -216,7 +245,7 @@ export class GameAudio {
 
   private stop(id: number) {
     this.stopEngine(`kart${id}`);
-    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail', 'charge']) this.audio.stopStream(`kart${id}.${part}`);
+    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail', 'charge', 'roar', 'shudder', 'hiss']) this.audio.stopStream(`kart${id}.${part}`);
     this.audio.stopEffect(`ko${id}`);
   }
 
@@ -284,7 +313,7 @@ export class GameAudio {
     r.slide = silent ? 0 : r.slide + (goalSlide - r.slide) * (1 - Math.exp(-dt * response));
     const angle = ramp(r.slide, 0.24, 0.95) * Math.PI / 2;
     const localPan = -0.35 * Math.tanh(lateral / 5);
-    const { trail, boost, drift = null } = this.from.flair(f);
+    const { trail, boost, drift = null, heat = null } = this.from.flair(f);
     // Steps on through a pause as well, so that resuming brings no old news.
     const news = r.drift.step(dt, drift);
     r.bite = news?.kind === 'start' ? 1 : Math.max(0, r.bite - dt / BITE.seconds);
@@ -302,12 +331,35 @@ export class GameAudio {
     // Follows the boost itself rather than the pause, so resuming does not sound like a new one.
     r.ignition.step(dt, boost);
     const kick = r.ignition.level * RELEASE_KICK[drift?.burst ?? 0];
-    this.audio.stream(`${id}.trail`, thrust.key, { gain: on * boost * thrust.gain * (1 + KICK.gain * kick), rate: thrust.rate * (1 + KICK.rate * kick * kick), at });
+    this.audio.stream(`${id}.trail`, thrust.key, { gain: on * boost * thrust.gain * (1 + KICK.gain * kick), rate: thrust.rate * (1 + KICK.rate * kick * kick + STRAIN.trail * this.strain(f, r, heat, !!input?.boost, dt, silent, at)), at });
     this.audio.stream(`${id}.shield`, 'shield_hum', { gain: on * Number(f.shield > 0), at });
     if (mine) {
       const fast = ramp(Math.abs(speed), 7, H.topSpeed);
       this.audio.stream('wind', 'wind', { gain: on * fast ** 1.5, rate: 0.91 + 0.18 * fast, bus: 'engine' });
     }
+  }
+
+  /** Emergency thrust, overheating and the way back. Returns how strained the engine is, from 0 to 1. */
+  private strain(f: Fighter, r: Rig, heat: HeatView | null, boost: boolean, dt: number, silent: boolean, at: At) {
+    const id = `kart${f.id}`, mine = f === this.me, locked = !!heat && heat.lock > 0;
+    // Steps on through a pause as well, so that resuming brings no old news.
+    const cue = r.heat.step(dt, heat);
+    if (cue && !silent) {
+      if (cue.kind === 'over') this.ramCue('overboost', at);
+      if (cue.kind === 'overheat') this.ramCue('overheat', at, mine ? 1 : 0.8);
+      // Only the driver needs to know these.
+      if (mine && cue.kind === 'warn') this.ramCue(`warn${cue.level}`);
+      if (mine && cue.kind === 'ready') this.ramCue('ready');
+    }
+    if (mine && locked && boost && !r.tried && !silent && this.due('locked', GAP.locked)) this.ramCue('locked');
+    r.tried = boost;
+    const level = heat?.over && !locked && !silent ? 0.3 + 0.7 * ramp(heat.heat, 0, 1) : 0;
+    const { roar, rattle } = STRAIN, between = ([a, b]: readonly [number, number]) => a + (b - a) * level;
+    this.audio.stream(`${id}.roar`, roar.key, { gain: roar.gain * level, rate: between(roar.rate), at });
+    this.audio.stream(`${id}.shudder`, rattle.key, { gain: rattle.gain * level ** 1.5, rate: between(rattle.rate), at, bus: 'engine' });
+    const vent = locked && !silent ? (heat.lock / heat.lockFor) ** 2 : 0;
+    this.audio.stream(`${id}.hiss`, HISS.key, { gain: HISS.gain * vent * (mine ? 1 : 0.7), rate: HISS.rate, at });
+    return level;
   }
 
   private flights(paused: boolean) {

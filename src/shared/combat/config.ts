@@ -50,6 +50,15 @@ export const PADS: Record<PadKind, { radius: number; fuel: number; cooldown: num
   large: { radius: 2.4, fuel: BOOST.tank, cooldown: 10 },
 };
 
+/** Fuel paid for aggressive driving, and help for the badly hurt. */
+export const ADRENALINE = {
+  /** Fuel for a weapon knockout, a perfect bat return and a boost ram. */
+  reward: { ko: 30, deflect: 20, ram: 15 },
+  /** At this health or less, fuel comes back at `recover` a second instead of BOOST.recover. */
+  lowHp: 25,
+  recover: 7,
+} as const;
+
 export const ROCKET = {
   ammo: 1,
   speed: 42,

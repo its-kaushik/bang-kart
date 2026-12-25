@@ -38,6 +38,12 @@ const SPECS = {
   arc: { shape: S.bolt, count: 260, finish: 'glow', ink: 0x7a22ff, weight: 3 },
   flare: { shape: S.flare, count: 48, finish: 'glow', ink: null },
   hoop: { shape: S.hoop, count: 24, finish: 'glow', ink: null },
+  // Ramming and heat. Their own pools again, so a crash never takes pieces out of a trail or a drift.
+  pow: { shape: S.pow, count: 30, finish: 'glow', ink: null },
+  chip: { shape: S.spark, count: 260, finish: 'glow', ink: null },
+  shock: { shape: S.hoop, count: 40, finish: 'glow', ink: null },
+  steam: { shape: S.cloud, count: 110, ink: 0x8fa3b8, weight: .7 },
+  waft: { shape: S.waft, count: 40, finish: 'glow', ink: null },
 } satisfies Record<string, PoolSpec>;
 export type PoolId = keyof typeof SPECS;
 

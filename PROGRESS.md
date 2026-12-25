@@ -17,12 +17,15 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Bellshot Bay, the second map**: in the game for practice and online rooms, built and tested on `feature/bellshot-bay`. The main menu was redesigned at the same time. Owner playtest pending. Details are in `bellshot-bay/HANDOFF.md`. Deploy client and server together.
 - **Phase 3A, friends' night** (the sprint in `PHASE_3A.md`): the reconnect, results and online help fixes are merged and live. **The playtest with real people is still to do, and closes the phase.**
 - **Phase 3B, Build 01, manual rocket boost**: integrated, tested and merged to `main` in PR #11. Its Railway deploy failed, and the fix is in Build 02's integration. Owner playtest pending.
-- **Phase 3B, Build 02, drift boost and pads**: integrated on `feature/phase-3b-02-integration`, not merged or deployed, and tested as listed in the Build 02 section below. Owner playtest pending. Build 03 is not started.
+- **Phase 3B, Build 02, drift boost and pads**: integrated on `feature/phase-3b-02-integration` and tested as listed in the Build 02 section below. Owner playtest pending. Since merged to `main` in PR #12.
+- **Phase 3B, Build 03, boost ramming, adrenaline and overboost**: integrated and committed on `feature/phase-3b-03-integration`, not merged or deployed. Tested as listed in the Build 03 section below. Owner playtest pending. This is the last build of 3B.1. Build 04 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
 
-Playtest the Build 02 drift: hold **Shift** in a turn, let go for the boost, and drive over the pads, in practice and online. Judge whether the boost is worth the speed a drift costs. Do not start Build 03 before the owner asks.
+Playtest Build 03 with a friend: ram someone from behind, from the side and head-on while boosting, then hold **W + E** past an empty tank and let go before full heat. Judge the 5 second lockout and whether pads give too much fuel. Do not start Build 04 before the owner asks.
+
+Playtest the Build 02 drift: hold **Shift** in a turn, let go for the boost, and drive over the pads, in practice and online. Judge whether the boost is worth the speed a drift costs.
 
 Playtest the Build 01 boost with a friend: hold **W + E**, in practice and online. Listen to the trails, and judge the 5 degrees of extra view and the steering at 33 m/s.
 
@@ -37,6 +40,62 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3B · Build 03 · Ramming, adrenaline and overboost (2026-12-25)
+
+Both agents' uncommitted work, combined on `ab305ab`. No file was changed by both, and the wiring patch applied cleanly. Details are in the [rules](phase-3b3/RULES-HANDOFF.md) and [presentation](phase-3b3/HANDOFF.md) handoffs. `PROTOCOL` is now 4, so deploy client and server together. Ramming does no damage. No tuning value was changed in integration.
+
+- **Added in integration.** `tests/combat/boostTogether.test.ts` (the boosts in combination), `tests/net/ramLines.test.ts` (head-on rams at 50, 100 and 200 ms, late join and return while overheated, both maps). The Build 01 dry tank spec in `e2e/boost.spec.ts` now expects overboost and lockout before "Let go of E".
+
+### Tests
+
+| Check | State |
+| --- | --- |
+| Type check, production build, and a build from only the files Docker receives | Pass |
+| 1,296 unit and 104 network tests | Pass |
+| Browser suite, 178 tests, headless Chrome, one worker, production build | All pass on the final specs, but not in one run. 4 new ram and heat tests, then 166 of 167, then the timing specs alone. The failure was the outdated dry tank spec, updated and then passed 3 of 3 |
+| Latency | 50 to 200 ms: no corrections or resyncs. 100 ms with jitter and 2% resends: 2 corrections, no resyncs |
+
+### Performance
+
+One browser and seven simulated players on Depot 07, uncapped, on this Mac. Two runs per build in mirrored order, shown as a range.
+
+| | Build 01 | Build 02 | Build 03 |
+| --- | --- | --- | --- |
+| Eight boosting: FPS / p95 frame, ms | 497-509 / 3.0-3.1 | 516-533 / 2.9-3.1 | 511-520 / 2.9-3.1 |
+| Repeated head-on crashes: FPS / p95 frame, ms | 425-430 / 3.7-3.8 | 411-421 / 3.6 | 390-406 / 3.8-4.0 |
+| Median draw calls, boosting / crashes | 161-183 / 346-349 | 180-188 / 365-368 | 197-230 / 360-365 |
+| Page memory after crashes, MB | 23-27 | 19-28 | 29-39 |
+| Server tick, median / p99, ms | 0.07-0.09 / 0.27-0.41 | 0.08-0.09 / 0.26-0.32 | 0.08-0.10 / 0.36-0.41 |
+| Download per player, KB/s | 21.7-22.0 | 22.8-22.9 | 24.8-25.8 |
+
+Memory is one reading without a forced clean-up, so it is noisy. Audio cost was not measured apart from the rest.
+
+### Housekeeping after integration
+
+- The controls cards (practice, lobby, countdown) and the README now explain overboost and ramming. The practice card is tighter in windows up to 770 px high, so it stays clear of the practice panel. The HUD overlap test now covers that panel too.
+- Overboost, backfire and steam were checked on all six bodies in live practice on Depot 07, from the chase camera and close up. Each comes from that body's own pipes, with no console problems. Pictures: `phase-3b3/implemented/live-bodies-*.jpg`.
+- Only the affected browser tests and the production build were run again, not the full suite. No tuning value was changed.
+
+### Boost economy, simulated
+
+Scripted drivers, not people. Six 3-minute matches per map with mixed styles, and six with eight "skilled" drivers, who hunt pads, drift and let go before full heat.
+
+| | Depot 07 | Bellshot Bay |
+| --- | --- | --- |
+| Time boosting: casual / always holding E / skilled | 13 / 38 / 39% | 17 / 31 / 52% |
+| Average fuel: casual / always holding E / skilled | 77 / 39 / 33 | 64 / 52 / 29 |
+| Overboosts and overheats a minute, always holding E | 5.1 and 1.5 | 3.9 and 1.4 |
+| Longest unbroken boost: always holding E / skilled | 12.6 / 4.8 s | 16.3 / 7.9 s |
+| Fuel a minute, eight skilled: pads / rewards / recovery | 239 / 42 / 28 | 318 / 33 / 21 |
+| Reward fuel a minute: top two / bottom two | 69 / 19 | 56 / 15 |
+| Time boosting: top two / bottom two | 37.7 / 36.5% | 45.1 / 42.7% |
+
+- Nobody boosted almost all the time. Pads, not rewards, are most of the fuel. A pad taken in overboost puts off overheating, which made the longest boosts.
+- Leaders earn 3 to 4 times the reward fuel, but boost only 1 to 2 points more of the time.
+- Drifting, over grids of turns entered at 22 m/s with an empty tank, with the best of a few timings for each way: faster in only 2 to 9% of 60 and 90 degree turns, and typically 0.03 to 0.05 s slower. At 180 degrees it was faster in 80 to 96%, by a median of 0.27 s. At 135 degrees the maps differ. It also fits many tight turns that plain steering does not. Speed carried past the finish line was not counted.
+
+Not verified: feel and sound to a person, real home networks, integrated graphics, Safari, Firefox and phones. The ram and heat sounds are existing recordings at another pitch.
 
 ## Phase 3B · Build 02 · Drift boost and pads (2026-12-25)
 
@@ -65,7 +124,7 @@ Strategy, by owner decision: test Build 02 and what it touches now, reuse result
 | Eight karts drifting and fighting, one browser and seven simulated, both maps | Releases heard match releases paid: 10 of 10 and 21 of 21. No resyncs |
 | A real Build 01 page against this server | Create and Join both say to refresh the page |
 
-### Deferred to Build 03
+### Deferred to Build 03 (since done, see the Build 03 section)
 
 - Performance comparison of Build 01 and Build 02: FPS, frame times, particle cost, memory, draw calls, network traffic and server time. **None of these has been compared.** The figures in the presentation handoff come from its fixture, not a match.
 - A second full run of the browser suite, and repeats of the load tests. The single pass started before the Railway fix, which changed only tests and `phase-3b1/` files.

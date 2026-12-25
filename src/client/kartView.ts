@@ -46,6 +46,12 @@ export class KartView {
   private pitch = 0;
   private bump = 0;
   private bumpSpeed = 0;
+  /** Lean away from a ram, on springs of its own: roll, then pitch, each with its speed. */
+  private lurch = [0, 0];
+  private lurchSpeed = [0, 0];
+  private heading = 0;
+  /** How hard the engine shakes the kart, from 0 to 1. Set it before `update`. */
+  rattle = 0;
   private lastFwd = 0;
   private turn = 0;
   private skin: Mesh[];
@@ -248,6 +254,15 @@ export class KartView {
     this.coat?.jolt();
   }
 
+  /** Rocks the kart on its suspension, away from a ram. `x` and `z` are the way it was shoved, and `strength` runs from 0 to 1. */
+  jolt(x: number, z: number, strength: number) {
+    const [s, c] = [Math.sin(this.heading), Math.cos(this.heading)];
+    const force = 4.2 * clamp(strength, 0, 1) * (this.calm ? 0.35 : 1);
+    this.lurchSpeed[0] += (x * c - z * s) * force;
+    this.lurchSpeed[1] += (x * s + z * c) * force;
+    this.hit(3 + 6 * strength);
+  }
+
   /** Turns the whole kart white for an instant. Sustained damage makes it flicker rather than stay white. */
   flash() {
     if (this.flashLeft > 0 || this.flashWait > 0) return;
@@ -268,13 +283,16 @@ export class KartView {
 
   settle(k: KartState) {
     this.unflash();
-    this.roll = this.pitch = this.bump = this.bumpSpeed = this.turn = 0;
+    this.roll = this.pitch = this.bump = this.bumpSpeed = this.turn = this.rattle = 0;
+    this.lurch.fill(0);
+    this.lurchSpeed.fill(0);
     this.lastFwd = forwardSpeed(k);
   }
 
   /** `slope` is the rise per metre towards +x of whatever it stands on. */
   update(k: KartState, input: KartInput, dt: number, time: number, slope = 0) {
     this.root.position.set(k.x, k.y, k.z);
+    this.heading = k.yaw;
     layFlat(this.root, k.yaw, slope);
     if (dt <= 0) return;
     this.flashWait -= dt;
@@ -292,10 +310,15 @@ export class KartView {
       const h = Math.min(left, 1 / 120);
       this.bumpSpeed += (-this.bump * 260 - this.bumpSpeed * 16) * h;
       this.bump += this.bumpSpeed * h;
+      for (const i of [0, 1]) {
+        this.lurchSpeed[i] += (-this.lurch[i] * 190 - this.lurchSpeed[i] * 11) * h;
+        this.lurch[i] = clamp(this.lurch[i] + this.lurchSpeed[i] * h, -0.24, 0.24);
+      }
     }
     const idle = Math.sin(time * 46) * 0.004 * (1 - Math.min(1, Math.abs(fwd) / 8));
-    this.chassis.position.y = Math.max(-0.05, this.bump) + idle;
-    this.chassis.rotation.set(this.pitch, 0, -this.roll);
+    const shake = this.calm ? 0 : clamp(this.rattle, 0, 1);
+    this.chassis.position.set(0.014 * shake * Math.sin(time * 83), Math.max(-0.05, this.bump) + idle + 0.016 * shake * Math.sin(time * 109 + 1), 0);
+    this.chassis.rotation.set(this.pitch + this.lurch[1], 0, -this.roll - this.lurch[0] + 0.02 * shake * Math.sin(time * 71));
 
     this.turn += (input.steer - this.turn) * damp(16, dt);
     const locked = input.handbrake && Math.abs(fwd) > 3 ? 0.25 : 1;

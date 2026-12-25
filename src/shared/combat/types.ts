@@ -51,6 +51,9 @@ export interface Fighter {
   scorched: boolean;
   /** Fire was held on the previous tick. Single shots need a fresh press. */
   fireHeld: boolean;
+  /** Who last rammed this kart in this life, and on which tick. Zero for nobody. Only the server's copy counts. */
+  rammedBy: number;
+  rammedAt: number;
   kos: number;
   deaths: number;
   /** False for practice dummies, which leave crates to players. */
@@ -135,6 +138,18 @@ export interface PendingDamage {
   burn: boolean;
 }
 
+/** Why fuel was paid out. */
+export type RewardReason = 'ko' | 'deflect' | 'ram';
+export interface PendingReward { fighter: number; reason: RewardReason }
+
+/** Two karts that have rammed and not yet kept apart for long enough to do it again. `a` is the lower id. */
+export interface RamPair {
+  a: number;
+  b: number;
+  /** Ticks apart still to go. */
+  wait: number;
+}
+
 /** What happened during one tick, for effects and the HUD. Never feeds back into the simulation. */
 export type CombatEvent =
   | { type: 'pickup'; pickup: number; fighter: number; weapon: WeaponId }
@@ -166,6 +181,15 @@ export type CombatEvent =
   | { type: 'flameStop'; fighter: number }
   | { type: 'ignite'; target: number; attacker: number; source: 'flame' | 'trail' }
   | { type: 'weaponEmpty'; fighter: number; weapon: WeaponId }
+  /**
+   * A boosting kart drove into another. Comes on top of the `bump` for the same contact, once per incident.
+   * `side` is the part of the target that was hit. (nx, nz) points from attacker to target. `speed` is how fast they closed,
+   * and `knock` the speed added to the target beyond the bump. `mutual` means both rammed and both recoil, with the faster
+   * as attacker. `over` means the attacker was in emergency thrust.
+   */
+  | { type: 'ram'; attacker: number; target: number; side: 'rear' | 'side' | 'front'; mutual: boolean; over: boolean; speed: number; knock: number; x: number; y: number; z: number; nx: number; nz: number }
+  /** `fuel` is what it added, which is 0 on a full tank. Only the server pays. */
+  | { type: 'boostReward'; fighter: number; reason: RewardReason; fuel: number }
   | { type: 'bump'; a: number; b: number; x: number; y: number; z: number; speed: number };
 
 export interface Arena {
@@ -193,5 +217,8 @@ export interface World {
   pads: Pad[];
   /** Damage found this tick. Settled together, so order never decides who survives. */
   pending: PendingDamage[];
+  /** Fuel earned this tick. Paid by the server alone, so a replay cannot pay twice. */
+  rewards: PendingReward[];
+  rams: RamPair[];
   events: CombatEvent[];
 }

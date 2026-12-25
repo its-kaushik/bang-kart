@@ -84,8 +84,8 @@ const near: Box[] = [];
 const REACH = HANDLING.radius + 0.6;
 
 /** Advances one kart by one tick: whether the rocket fires, then the move itself, then what the slide has earned. */
-export function driveKart(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents) {
-  stepBoost(k, input, !k.air);
+export function driveKart(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents, recover?: number) {
+  stepBoost(k, input, !k.air, recover);
   move(k, input, ground, dt, ev);
   chargeDrift(k, input, ev);
 }

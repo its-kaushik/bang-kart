@@ -6,10 +6,15 @@ import { DRIFT_CUES } from './driftSounds';
 import { GAME_SOUNDS, MAP_SOUNDS } from './gameSounds';
 import type { AudioManager, At } from './manager';
 import type { Ears } from './mix';
+import { RAM_CUES } from './ramSounds';
 
 const CUE_NAMES: Record<keyof typeof DRIFT_CUES, string> = {
   charge1: 'Blue charge', charge2: 'Orange charge', charge3: 'Purple charge', release1: 'Blue release', release2: 'Orange release', release3: 'Purple release',
   padSmall: 'Small pad', padLarge: 'Large pad', padSmallBack: 'Small pad returns', padLargeBack: 'Large pad returns',
+};
+const RAM_NAMES: Record<keyof typeof RAM_CUES, string> = {
+  ram: 'Ram', ramBig: 'Hard ram', ramMutual: 'Both boosting', rewardKo: 'Fuel for a KO', rewardDeflect: 'Fuel for a perfect deflect', rewardRam: 'Fuel for a ram',
+  overboost: 'Overboost begins', warn1: 'Heat warning 1', warn2: 'Heat warning 2', warn3: 'Heat warning 3', overheat: 'Overheat', locked: 'Boost pressed while locked', ready: 'Boost ready',
 };
 const heading = (text: string) => Object.assign(document.createElement('h3'), { textContent: text });
 
@@ -64,10 +69,14 @@ export class AudioTestPanel {
     motors.append(...engines.map((e) => button(e.label, e.rev)));
     const drift = document.createElement('div');
     drift.className = 'mixes';
-    drift.append(...Object.entries(DRIFT_CUES).map(([id, cues]) => button(CUE_NAMES[id as keyof typeof DRIFT_CUES], () => {
+    const cue = (label: string, cues: readonly { key: string; gain: number; rate: number; range?: number }[]) => button(label, () => {
       const at = this.at;
       for (const { key, ...shape } of cues) this.audio.effect(key, at, shape);
-    })));
+    });
+    drift.append(...Object.entries(DRIFT_CUES).map(([id, cues]) => cue(CUE_NAMES[id as keyof typeof DRIFT_CUES], cues)));
+    const ram = document.createElement('div');
+    ram.className = 'mixes';
+    ram.append(...Object.entries(RAM_CUES).map(([id, cues]) => cue(RAM_NAMES[id as keyof typeof RAM_CUES], cues)));
     const game = document.createElement('div');
     game.className = 'rows';
     for (const [key, s] of Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS })) {
@@ -81,7 +90,7 @@ export class AudioTestPanel {
       audio.settings.change((s) => { s.trim = {}; });
       for (const show of this.shows) show(1);
     });
-    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Drift and boost pads'), drift, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
+    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Drift and boost pads'), drift, heading('Ramming and heat'), ram, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
     document.body.append(this.root);
     // Buttons and sliders give focus back, so Space and arrows keep driving the kart.
     this.root.addEventListener('click', (e) => { if (!(e.target instanceof HTMLSelectElement)) (document.activeElement as HTMLElement | null)?.blur(); });

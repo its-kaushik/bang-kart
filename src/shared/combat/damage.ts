@@ -97,7 +97,9 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   clearBurn(f);
   // Knocking yourself out scores nothing.
   const scorer = attacker === f.id ? undefined : fighterById(world, attacker);
-  if (scorer) scorer.kos++;
+  if (!scorer) return;
+  scorer.kos++;
+  world.rewards.push({ fighter: scorer.id, reason: 'ko' });
 }
 
 export function clearWeapon(f: Fighter) {

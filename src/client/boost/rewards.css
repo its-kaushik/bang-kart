@@ -1,0 +1,31 @@
+/* Left of the meter, growing upwards. The middle of the picture stays clear. */
+#hud .rewards { position: absolute; right: calc(100% + 11px); bottom: -3px; display: grid; justify-items: end; gap: 5px; }
+#hud .rewards p {
+  position: relative; display: none; align-items: center; gap: 6px; margin: 0; padding: 3px 11px 1px 9px; white-space: nowrap; font-size: 15px; line-height: 1.3;
+  background: #fff6e3; border: 2.5px solid #14172e; border-radius: 10px; box-shadow: 0 3px 0 #14172e;
+}
+#hud .rewards p.on { display: flex; animation: reward-in .26s; }
+#hud .rewards b { font-size: 22px; line-height: 1.1; color: #0f6fc4; }
+#hud .rewards p.ko { background: #fccb1a; }
+#hud .rewards p.ko b { color: #14172e; }
+#hud .rewards p.full b { font-size: 16px; color: #5b617c; }
+/* A few drops of fuel hop over to the meter. */
+#hud .rewards i { position: absolute; right: -4px; top: 50%; width: 9px; height: 9px; background: #4fd6ff; border: 2px solid #14172e; border-radius: 2px; opacity: 0; }
+#hud .rewards p.on:not(.full) i { animation: reward-hop .42s ease-in both; }
+#hud .rewards i:nth-of-type(2) { animation-delay: .05s !important; --y: -16px; }
+#hud .rewards i:nth-of-type(3) { animation-delay: .1s !important; --y: -4px; background: #fff; }
+#hud .rewards i:nth-of-type(4) { animation-delay: .15s !important; --y: -20px; }
+#hud .rewards i:nth-of-type(5) { animation-delay: .2s !important; --y: -8px; background: #fff; }
+@keyframes reward-in { 0% { transform: translateX(26px) scale(.7); opacity: 0; } 60% { transform: translateX(-4px) scale(1.06); opacity: 1; } 100% { transform: none; } }
+@keyframes reward-hop { 0% { transform: translate(-14px, -50%); opacity: 0; } 20% { opacity: 1; } 55% { transform: translate(16px, calc(-50% + var(--y, -12px))) rotate(90deg); } 100% { transform: translate(58px, -50%) rotate(200deg); opacity: 0; } }
+
+/* The tank takes the fuel: one pulse. */
+#hud .boost.surge { animation: boost-surge .42s; }
+#hud .boost.surge .tank i { background: linear-gradient(#c9f5ff 50%, #6fdcff 50%); }
+@keyframes boost-surge { 0% { box-shadow: 0 4px 0 #14172e, 0 0 0 0 #4fd6ff; } 35% { transform: scale(1.045); box-shadow: 0 4px 0 #14172e, 0 0 0 6px #4fd6ff; } 100% { transform: none; box-shadow: 0 4px 0 #14172e, 0 0 0 11px #4fd6ff00; } }
+
+@media (max-width: 760px), (max-height: 520px) {
+  #hud .rewards { right: calc(100% + 7px); }
+  #hud .rewards p { padding: 2px 7px 0 6px; font-size: 11px; gap: 4px; }
+  #hud .rewards b { font-size: 17px; }
+}

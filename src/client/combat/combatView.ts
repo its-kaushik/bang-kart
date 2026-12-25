@@ -18,8 +18,12 @@ import type { ChaseCamera } from '../chaseCamera';
 import { DriftFx } from '../drift/driftFx';
 import { SpeedLines } from '../drift/speedLines';
 import { Drifts } from '../drift/view';
+import { HeatFx, rattleOf } from '../heat/heatFx';
+import { readHeat, type HeatView } from '../heat/view';
 import { BoostPads } from '../pads/pads';
 import { readPads } from '../pads/view';
+import { RamFx } from '../ram/ramFx';
+import { severityOf, shakeOf } from '../ram/view';
 import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
 import { layFlat } from '../geometry';
 import { KartView } from '../kartView';
@@ -109,6 +113,8 @@ export class CombatView {
   private drift: DriftFx;
   private lines: SpeedLines;
   private pads: BoostPads;
+  private rams: RamFx;
+  private heat: HeatFx;
   /** Trails and knockout effects for every kart here. */
   readonly flair: FlairKit;
   private trails = new Map<number, Trail>();
@@ -126,6 +132,8 @@ export class CombatView {
     this.drift = new DriftFx(scene, this.flair);
     this.lines = new SpeedLines(scene);
     this.pads = new BoostPads(scene, this.flair, (x, y, z) => slopeAt(world.arena, x, y, z));
+    this.rams = new RamFx(this.flair);
+    this.heat = new HeatFx(this.flair);
     this.sync();
     this.crates = new Crates(scene, world.pickups, graphics);
     const mesh = (make: () => Mesh) => () => {
@@ -203,6 +211,8 @@ export class CombatView {
     this.crates.place(this.world.pickups);
     this.pads.clear();
     this.drift.clear();
+    this.rams.clear();
+    this.heat.clear();
     this.leans.clear();
   }
 
@@ -223,8 +233,12 @@ export class CombatView {
 
   /** What the sounds need to know. Someone who has just left has nothing equipped. */
   flairOf(f: Fighter) {
-    const kart = this.views.get(f.id)?.kart, drift = this.drifts.of(f.id);
-    return { trail: kart?.flair.trail ?? 'none', elimination: kart?.flair.elimination ?? 'standard', boost: kart && f.alive ? clamp(this.boost(f) || 0, 0, 1) : 0, drift };
+    const kart = this.views.get(f.id)?.kart, drift = this.drifts.of(f.id), heat = this.heatOf(f);
+    return { trail: kart?.flair.trail ?? 'none', elimination: kart?.flair.elimination ?? 'standard', boost: kart && f.alive ? clamp(this.boost(f) || 0, 0, 1) : 0, drift, heat };
+  }
+
+  private heatOf(f: Fighter): HeatView | null {
+    return f.alive ? readHeat(this.driving(f)) : null;
   }
 
   /** Builds the shaders of these effects before play, so the first one does not stall. Building a new one ends any that are running. */
@@ -244,6 +258,8 @@ export class CombatView {
     this.shows.delete(id);
     this.drift.drop(id);
     this.drifts.drop(id);
+    this.rams.drop(id);
+    this.heat.drop(id);
   }
 
   /** The trail this kart should have, refitted after a change of look. */
@@ -308,6 +324,8 @@ export class CombatView {
     this.shows.clear();
     this.drift.clear();
     this.drifts.clear();
+    this.rams.clear();
+    this.heat.clear();
     this.lines.clear();
     this.pads.clear();
     this.flair.clear();
@@ -403,7 +421,7 @@ export class CombatView {
     const view = (id: number) => this.views.get(id)!;
     const fighter = (id: number) => fighterById(world, id)!;
     // Someone may have left while their last events were on the way.
-    const about = 'fighter' in e ? [e.fighter] : 'target' in e ? [e.target] : e.type === 'bump' ? [e.a, e.b] : [];
+    const about = 'fighter' in e ? [e.fighter] : e.type === 'ram' ? [e.attacker, e.target] : 'target' in e ? [e.target] : e.type === 'bump' ? [e.a, e.b] : [];
     if (about.some((id) => !this.views.has(id as number))) return;
     switch (e.type) {
       case 'pickup': {
@@ -555,6 +573,17 @@ export class CombatView {
           for (const id of [e.a, e.b]) view(id).kart.hit(e.speed);
         }
         break;
+      case 'ram': {
+        const mine = e.attacker === me.id || e.target === me.id, strength = severityOf(e);
+        if (!this.rams.play(e, mine, fighter(e.attacker).kart)) break;
+        view(e.target).kart.jolt(e.nx, e.nz, strength);
+        view(e.attacker).kart.jolt(-e.nx, -e.nz, strength * (e.mutual ? 1 : 0.45));
+        this.shake.add(shakeOf(e, me.id, Math.hypot(e.x - me.kart.x, e.z - me.kart.z)));
+        break;
+      }
+      case 'boostReward':
+        if (e.fighter === me.id) this.hud.rewarded(e.reason, e.fuel / BOOST.tank);
+        break;
       case 'weaponEmpty':
         break;
     }
@@ -578,13 +607,18 @@ export class CombatView {
       }
       const view = this.views.get(f.id)!;
       view.kart.calm = this.calm.matches;
+      const heat = this.heatOf(f);
+      view.kart.rattle = rattleOf(heat);
       const was = this.leans.get(f.id) ?? 0;
       const slope = was + (this.slopeOf(shown) - was) * damp(14, dt);
       this.leans.set(f.id, slope);
       view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time, { floor: this.floor, slope });
       const drift = this.drifts.update(f.id, this.driving(f), f.alive);
       this.trailOf(f, view.kart).update(dt, shown, this.flairOf(f).boost);
-      if (f.alive) this.drift.update(dt, f.id, shown, view.kart.bodyId, drift, f === this.me, slope);
+      if (!f.alive) continue;
+      this.drift.update(dt, f.id, shown, view.kart.bodyId, drift, f === this.me, slope);
+      this.rams.update(dt, f.id, shown, view.kart.bodyId, f === this.me, slope);
+      this.heat.update(dt, f.id, shown, view.kart.bodyId, heat, f === this.me, slope);
     }
     const mine = this.drifts.of(this.me.id);
     this.chase.boost = this.flairOf(this.me).boost;
@@ -593,6 +627,7 @@ export class CombatView {
     this.pads.update(readPads(world), dt, this.chase.camera.position);
     this.flair.update(dt, this.chase.camera.position);
     this.drift.frame(dt);
+    this.rams.frame(dt);
     this.crates.update(world.pickups, dt, time);
 
     const back = (1 - alpha) * SIM.dt;
@@ -657,7 +692,7 @@ export class CombatView {
     const { camera } = this.chase;
     const e = camera.matrixWorld.elements;
     this.shake.apply(camera, dt);
-    this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt, this.drifts.of(this.me.id));
+    this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt, this.drifts.of(this.me.id), this.heatOf(this.me), !!this.inputs.get(this.me.id)?.boost);
   }
 }
 

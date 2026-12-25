@@ -3,6 +3,7 @@ import { cancelDrift } from '../drift';
 import { meetsKart, sameLevel } from '../relief';
 import { DRIFT, HANDLING } from '../tuning';
 import { COMBAT } from './config';
+import { judgeRam, stepRams } from './ram';
 import type { World } from './types';
 
 const contact: Contact = { nx: 0, nz: 0, depth: 0, px: 0, pz: 0 };
@@ -11,6 +12,7 @@ const REACH = HANDLING.radius * 2;
 /** Kart-to-kart contact between equal masses. Finishes against solids, so nobody is pushed inside one. */
 export function stepContacts(world: World) {
   const { fighters, arena } = world;
+  stepRams(world);
   for (let pass = 0; pass < 4; pass++) {
     let touched = false;
     for (let i = 0; i < fighters.length; i++) for (let j = i + 1; j < fighters.length; j++) {
@@ -35,6 +37,8 @@ export function stepContacts(world: World) {
       b.kart.z += nz * half;
       const closing = (a.kart.vx - b.kart.vx) * nx + (a.kart.vz - b.kart.vz) * nz;
       if (closing <= 0) continue;
+      // Judged on the speeds they met at, then added to the ordinary bump.
+      const ram = judgeRam(world, a, b, nx, nz, closing);
       const push = (closing * (1 + COMBAT.bumpBounce)) / 2;
       if (push >= DRIFT.crash) for (const { kart } of [a, b]) cancelDrift(kart);
       a.kart.vx -= nx * push;
@@ -44,6 +48,7 @@ export function stepContacts(world: World) {
       world.events.push({
         type: 'bump', a: a.id, b: b.id, speed: closing, x: (a.kart.x + b.kart.x) / 2, y: (a.kart.y + b.kart.y) / 2, z: (a.kart.z + b.kart.z) / 2,
       });
+      ram?.();
     }
     if (!touched) return;
     for (const { alive, kart } of fighters) {

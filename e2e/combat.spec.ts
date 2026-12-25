@@ -190,7 +190,7 @@ for (const [width, height] of [[640, 480], [1280, 720], [1920, 1080]]) {
     await page.keyboard.press('5');
     await page.evaluate(() => kartDev.hurt(1, 45, 0, 31));
     await expect(hud(page, '.health b')).toHaveText('55');
-    const boxes = await Promise.all(['#hint', '#hud .gear', '#hud .kos', '#debug'].map((s) => page.locator(s).boundingBox()));
+    const boxes = await Promise.all(['#hint', '#practice', '#hud .gear', '#hud .kos', '#debug'].map((s) => page.locator(s).boundingBox()));
     boxes.forEach((a, i) => {
       expect(a!.x >= 0 && a!.y >= 0 && a!.x + a!.width <= width && a!.y + a!.height <= height).toBe(true);
       for (const b of boxes.slice(i + 1)) {

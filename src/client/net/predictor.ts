@@ -16,9 +16,9 @@ const CLAIM = 1500;
 /** Ticks without a snapshot before the clock stops and waits. */
 const STALL = SIM.tickRate;
 /** Shown on a guess, and then not again when the server confirms it. */
-const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'batHit', 'hornPush']);
+const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'batHit', 'hornPush', 'ram']);
 /** A correction can make the same moment come round a second time. These happen once, whatever the replay says. */
-const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'batHit', 'hornPush']);
+const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'batHit', 'hornPush', 'ram']);
 const REPLAY = 500;
 
 /** Whether two reports are of the same moment, allowing for a slightly different place. */
@@ -26,6 +26,11 @@ function same(a: CombatEvent, b: CombatEvent) {
   if (a.type !== b.type) return false;
   if (a.type === 'pickup') return a.pickup === (b as typeof a).pickup && a.fighter === (b as typeof a).fighter;
   if (a.type === 'padTaken') return a.pad === (b as typeof a).pad;
+  if (a.type === 'ram') {
+    // The guess and the server may disagree about who was faster in a mutual one.
+    const o = b as typeof a;
+    return (a.attacker === o.attacker && a.target === o.target) || (a.attacker === o.target && a.target === o.attacker);
+  }
   if ('weapon' in a && a.weapon !== (b as typeof a).weapon) return false;
   if (a.type === 'batHit' || a.type === 'hornPush') if (a.target !== (b as typeof a).target) return false;
   if (a.type !== 'explosion' && a.type !== 'batHit' && a.type !== 'hornPush') return true;
@@ -73,8 +78,8 @@ export class Predictor {
   private incoming: CombatEvent[] = [];
   private claims: { e: CombatEvent; at: number; met: boolean }[] = [];
   private burning = new Set<number>();
-  /** Each kart's boost and drift in the newest snapshot. */
-  private told = new Map<number, Pick<KartState, 'boosting' | 'drift' | 'burst'>>();
+  /** Each kart's boost, heat and drift in the newest snapshot. */
+  private told = new Map<number, Pick<KartState, 'boosting' | 'drift' | 'burst' | 'heat' | 'overheat'>>();
 
   constructor() {
     this.me = addFighter(this.world, { name: 'You', at: this.world.arena.spawns[0] });
@@ -125,7 +130,7 @@ export class Predictor {
     let goal = world.tick;
     decodeWorld(data, world, this.bits, (id) => (id === this.me.id ? this.me : { ...structuredClone(this.me), id }));
     this.serverTick = world.tick;
-    this.told = new Map(world.fighters.map(({ id, kart: { boosting, drift, burst } }) => [id, { boosting, drift, burst }]));
+    this.told = new Map(world.fighters.map(({ id, kart: { boosting, drift, burst, heat, overheat } }) => [id, { boosting, drift, burst, heat, overheat }]));
     stats.snapshots++;
     stats.missed += missed;
     for (const tick of this.mine.keys()) if (tick <= world.tick) this.mine.delete(tick);
@@ -255,6 +260,10 @@ export class Predictor {
         case 'bounce': case 'bump': return true;
         case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'batHit': case 'hornPush':
           if (e.fighter !== me.id) return false;
+          break;
+        // Only your own attack. Whether a rival was boosting into you is for the server to say.
+        case 'ram':
+          if (e.attacker !== me.id && !(e.mutual && e.target === me.id)) return false;
           break;
         // The bang is shown at once. Who it hurt is for the server to say.
         case 'explosion': break;

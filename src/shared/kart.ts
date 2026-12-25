@@ -1,6 +1,6 @@
 import { circleVsBox, type Box, type Contact } from './collision';
 import { approach, clamp, damp, lerp, smoothstep, wrapAngle } from './math';
-import { BOOST, HANDLING as H, SIM } from './tuning';
+import { BOOST, HANDLING as H, RAM, SIM } from './tuning';
 
 export interface KartInput {
   throttle: boolean;
@@ -31,7 +31,7 @@ export interface KartState {
   air: number;
   /** Boost fuel, from 0 to BOOST.tank. */
   fuel: number;
-  /** 0 while the rocket is off, 1 while it burns fuel, 2 while a drift pays for it. */
+  /** 0 while the rocket is off, 1 while it burns fuel, 2 while a drift pays for it, 3 in emergency thrust. */
   boosting: number;
   /** Ticks on the ground until fuel starts to come back. Also times the slow-down after a boost. */
   boostWait: number;
@@ -43,6 +43,14 @@ export interface KartState {
   driftGap: number;
   /** Ticks of free boost left. */
   burst: number;
+  /** Heat from emergency thrust, from 0 to OVERBOOST.full. */
+  heat: number;
+  /** Ticks of lockout left after overheating. Nothing boosts until it is 0. */
+  overheat: number;
+  /** 1 when running the tank dry may start emergency thrust. */
+  reserve: number;
+  /** Ticks left of being carried along by a ram. */
+  shoved: number;
 }
 
 /** What happened during one tick, for effects. Never feeds back into the simulation. */
@@ -62,6 +70,7 @@ export const NO_INPUT: Readonly<KartInput> = { throttle: false, brake: false, st
 export const createKart = (x: number, z: number, yaw: number, y = 0): KartState => ({
   x, z, yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, grip: H.grip, y, vy: 0, air: 0,
   fuel: BOOST.tank, boosting: 0, boostWait: 0, boostLock: 0, drift: 0, driftGap: 0, burst: 0,
+  heat: 0, overheat: 0, reserve: 1, shoved: 0,
 });
 
 export const createEvents = (): KartEvents => ({ impact: 0, scrape: 0, px: 0, pz: 0, nx: 0, nz: 0 });
@@ -70,8 +79,14 @@ export const forwardSpeed = (k: KartState) => k.vx * Math.sin(k.yaw) + k.vz * Ma
 /** Sideways speed, positive to the kart's left. */
 export const sideSpeed = (k: KartState) => k.vx * Math.cos(k.yaw) - k.vz * Math.sin(k.yaw);
 
-/** Fastest the kart may go forwards. Eases back to normal after a boost, and holds still in the air. */
-function speedLimit(k: KartState): number {
+/** How much of a ram still carries the kart, from 0 to 1. */
+const carried = (k: KartState) => (k.shoved ? k.shoved / (RAM.carry * SIM.tickRate) : 0);
+
+/** Fastest the kart may go forwards. A ram lifts it for a moment, but never past the boosted top speed. */
+const speedLimit = (k: KartState): number => Math.max(ownLimit(k), lerp(H.topSpeed, BOOST.topSpeed, carried(k)));
+
+/** Eases back to normal after a boost, and holds still in the air. */
+function ownLimit(k: KartState): number {
   if (k.boosting) return BOOST.topSpeed;
   if (!k.boostWait) return H.topSpeed;
   const since = BOOST.recoverDelay - k.boostWait / SIM.tickRate;
@@ -124,10 +139,12 @@ function drive(k: KartState, input: KartInput, dt: number) {
   let fwd = k.vx * fx + k.vz * fz;
   let side = k.vx * fz - k.vz * fx;
   const limit = speedLimit(k);
+  const back = lerp(H.reverseSpeed, RAM.backwards, carried(k));
+  if (k.shoved) k.shoved--;
 
   if (input.brake) {
     if (fwd > H.reverseThreshold) fwd = Math.max(0, fwd - H.brakeDecel * dt);
-    else fwd = Math.max(-H.reverseSpeed, fwd - H.reverseAccel * dt);
+    else fwd = Math.max(Math.min(fwd, -H.reverseSpeed), fwd - H.reverseAccel * dt);
   } else if (input.throttle) {
     // Cancel any backward roll, then spend the rest of the tick accelerating. Stopping at zero
     // instead would stall the kart whenever steering keeps feeding in a sliver of backward speed.
@@ -146,7 +163,7 @@ function drive(k: KartState, input: KartInput, dt: number) {
   } else {
     fwd = approach(fwd, 0, H.coastDecel * dt);
   }
-  // Only just after a boost. At any other time the limit is the normal top speed.
+  // Only just after a boost or a ram. At any other time the limit is the normal top speed.
   if (!k.boosting && limit > H.topSpeed && fwd > H.topSpeed) fwd = Math.max(H.topSpeed, fwd - SETTLE * dt);
   if (input.handbrake) fwd = approach(fwd, 0, H.handbrakeDrag * dt);
 
@@ -157,7 +174,7 @@ function drive(k: KartState, input: KartInput, dt: number) {
   const before = Math.hypot(fwd, side);
   side *= Math.exp(-k.grip * dt);
   fwd += Math.sign(fwd) * (before - Math.hypot(fwd, side)) * H.gripCarry;
-  fwd = clamp(fwd, -H.reverseSpeed, limit);
+  fwd = clamp(fwd, -back, limit);
 
   k.vx = fx * fwd + fz * side;
   k.vz = fz * fwd - fx * side;

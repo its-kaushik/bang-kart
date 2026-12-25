@@ -1,20 +1,14 @@
 import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
-import { clamp } from '../../shared/math';
 import type { FlairKit, PoolId } from '../flair/kit';
-import type { Mote } from '../flair/pool';
-import { zap, type BoltLook, type Sparker } from '../flair/trails';
+import { KartRig, type RigPose } from '../kartRig';
+import { zap, type BoltLook } from '../flair/trails';
 import { feetOf, type Feet } from './feet';
 import { RUBBER, SkidMarks, type Tread } from './skids';
 import type { DriftView, Tier } from './view';
 import { DriftWatch } from './watch';
 
-/** The drawn kart. `KartState` fits. */
-export interface DriftPose { x: number; y: number; z: number; yaw: number; vx: number; vz: number; air: number }
-
 /** Sideways speed at which smoke and marks begin, in m/s, as before drifting had a charge. */
 const SLIDE = 3.6;
-/** Someone else's effects thin out with distance from the camera, in metres, and stop at the last. */
-const FAR = { full: 14, thin: 40, gone: 62 } as const;
 const POOLS: PoolId[] = ['smoke', 'grit', 'ember', 'lick', 'arc', 'flare', 'hoop', 'twinkle', 'puff'];
 
 interface Look {
@@ -45,41 +39,10 @@ const sides = [-1, 1] as const;
 const p = new Vector3(), a = new Vector3(), b = new Vector3(), up = new Vector3(0, 1, 0), dir = new Vector3(), s = new Vector3();
 const m = new Matrix4(), q = new Quaternion(), turn = new Quaternion(), tint = new Color(), FORWARD = new Vector3(0, 0, 1);
 
-/** One kart's drift. The key of everything it has in the air. */
-class Rig implements Sparker {
-  readonly owner = this;
-  floor = 0;
+/** One kart's drift. */
+class Rig extends KartRig {
   readonly watch = new DriftWatch();
-  readonly due = new Map<string, number>();
-  pose: DriftPose = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, air: 0 };
-  slope = 0;
-  /** Share of the full effect to draw. */
-  share = 1;
   feet = feetOf('apex');
-  constructor(readonly kit: FlairKit, readonly id: number) {}
-
-  /** Kart metres to world. Heights are from the road under that spot. */
-  world(out: Vector3, x: number, y: number, z: number) {
-    const [sn, c] = [Math.sin(this.pose.yaw), Math.cos(this.pose.yaw)];
-    const dx = x * c + z * sn;
-    return out.set(this.pose.x + dx, y + dx * this.slope, this.pose.z - x * sn + z * c);
-  }
-
-  /** World velocity: a share of the kart's own, plus `side`, `up` and `back` in kart space. */
-  push(keep: number, side: number, rise: number, back: number) {
-    const { yaw, vx, vz } = this.pose, [sn, c] = [Math.sin(yaw), Math.cos(yaw)];
-    return { vx: vx * keep + side * c - back * sn, vy: rise, vz: vz * keep - side * sn - back * c };
-  }
-
-  /** Runs `make` about `rate` times a second. */
-  each(key: string, rate: number, dt: number, make: () => void) {
-    const due = (this.due.get(key) ?? this.kit.random()) + rate * this.share * dt * (this.kit.calm ? .45 : 1);
-    const n = Math.floor(due);
-    this.due.set(key, due - n);
-    for (let i = 0; i < n; i++) make();
-  }
-
-  add(pool: PoolId, o: Partial<Mote>) { this.kit.pool(pool).add(this, o); }
 }
 
 /**
@@ -97,16 +60,11 @@ export class DriftFx {
   }
 
   /** Call once per drawn frame for each kart in play, before `kit.update`. `slope` is the rise of the road per metre towards +x. */
-  update(dt: number, id: number, pose: DriftPose, body: string, drift: DriftView | null, mine: boolean, slope = 0) {
+  update(dt: number, id: number, pose: RigPose, body: string, drift: DriftView | null, mine: boolean, slope = 0) {
     dt = Math.min(dt, .1);
     let rig = this.rigs.get(id);
     if (!rig) this.rigs.set(id, rig = new Rig(this.kit, id));
-    const { eye } = this.kit;
-    const far = Math.hypot(pose.x - eye.x, pose.z - eye.z);
-    rig.share = mine ? 1 : .7 * clamp(1 - .75 * (far - FAR.full) / (FAR.thin - FAR.full), .25, 1) * (far < FAR.gone ? 1 : 0);
-    rig.pose = pose;
-    rig.floor = pose.y;
-    rig.slope = slope;
+    rig.place(pose, slope, mine);
     rig.feet = feetOf(body);
 
     const cue = rig.watch.step(dt, drift);

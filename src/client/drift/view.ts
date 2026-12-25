@@ -29,7 +29,8 @@ const LENGTHS = DRIFT.tiers.map((t) => Math.round(t.boost * SIM.tickRate));
 export const readDrift: ReadDrift = (k, was) => {
   // The shortest boost that could still have this long to go, or the one already showing.
   const fits = k.burst ? LENGTHS.findIndex((n) => k.burst <= n) + 1 || LENGTHS.length : 0;
-  const burst = (k.burst ? Math.max(was, fits) : 0) as Tier;
+  // While overheated its clock runs without any thrust, so there is nothing to show unless it outlasts the lock.
+  const burst = (k.burst && !k.overheat ? Math.max(was, fits) : 0) as Tier;
   return {
     sliding: isDrifting(k), tier: driftTier(k) as Tier, toNext: driftProgress(k),
     burst, firing: k.boosting === 2, left: burst ? Math.min(1, k.burst / LENGTHS[burst - 1]) : 0,

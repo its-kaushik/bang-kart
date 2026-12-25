@@ -2,9 +2,12 @@ import './hud.css';
 import { COMBAT, type WeaponId } from '../../shared/combat/config';
 import type { Fighter } from '../../shared/combat/types';
 import { BoostMeter } from '../boost/meter';
+import { Rewards, type RewardReason } from '../boost/rewards';
 import { readBoost, type ReadBoost } from '../boost/view';
 import { DriftGauge } from '../drift/gauge';
 import type { DriftView } from '../drift/view';
+import { HeatGauge } from '../heat/gauge';
+import { readQuick, type HeatView } from '../heat/view';
 import { WEAPONS } from '../../shared/combat/weapons';
 import { SIM } from '../../shared/tuning';
 import { ICONS, NO_ICON } from './icons';
@@ -23,8 +26,12 @@ export class CombatHud {
   private shoutLeft = 0;
   private meter = new BoostMeter();
   private gauge = new DriftGauge();
+  private rewards = new Rewards();
+  private heat = new HeatGauge();
   /** Where the boost meter gets its numbers. Tests and previews may replace it. */
   boost: ReadBoost = readBoost;
+  /** Whether low health is speeding up your fuel. Tests and previews may replace it too. */
+  quick = readQuick;
 
   constructor() {
     this.root.innerHTML = `
@@ -38,6 +45,8 @@ export class CombatHud {
         <div class="health card"><div class="track"><i class="lost"></i><i class="now"></i></div><b></b></div>
       </div>`;
     this.find('.gear').append(this.meter.root);
+    this.meter.root.append(this.rewards.root);
+    this.gauge.root.append(this.heat.root);
     this.root.append(this.gauge.root);
     this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
     this.root.hidden = false;
@@ -85,6 +94,12 @@ export class CombatHud {
     this.gauge.gained(share, full);
   }
 
+  /** You earned fuel. `share` is what it really added to the tank, from 0 to 1. */
+  rewarded(reason: RewardReason, share: number) {
+    this.rewards.add(reason, share);
+    if (share > 0) this.meter.surge();
+  }
+
   /** Lingering burn: a steady low glow rather than a hit. */
   smoulder() {
     this.edge = Math.max(this.edge, 0.3);
@@ -98,9 +113,13 @@ export class CombatHud {
     this.edge = this.feedLeft = this.shoutLeft = 0;
     for (const h of this.hits) h.left = 0;
     this.gauge.reset();
+    this.rewards.reset();
+    this.heat.reset();
+    this.meter.reset();
   }
 
-  update(f: Fighter, cameraYaw: number, dt: number, drift: DriftView | null = null) {
+  /** `trying` is whether you hold the boost key, so that a locked boost can say why nothing happens. */
+  update(f: Fighter, cameraYaw: number, dt: number, drift: DriftView | null = null, heat: HeatView | null = null, trying = false) {
     if (this.changed('kos', String(f.kos))) {
       this.find('.kos b').textContent = String(f.kos);
       if (f.kos) this.replay(this.find('.kos'), 'bump');
@@ -115,8 +134,10 @@ export class CombatHud {
     }
     this.weapon(f.weapon, f.ammo);
     const boost = this.boost(f);
-    if (!f.alive) drift = null;
-    this.meter.update(boost && !f.alive ? { ...boost, power: 0, spent: false } : boost, drift, dt);
+    if (!f.alive) drift = heat = null;
+    this.meter.update(boost && !f.alive ? { ...boost, power: 0, spent: false } : boost, drift, dt, heat, f.alive && this.quick(f));
+    this.heat.update(heat, dt, trying, boost ?? undefined);
+    this.rewards.update(dt);
     this.gauge.update(drift, dt);
     const burning = f.alive && f.burn > 0;
     if (this.changed('burn', String(burning))) this.find('.health').classList.toggle('burning', burning);

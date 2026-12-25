@@ -33,7 +33,9 @@ Network, room and match numbers are in `src/shared/net/config.ts`.
 Choose **Practice** from the menu, or open `/?practice` to go straight there. It never needs the server.
 
 
-Hold **E** while driving forward to boost. A full tank lasts four seconds and refills as you drive without boosting. If it runs dry, let go of **E** before the next one.
+Hold **E** while driving forward to boost. A full tank lasts four seconds and refills as you drive without boosting. Keep holding **E** as it runs dry and the kart goes into overboost: up to two more seconds of the same thrust, while the engine heats up. Let go before full heat. If it overheats, neither **E** nor a drift boosts for five seconds. Press **E** again after that. Overboost needs at least 20% fuel in the tank again before it can be used another time.
+
+Drive nose first into another kart while boosting to ram it. The faster you close in, the harder it is thrown. A ram does no damage and pays 15% fuel. Two karts that ram each other head-on are both thrown back.
 
 Hold **Shift** while turning to drift, and let go for a free boost. The longer the drift, the longer the boost: blue sparks after 0.6 seconds, orange after 1.2 and purple after 2. Keep the throttle down to use it. Hitting something loses the charge. Energy pads on the floor refill the tank: small ones add 20%, large ones fill it.
 

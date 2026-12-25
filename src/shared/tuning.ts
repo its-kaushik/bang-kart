@@ -107,6 +107,45 @@ export const DRIFT = {
   crash: 4,
 } as const;
 
+/** Emergency thrust. When a held boost empties the tank it carries on for a moment, at the price of heat. Same thrust and top speed as the rocket. */
+export const OVERBOOST = {
+  /** Seconds from cold to full heat, which is the longest it can run. */
+  seconds: 2,
+  /** Heat is counted up to this. */
+  full: 100,
+  /** Seconds to cool from full heat to none. */
+  cool: 5,
+  /** Seconds without any thrust, from the rocket or a drift, after reaching full heat. */
+  lockout: 5,
+  /** The tank must get back to this much fuel before running dry can start it again. */
+  rearm: 20,
+} as const;
+
+/** Boost ramming. It adds to the ordinary bump between equal masses, and never does damage. Speeds are in m/s. */
+export const RAM = {
+  /** Slowest relative speed along the line between the karts that counts, and how much of it the attacker must bring. */
+  closing: 10,
+  attack: 14,
+  /** Closing speed at which the knock stops growing. Two boosting karts meet at 66. */
+  hardest: 40,
+  /** Widest angle between the attacker's nose and the target. */
+  facing: 0.9,
+  /** Within this angle of the target's tail it is a rear hit, and of its nose a front hit. Between them, a side hit. */
+  quarter: Math.PI / 4,
+  /** Speed added to the target, from the weakest ram to the hardest. In a mutual ram each kart gets `recoil` instead. */
+  knock: [3, 9],
+  recoil: [4, 10],
+  /** Turn rate given to a kart hit on its side, in rad/s. The steering takes it back within a fifth of a second. */
+  spin: [3, 7],
+  /** Seconds a rammed kart may go faster than its own engine allows, easing off. Never above the boosted top speed. */
+  carry: 0.6,
+  /** The same for being thrown backwards. */
+  backwards: 16,
+  /** The two karts must stay this far apart, centre to centre, for `rest` seconds before they can ram each other again. */
+  clear: 3,
+  rest: 0.6,
+} as const;
+
 export const CAMERA = {
   distance: 6,
   height: 3.5,

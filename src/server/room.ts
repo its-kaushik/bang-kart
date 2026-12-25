@@ -10,6 +10,7 @@ import type { Look } from '../shared/net/looks';
 import { uniqueName } from '../shared/net/names';
 import type { DevCommand, LeftReason, MemberView, Notice, Phase, ResultRow, RoomView, ServerToClient } from '../shared/net/protocol';
 import { DROPPED, endTick, FIRE_BIT, held, inputAt, rank, wasDropped } from '../shared/net/rules';
+import { restBoost } from '../shared/boost';
 import { cancelDrift } from '../shared/drift';
 import { createKart } from '../shared/kart';
 import { SIM } from '../shared/tuning';
@@ -271,6 +272,7 @@ export class Room {
       return;
     }
     f.alive = true;
+    restBoost(f.kart, gone);
     f.protection = Math.max(0, f.protection - gone);
     f.cooldown = Math.max(0, f.cooldown - gone);
     if (f.shield > gone) {

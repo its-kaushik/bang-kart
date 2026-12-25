@@ -34,7 +34,10 @@ describe('fuel', () => {
     expect(k.fuel).toBeGreaterThan(0);
     until(240);
     expect(k.fuel).toBe(0);
-    until(241);
+    // Held on, it runs into two seconds of emergency thrust. See overboost.test.ts.
+    until(360);
+    expect(boostPower(k)).toBe(1);
+    until(361);
     expect(boostPower(k)).toBe(0);
   });
 
@@ -67,7 +70,7 @@ describe('fuel', () => {
   });
 
   it('an empty tank needs a fresh press, so it never stutters', () => {
-    const k = run(createKart(0, 0, 0), FIRE, 240);
+    const k = { ...createKart(0, 0, 0), fuel: 0 };
     for (let t = 0; t < 600; t++) expect(run(k, FIRE, 1).boosting).toBe(0);
     expect(k.fuel).toBeGreaterThan(10);
     run(k, GO, 1);
@@ -180,13 +183,13 @@ describe('walls and other karts', () => {
     expect(was).toBe(1);
   });
 
-  it('bumping a kart costs no fuel beyond the ticks fired, and hurts nobody', () => {
+  it('bumping a kart costs no fuel beyond the ticks fired, pays for the ram, and hurts nobody', () => {
     const w = field();
     const [a, b] = [join(w, 0, 0), join(w, 0, 12)];
     play(w, 120, a, { ...NO_COMBAT_INPUT, throttle: true, boost: true });
     expect(b.kart.z).toBeGreaterThan(13);
     expect([a.hp, b.hp]).toEqual([100, 100]);
-    expect(a.kart.fuel).toBeCloseTo(50, 6);
+    expect(a.kart.fuel).toBeCloseTo(50 + 15, 6);
     expect(b.kart.fuel).toBe(100);
   });
 });

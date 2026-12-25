@@ -54,6 +54,7 @@ function returnShot(world: World, f: Fighter, p: Projectile) {
   const loft = p.kind === 'grenade' ? B.grenadeLoft : 0;
   const flat = Math.cos(loft) * speed;
   Object.assign(p, { x, y, z });
+  if (perfect && p.owner !== f.id) world.rewards.push({ fighter: f.id, reason: 'deflect' });
   redirect(p, f.id, Math.sin(k.yaw) * flat, Math.sin(loft) * speed, Math.cos(k.yaw) * flat);
   f.struck.push(p.id);
   world.events.push({ type: 'batHit', fighter: f.id, target: p.kind, perfect, late: late / SIM.tickRate, x, y, z });

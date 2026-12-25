@@ -45,10 +45,21 @@ test('practice: a dry tank says what to do, and pausing or a respawn leaves noth
   await page.keyboard.down('w');
   // Circles in the open, so it can burn the whole tank.
   await page.evaluate(() => { kartDev.place(-20, 31, Math.PI / 2); kartDev.script(() => ({ throttle: true, brake: false, steer: 1, handbrake: false, boost: true })); });
+  // Held past the last of the fuel it goes into emergency thrust and overheats. Only then is it a dry tank.
+  await expect(meter(page)).toHaveAttribute('data-state', 'over', { timeout: 8000 });
+  await expect(meter(page)).toHaveAttribute('data-state', 'overheated', { timeout: 4000 });
   await expect(meter(page)).toHaveAttribute('data-state', 'spent', { timeout: 8000 });
   await expect(meter(page)).toContainText('Let go of E');
-  await page.evaluate(() => kartDev.script(() => ({ throttle: true, brake: false, steer: 1, handbrake: false, boost: false })));
-  await expect(meter(page)).toHaveAttribute('data-state', /empty|low/);
+  // Fuel came back during the lockout. A fresh press burns it, and letting go near the end leaves a low tank.
+  await page.evaluate(() => {
+    let ticks = 0, done = false;
+    kartDev.script(() => {
+      done ||= ticks++ > 10 && kartDev.state().fuel < 10;
+      return { throttle: !done, brake: false, steer: 1, handbrake: false, boost: ticks > 10 && !done };
+    });
+  });
+  await expect(meter(page)).toHaveAttribute('data-state', 'burning');
+  await expect(meter(page)).toHaveAttribute('data-state', /empty|low/, { timeout: 10_000 });
   await page.evaluate(() => kartDev.script(null));
 
   await page.keyboard.press('r');

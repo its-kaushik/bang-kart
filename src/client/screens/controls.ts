@@ -18,6 +18,8 @@ export const howToPlay = () => [
   h('dl', { class: 's-keys' }, ...KEYS.map(([keys, what]) => h('div', {}, h('dt', {}, ...keys.map((k) => h('kbd', {}, k))), h('dd', {}, what)))),
   h('p', { class: 'charges' }, 'Let go of Shift for a free boost: ', h('i', {}, 'Blue'), h('i', {}, 'Orange'), h('i', {}, 'Purple')),
   h('p', {}, 'Longer drifts boost longer. Energy pads refill E.'),
+  h('p', {}, 'Hold E past empty to overboost. Overheat, and you lose all boost for 5 seconds.'),
+  h('p', {}, 'Ram rivals while boosting to earn fuel.'),
   h('p', {}, 'Find a crate. Most KOs wins. Fewer deaths breaks a tie.'),
 ];
 
