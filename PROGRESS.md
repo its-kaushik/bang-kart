@@ -334,7 +334,7 @@ Test and practice tools, in every build: `window.kartDev` (state, place, script,
 
 ## Tuning against the brief
 
-Kept: top speed 22, reverse 8, about 1.8 s to top speed, about 0.7 s to brake, camera 6 m back and 3.5 m up. Added: camera pulls back 0.9 m and widens 8 degrees at top speed; slide angle is limited so the kart cannot spin; glancing wall hits turn the nose along the wall.
+Kept: top speed 22, reverse 8 (22 since 2026-12-26, reached in about 2.3 s), about 1.8 s to top speed, about 0.7 s to brake, camera 6 m back and 3.5 m up. Added: camera pulls back 0.9 m and widens 8 degrees at top speed; slide angle is limited so the kart cannot spin; glancing wall hits turn the nose along the wall.
 
 ## Milestone 1 baseline verified on 2026-12-24 (Apple M5, macOS, headless Chrome)
 

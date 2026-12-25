@@ -74,7 +74,7 @@ Start in the arena immediately. Do not spend the first milestone on a landing pa
 
 Allow simultaneous steering, accelerating and firing. Clear keys on blur, tab hiding and menu entry. Prevent browser scrolling while driving. Never capture input while the player types a name or room code.
 
-**Starting handling values** — Use metres and seconds. Try a top speed of 22 m/s, reverse speed of 8 m/s, about 1.8 seconds to reach top speed and 0.7 seconds to brake from full speed. Give steering immediate response, predictable reverse steering and enough grip to exit a corner without spinning. Let the kart slide along walls and recover from corners. Make collision impacts reduce speed without taking control away. Tune by driving.
+**Starting handling values** — Use metres and seconds. Try a top speed of 22 m/s, reverse speed of 22 m/s (raised from 8 by the owner on 2026-12-26), about 1.8 seconds to reach top speed and 0.7 seconds to brake from full speed. Give steering immediate response, predictable reverse steering and enough grip to exit a corner without spinning. Let the kart slide along walls and recover from corners. Make collision impacts reduce speed without taking control away. Tune by driving.
 
 **Camera** — Start about 6 m behind and 3.5 m above the kart. Look ahead along the driving line. Smooth camera rotation separately from steering. Bring the camera closer near obstructions and restore it gradually. Keep the horizon stable and the kart visible while reversing. Put all handling and camera settings in one easy-to-find tuning module.
 

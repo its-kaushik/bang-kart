@@ -13,11 +13,14 @@ export const SIM = {
 export const HANDLING = {
   // Straight line
   topSpeed: 22,
-  reverseSpeed: 8,
+  /** The same as forwards, but slower to reach. */
+  reverseSpeed: 22,
   /** Acceleration at standstill, fading linearly to accelAtTop. Gives ~1.8 s to top speed. */
   accelAtRest: 16,
   accelAtTop: 9,
-  reverseAccel: 14,
+  /** The same for reversing. Gives ~2.3 s to top speed, so driving forwards stays the better choice. */
+  reverseAccelAtRest: 14,
+  reverseAccelAtTop: 6,
   /** 22 m/s to zero in 0.7 s. */
   brakeDecel: 31.5,
   coastDecel: 7,

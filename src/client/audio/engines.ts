@@ -46,7 +46,7 @@ export function shift(gear: number, share: number, gears: number) {
 
 /** Where the engine wants to be, from 0 at idle to 1 flat out. */
 export function targetRevs({ speed, throttle, brake, handbrake }: Revs, gear: number, gears: number, topSpeed: number, reverseSpeed: number) {
-  if (speed < -0.3) return Math.min(0.55, 0.15 + (-speed / reverseSpeed) * 0.35);
+  if (speed < -0.3) return Math.min(0.85, 0.15 + (-speed / reverseSpeed) * 0.7);
   const along = Math.min(1, Math.max(0, Math.max(0, speed) / topSpeed * gears - gear));
   // Each change up drops the revs to the middle, then they climb again.
   const rolling = gear === 0 ? along * 0.88 : 0.5 + along * 0.38;

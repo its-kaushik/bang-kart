@@ -108,9 +108,9 @@ function steer(k: KartState, input: KartInput, dt: number) {
   const direction = fwd < -0.2 ? -1 : 1;
   let target = -k.steer * rate * direction;
 
-  // Ease off when already sliding far in the direction being steered.
-  if (speed > 3 && fwd > 0) {
-    const slip = Math.atan2(side, fwd);
+  // Ease off when already sliding far in the direction being steered. Reversing is the mirror image.
+  if (speed > 3) {
+    const slip = Math.atan2(side, Math.abs(fwd)) * direction;
     if (slip * target < 0) target *= 1 - smoothstep(H.slipSoft, H.slipMax, Math.abs(slip));
   }
 
@@ -127,7 +127,10 @@ function drive(k: KartState, input: KartInput, dt: number) {
 
   if (input.brake) {
     if (fwd > H.reverseThreshold) fwd = Math.max(0, fwd - H.brakeDecel * dt);
-    else fwd = Math.max(-H.reverseSpeed, fwd - H.reverseAccel * dt);
+    else {
+      const accel = lerp(H.reverseAccelAtRest, H.reverseAccelAtTop, Math.min(1, Math.max(0, -fwd) / H.reverseSpeed));
+      fwd = Math.max(-H.reverseSpeed, fwd - accel * dt);
+    }
   } else if (input.throttle) {
     // Cancel any backward roll, then spend the rest of the tick accelerating. Stopping at zero
     // instead would stall the kart whenever steering keeps feeding in a sliver of backward speed.

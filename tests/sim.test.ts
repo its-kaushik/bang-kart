@@ -29,13 +29,23 @@ describe('straight-line handling', () => {
     expect(t).toBeLessThan(1.95);
     expect(speed(run(k, GO, 3))).toBeCloseTo(HANDLING.topSpeed, 3);
   });
-  it('brakes from top speed in about 0.7 s, then reverses to 8 m/s', () => {
+  it('brakes from top speed in about 0.7 s, then reverses', () => {
     const k = run(createKart(0, 0, 0), GO, 3);
     const brake = input({ brake: true });
     const t = secondsUntil(k, brake, () => forwardSpeed(k) <= 0);
     expect(t).toBeGreaterThan(0.6);
     expect(t).toBeLessThan(0.8);
-    expect(forwardSpeed(run(k, brake, 2))).toBeCloseTo(-HANDLING.reverseSpeed, 3);
+    expect(forwardSpeed(run(k, brake, 3))).toBeCloseTo(-HANDLING.reverseSpeed, 3);
+  });
+  it('reverses as fast as it drives, but takes longer to get there', () => {
+    expect(HANDLING.reverseSpeed).toBe(HANDLING.topSpeed);
+    const k = createKart(0, 0, 0);
+    const back = input({ brake: true });
+    // Backing out of a corner stays quick. Only the higher speeds are slow to reach.
+    expect(secondsUntil(k, back, () => forwardSpeed(k) <= -8)).toBeLessThan(0.75);
+    const t = 0.65 + secondsUntil(k, back, () => forwardSpeed(k) <= 0.01 - HANDLING.reverseSpeed);
+    expect(t).toBeGreaterThan(2.1);
+    expect(t).toBeLessThan(2.5);
   });
   it('coasts to a stop without input', () => {
     expect(speed(run(run(createKart(0, 0, 0), GO, 3), NO_INPUT, 5))).toBeLessThan(0.01);
@@ -46,6 +56,16 @@ describe('steering', () => {
   it('turns right on +1 and flips when reversing', () => {
     expect(run(createKart(0, 0, 0), input({ throttle: true, steer: 1 }), 1).yaw).toBeLessThan(-0.5);
     expect(run(createKart(0, 0, 0), input({ brake: true, steer: 1 }), 1).yaw).toBeGreaterThan(0.5);
+  });
+  it.each([['driving', { throttle: true }], ['reversing', { brake: true }]])('never spins out in a slide while %s', (_, go) => {
+    const k = run(createKart(0, 0, 0), input(go), 4);
+    let widest = 0;
+    for (let i = 0; i < 90; i++) {
+      run(k, input({ ...go, steer: 1, handbrake: true }), SIM.dt);
+      if (speed(k) > 6) widest = Math.max(widest, Math.atan2(Math.abs(sideSpeed(k)), Math.abs(forwardSpeed(k))));
+    }
+    expect(widest).toBeGreaterThan(0.3);
+    expect(widest).toBeLessThan(HANDLING.slipMax);
   });
   it('is mirror-symmetric', () => {
     const l = run(createKart(0, 0, 0), input({ throttle: true, steer: -1 }), 2);

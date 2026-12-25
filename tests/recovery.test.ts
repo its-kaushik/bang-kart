@@ -46,8 +46,8 @@ describe('after reversing into a container', () => {
       // Steering back into the container may cost time. Nothing else should.
       if (!touched) slowest = Math.max(slowest, seconds);
     });
-    // On open floor, going from full reverse to 6 m/s takes 0.67 s.
-    expect(slowest).toBeLessThan(0.7);
+    // On open floor, going from 14 m/s backwards, which is what this long in reverse reaches, to 6 m/s takes 0.84 s.
+    expect(slowest).toBeLessThan(0.9);
     expect(stalled).toBeLessThanOrEqual(3);
   });
 
