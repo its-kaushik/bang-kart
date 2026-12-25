@@ -146,6 +146,34 @@ export const RAM = {
   rest: 0.6,
 } as const;
 
+/** Jumping, with Q. Gravity is RELIEF.gravity. Speeds are upwards, in m/s. */
+export const JUMP = {
+  /** Lifts the wheels 1.5 m. */
+  speed: 8.1,
+  /** What a second jump in the air sets the upward speed to. Taken at the top of the first, it reaches 3 m. */
+  second: 8.1,
+  /**
+   * Share of the speed a kart is climbing a ramp at that is added to its jump. At 0 every jump rises 1.5 m, but the ramp
+   * rises almost as fast: a boosted kart would clear it by 7 cm. At 1 it clears the ramp by 1.5 m, and flies 4.7 m up off the crest.
+   */
+  climb: 0.5,
+  /** Seconds on the ground after any landing before the next jump. */
+  cooldown: 0.2,
+} as const;
+
+/** A flip: Q in the air with a direction held. It uses up the second jump. */
+export const FLIP = {
+  /** Speed added in the direction of the flip, and the most a flip can bring a kart up to. A faster kart keeps its speed. */
+  push: 6,
+  topSpeed: HANDLING.topSpeed + 4,
+  /** Upward speed it starts with at least. Enough for a whole turn before coming back to the same height. */
+  lift: 5,
+  /** Seconds for a full turn. */
+  seconds: 0.45,
+  /** W is usually held anyway, so it only aims a flip for this many seconds after a fresh press in the air. */
+  forwardWindow: 0.2,
+} as const;
+
 export const CAMERA = {
   distance: 6,
   height: 3.5,

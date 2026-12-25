@@ -18,12 +18,15 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3A, friends' night** (the sprint in `PHASE_3A.md`): the reconnect, results and online help fixes are merged and live. **The playtest with real people is still to do, and closes the phase.**
 - **Phase 3B, Build 01, manual rocket boost**: integrated, tested and merged to `main` in PR #11. Its Railway deploy failed, and the fix is in Build 02's integration. Owner playtest pending.
 - **Phase 3B, Build 02, drift boost and pads**: integrated on `feature/phase-3b-02-integration` and tested as listed in the Build 02 section below. Owner playtest pending. Since merged to `main` in PR #12.
-- **Phase 3B, Build 03, boost ramming, adrenaline and overboost**: integrated and committed on `feature/phase-3b-03-integration`, not merged or deployed. Tested as listed in the Build 03 section below. Owner playtest pending. This is the last build of 3B.1. Build 04 is not started.
+- **Phase 3B, Build 03, boost ramming, adrenaline and overboost**: integrated and committed on `feature/phase-3b-03-integration`, not merged or deployed. Tested as listed in the Build 03 section below. Owner playtest pending. This is the last build of 3B.1.
+- **Phase 3B, Build 04, jump, double jump and flips**: integrated and committed on `feature/phase-3b-04-integration`, not merged or deployed. Tested as listed in the Build 04 section below. Owner playtest pending. The full regression run waits until after Build 06. Build 05 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
 
-Playtest Build 03 with a friend: ram someone from behind, from the side and head-on while boosting, then hold **W + E** past an empty tank and let go before full heat. Judge the 5 second lockout and whether pads give too much fuel. Do not start Build 04 before the owner asks.
+Playtest Build 04 with a friend: **Q**, then **Q** again with W held, then a tap of **W** just before the second **Q**. Judge the 0.2 second window for the front flip, the high jumps off the ship's ramps, and the lower camera at the ends of the underpass. Do not start Build 05 before the owner asks.
+
+Playtest Build 03 with a friend: ram someone from behind, from the side and head-on while boosting, then hold **W + E** past an empty tank and let go before full heat. Judge the 5 second lockout and whether pads give too much fuel.
 
 Playtest the Build 02 drift: hold **Shift** in a turn, let go for the boost, and drive over the pads, in practice and online. Judge whether the boost is worth the speed a drift costs.
 
@@ -40,6 +43,39 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3B · Build 04 · Jump, double jump and flips (2026-12-25)
+
+Both agents' uncommitted work, combined on `117989f`. No file was changed by both. The wiring patch, `connect.patch`, applied cleanly and **is already in**. It, the preview page and the pictures are not committed. Details are in the [rules](phase-3b4/RULES-HANDOFF.md) and [presentation](phase-3b4/HANDOFF.md) handoffs. `PROTOCOL` is now 5, so deploy client and server together. The approved jump, flip and surface values are unchanged.
+
+### Changed in integration
+
+- **W no longer turns a double jump into a front flip.** W aims a flip only for 0.2 s (`FLIP.forwardWindow`) after a fresh press made in the air, held or tapped. A, S and D count while held, and win over a W that has been down longer. This replaces "W is a direction" in the rules handoff. It is counted in ticks in `KartState.lean`, one more byte per kart in each snapshot. A press of W that reaches the server late still counts.
+- **The camera ducks under the low ribs** at both ends of the ship's underpass. Before, it sat inside a rib for up to all of a pass and jumped by up to 6.6 m. Only those ribs trigger it.
+- **Help.** One row covers flips. The practice card and the online card reached the panels above them in short windows, so both are more compact up to 770 px of height.
+- **`jump`, `flip` and `land` events are not wired to effects or sound on purpose.** Those come from kart state, so using the events too would play them twice.
+- New: `e2e/jumpOnline.spec.ts`, camera and W tests. The random driver test now starts some karts above roofs and the deck, because its old seed only reached them by luck.
+
+### Tests
+
+| Check | State |
+| --- | --- |
+| Type check and production build | Pass |
+| Focused unit tests: rules, combat, camera, air view | Pass |
+| Focused network tests, 9 files, 106 tests, up to 200 ms | Pass |
+| Browser, two clients, both maps, and Depot 07 at 150 ms with jitter | Pass: each move seen once, at its height, the right way round. Knockout in the air, line lost in the air and a late guest also pass |
+| Browser, practice: every move with real keys, sounds once, help and HUD overlap | Pass |
+| A real Build 03 page against this server | Refused, and told to refresh |
+| Six bodies with six drivers, hats and wheel sets | Looked at in all four flips and on landing: nothing detached |
+
+Not run: the full unit, network and browser suites, `tests/net/ramLines.test.ts` (known to fail now and then on `117989f` too), and performance. Weapons at different heights were checked by simulation tests, not by hand in a browser. Not judged by a person: feel and sound.
+
+### Known
+
+- **Q took the last free bit of the control byte.** The ground slam (F) in Build 06 needs a second byte, and so another `PROTOCOL`. Not started.
+- **No dedicated recordings yet**: take-off, double jump, front flip, backflip, barrel roll, light and heavy landing, hover landing, belt landing, and wind in the air. Existing sounds stand in. The keys are in `client/audio/airSounds.ts`.
+- With the kart's back against the end wall under the ribs, the camera is right behind the driver's head.
+- If W arrives more than a few ticks late, right at the edge of the 0.2 s, the server can choose the other move. The page then follows the server.
 
 ## Phase 3B · Build 03 · Ramming, adrenaline and overboost (2026-12-25)
 

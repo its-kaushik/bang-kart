@@ -48,6 +48,14 @@ export const waft = lazy('waft', () => {
   const down = Array.from({ length: 13 }, (_, i): Point => [bend(at(12 - i)) - thick(at(12 - i)), .5 - at(i)]);
   return one(plate([...up, ...down], .02, 0));
 });
+/** A curved stroke of wind round the origin, a metre out, facing +Z. It thickens the way it turns, anticlockwise from the front. */
+export const gust = lazy('gust', () => {
+  const n = 14, at = (i: number, out: number): Point => {
+    const t = i / n, a = t * 1.75, r = 1 + out * .085 * Math.sin(Math.PI * t ** 1.8);
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  };
+  return one(plate([...Array.from({ length: n + 1 }, (_, i) => at(i, 1)), ...Array.from({ length: n - 1 }, (_, i) => at(n - 1 - i, -1))], .03, 0));
+});
 /** Thin ring facing +Z. */
 export const hoop = lazy('hoop', () => one(new TorusGeometry(.5, .035, 4, 32)));
 export const flame = lazy('flame', () => one(new LatheGeometry(

@@ -1,6 +1,10 @@
-import { CapsuleGeometry, Group, Mesh, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, TorusGeometry, type Material } from 'three';
+import { CapsuleGeometry, Group, Mesh, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, SphereGeometry, TorusGeometry, type Material } from 'three';
 import { forwardSpeed, sideSpeed, type KartInput, type KartState } from '../shared/kart';
 import { clamp, damp } from '../shared/math';
+import { AirPose } from './air/pose';
+import { rideOf } from './air/ride';
+import type { AirView } from './air/view';
+import type { AirCue } from './air/watch';
 import { contactShadowMaterial } from './arenaView';
 import type { Graphics } from './cel';
 import { createDriver } from './drivers';
@@ -17,6 +21,8 @@ export { mattPaint, glossPaint } from './bodies/parts';
 
 const FLASH = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
 const FLASH_TIME = 0.07;
+const HEAD_Y = 1.13, BLOB_Y = 0.02, BLOB_SIZE = 0.83;
+const flat = new Object3D(), back = new Quaternion();
 
 /** One driver and one interchangeable body. Faces +Z. */
 export class KartView {
@@ -50,6 +56,11 @@ export class KartView {
   private lurch = [0, 0];
   private lurchSpeed = [0, 0];
   private heading = 0;
+  /** Where the kart is in a jump, or null for a kart that never leaves the ground. Set it before `update`. */
+  air: AirView | null = null;
+  private airPose = new AirPose();
+  private rode = false;
+  private blob: Mesh;
   /** How hard the engine shakes the kart, from 0 to 1. Set it before `update`. */
   rattle = 0;
   private lastFwd = 0;
@@ -82,7 +93,7 @@ export class KartView {
     helmet.add(rounded(0.09, 0.05, 0.42, 0.02), YELLOW, 0, 0.345, -0.02);
     helmet.add(rounded(0.3, 0.1, 0.16, 0.04), CREAM, 0, -0.02, 0.14);
 
-    this.head.position.set(0, 1.13, -0.24);
+    this.head.position.set(0, HEAD_Y, -0.24);
     this.head.scale.setScalar(1.39);
     this.head.add(mesh('helmet', helmet, gloss));
     this.steering.position.set(0, 0.8, 0.24);
@@ -92,7 +103,7 @@ export class KartView {
     this.driver = mesh('driver', driver, matt);
     this.chassis.add(this.driver, this.head, this.steering);
 
-    const blob = new Mesh(
+    this.blob = new Mesh(
       shared('blob', () => new PlaneGeometry(2.5, 3.1).rotateX(-QUARTER)), shared('patch', () => {
         const m = contactShadowMaterial(contactPatch());
         m.opacity = .56;
@@ -100,9 +111,9 @@ export class KartView {
         return m;
       }),
     );
-    blob.position.y = 0.02;
-    blob.scale.setScalar(.83);
-    this.root.add(this.chassis, blob);
+    this.blob.position.y = BLOB_Y;
+    this.blob.scale.setScalar(BLOB_SIZE);
+    this.root.add(this.chassis, this.blob);
 
     this.skin = this.prepare(this.chassis);
     this.mount.position.set(KartView.MOUNT.x, KartView.MOUNT.y, KartView.MOUNT.z);
@@ -263,6 +274,27 @@ export class KartView {
     this.hit(3 + 6 * strength);
   }
 
+  /** A jump, a second action or a landing, once each. */
+  airCue(cue: AirCue) {
+    this.airPose.cue(cue, this.current, this.calm);
+    if (cue.kind !== 'land' || cue.fall < 4) return;
+    this.hat?.jolt();
+    this.coat?.jolt();
+  }
+
+  /** The flip being drawn and how far round it is, in radians. */
+  get spin() { return this.airPose; }
+
+  /** Back on its wheels at once, for whatever copies the kart next. */
+  level() {
+    this.airPose.reset();
+    this.air = null;
+    if (!this.rode) return;
+    this.chassis.position.set(0, 0, 0);
+    this.chassis.rotation.set(0, 0, 0);
+    this.rideAlong();
+  }
+
   /** Turns the whole kart white for an instant. Sustained damage makes it flicker rather than stay white. */
   flash() {
     if (this.flashLeft > 0 || this.flashWait > 0) return;
@@ -286,6 +318,7 @@ export class KartView {
     this.roll = this.pitch = this.bump = this.bumpSpeed = this.turn = this.rattle = 0;
     this.lurch.fill(0);
     this.lurchSpeed.fill(0);
+    this.level();
     this.lastFwd = forwardSpeed(k);
   }
 
@@ -321,14 +354,55 @@ export class KartView {
     this.chassis.rotation.set(this.pitch + this.lurch[1], 0, -this.roll - this.lurch[0] + 0.02 * shake * Math.sin(time * 71));
 
     this.turn += (input.steer - this.turn) * damp(16, dt);
-    const locked = input.handbrake && Math.abs(fwd) > 3 ? 0.25 : 1;
+    const air = this.airPose;
+    air.update(dt, this.air, this.current, this.calm);
+    const locked = input.handbrake && !k.air && Math.abs(fwd) > 3 ? 0.25 : 1;
     this.body.update(this.turn, fwd * dt, locked);
+    this.rideAlong();
     this.steering.rotation.z = this.turn * 1.1;
-    this.head.rotation.set(0, -this.turn * 0.35, this.roll * 1.4);
+    this.head.rotation.set(air.nod, -this.turn * 0.35, this.roll * 1.4);
     this.rider?.head.rotation.copy(this.head.rotation);
     const motion = { speed: fwd, still: this.calm, garage: this.showroom };
     this.hat?.update(dt, motion);
     this.coat?.update(dt, motion);
+  }
+
+  /** Lays the jump over the pose of the chassis: springs and driver first, then one turn for everything together. */
+  private rideAlong() {
+    const { chassis, body, blob, airPose: a, root } = this, { hover, belts } = rideOf(this.current);
+    const riding = a.busy || (this.air?.above ?? 0) >= 0.02;
+    // At rest nothing is written, because victory acts move the same parts.
+    if (!riding && !this.rode) return;
+    this.rode = riding;
+    // Hover pads sink with the kart, so its shell only adds a little.
+    chassis.position.y += a.ride * (hover ? 0.3 : 1);
+    if (a.sway) chassis.rotation.z += a.sway;
+    this.driver.position.y = a.seat;
+    this.head.position.y = HEAD_Y + a.seat;
+    if (this.rider) this.rider.root.position.y = a.seat;
+    body.give(belts ? 0 : a.squash, a.shimmy);
+    body.base.scale.y = belts ? 1 - a.squash : 1;
+    body.base.position.set(0, 0, 0);
+    body.base.quaternion.identity();
+    if (a.moved) {
+      chassis.position.applyQuaternion(a.turn).add(a.shift);
+      chassis.quaternion.premultiply(a.turn);
+      body.base.position.copy(a.shift);
+      body.base.quaternion.copy(a.turn);
+    }
+    // The shadow stays on the ground under the kart, and shrinks as the kart climbs.
+    const above = this.air?.above ?? 0;
+    if (above < 0.02) {
+      blob.position.set(0, BLOB_Y, 0);
+      blob.quaternion.identity();
+      blob.scale.setScalar(BLOB_SIZE);
+      return;
+    }
+    back.copy(root.quaternion).invert();
+    blob.position.set(0, BLOB_Y - above, 0).applyQuaternion(back);
+    layFlat(flat, this.heading, this.air!.slope);
+    blob.quaternion.multiplyQuaternions(back, flat.quaternion);
+    blob.scale.setScalar(BLOB_SIZE * (1 - 0.4 * Math.min(1, above / 4)));
   }
 
   /**

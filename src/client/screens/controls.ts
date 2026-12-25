@@ -10,6 +10,8 @@ const KEYS: [string[], string][] = [
   [['WASD', 'Arrows'], 'Drive'],
   [['Shift'], 'Drift (hold in a turn)'],
   [['E'], 'Boost (hold)'],
+  [['Q'], 'Jump, again to double jump'],
+  [['WASD', 'Q'], 'Air flip (tap W, don\'t hold)'],
   [['Space'], 'Use weapon'],
 ];
 

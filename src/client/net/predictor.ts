@@ -16,9 +16,9 @@ const CLAIM = 1500;
 /** Ticks without a snapshot before the clock stops and waits. */
 const STALL = SIM.tickRate;
 /** Shown on a guess, and then not again when the server confirms it. */
-const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'batHit', 'hornPush', 'ram']);
+const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram']);
 /** A correction can make the same moment come round a second time. These happen once, whatever the replay says. */
-const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'batHit', 'hornPush', 'ram']);
+const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram']);
 const REPLAY = 500;
 
 /** Whether two reports are of the same moment, allowing for a slightly different place. */
@@ -31,6 +31,7 @@ function same(a: CombatEvent, b: CombatEvent) {
     const o = b as typeof a;
     return (a.attacker === o.attacker && a.target === o.target) || (a.attacker === o.target && a.target === o.attacker);
   }
+  if (a.type === 'jump') return a.second === (b as typeof a).second;
   if ('weapon' in a && a.weapon !== (b as typeof a).weapon) return false;
   if (a.type === 'batHit' || a.type === 'hornPush') if (a.target !== (b as typeof a).target) return false;
   if (a.type !== 'explosion' && a.type !== 'batHit' && a.type !== 'hornPush') return true;
@@ -258,7 +259,7 @@ export class Predictor {
     const shown = world.events.filter((e) => {
       switch (e.type) {
         case 'bounce': case 'bump': return true;
-        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'batHit': case 'hornPush':
+        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'jump': case 'flip': case 'land': case 'batHit': case 'hornPush':
           if (e.fighter !== me.id) return false;
           break;
         // Only your own attack. Whether a rival was boosting into you is for the server to say.

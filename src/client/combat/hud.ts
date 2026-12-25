@@ -1,6 +1,8 @@
 import './hud.css';
 import { COMBAT, type WeaponId } from '../../shared/combat/config';
 import type { Fighter } from '../../shared/combat/types';
+import { AirGauge } from '../air/gauge';
+import type { AirView } from '../air/view';
 import { BoostMeter } from '../boost/meter';
 import { Rewards, type RewardReason } from '../boost/rewards';
 import { readBoost, type ReadBoost } from '../boost/view';
@@ -28,6 +30,7 @@ export class CombatHud {
   private gauge = new DriftGauge();
   private rewards = new Rewards();
   private heat = new HeatGauge();
+  private air = new AirGauge();
   /** Where the boost meter gets its numbers. Tests and previews may replace it. */
   boost: ReadBoost = readBoost;
   /** Whether low health is speeding up your fuel. Tests and previews may replace it too. */
@@ -46,7 +49,7 @@ export class CombatHud {
       </div>`;
     this.find('.gear').append(this.meter.root);
     this.meter.root.append(this.rewards.root);
-    this.gauge.root.append(this.heat.root);
+    this.gauge.root.append(this.heat.root, this.air.root);
     this.root.append(this.gauge.root);
     this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
     this.root.hidden = false;
@@ -115,11 +118,12 @@ export class CombatHud {
     this.gauge.reset();
     this.rewards.reset();
     this.heat.reset();
+    this.air.reset();
     this.meter.reset();
   }
 
   /** `trying` is whether you hold the boost key, so that a locked boost can say why nothing happens. */
-  update(f: Fighter, cameraYaw: number, dt: number, drift: DriftView | null = null, heat: HeatView | null = null, trying = false) {
+  update(f: Fighter, cameraYaw: number, dt: number, drift: DriftView | null = null, heat: HeatView | null = null, trying = false, air: AirView | null = null) {
     if (this.changed('kos', String(f.kos))) {
       this.find('.kos b').textContent = String(f.kos);
       if (f.kos) this.replay(this.find('.kos'), 'bump');
@@ -139,6 +143,7 @@ export class CombatHud {
     this.heat.update(heat, dt, trying, boost ?? undefined);
     this.rewards.update(dt);
     this.gauge.update(drift, dt);
+    this.air.update(f.alive ? air : null, dt);
     const burning = f.alive && f.burn > 0;
     if (this.changed('burn', String(burning))) this.find('.health').classList.toggle('burning', burning);
 

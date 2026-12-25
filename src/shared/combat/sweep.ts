@@ -88,6 +88,9 @@ export function clearLine(arena: Arena, ax: number, ay: number, az: number, bx: 
   return !arena.relief || !inRamp(arena.relief, ax, ay, az, bx, by, bz);
 }
 
+/** Whether a height is within a kart's body, whose wheels are at `y`. */
+export const inBody = (height: number, y: number): boolean => height - y <= COMBAT.kartHeight && height - y >= -COMBAT.underbody;
+
 /** True when no cover stands between a point and a kart's body. */
 export const exposed = (arena: Arena, x: number, y: number, z: number, f: Fighter): boolean =>
   clearLine(arena, x, y, z, f.kart.x, f.kart.y + COMBAT.bodyHeight, f.kart.z);

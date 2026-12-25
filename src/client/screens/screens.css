@@ -189,6 +189,14 @@ body[data-mode=online] #hud .kos { display: none; }
 .m-help p { margin: 10px 0 0; }
 .m-help button { position: absolute; top: 5px; right: 5px; width: 32px; height: 32px; padding: 3px 0 0; font-size: 30px; line-height: 1; background: none; border-radius: 9px; pointer-events: auto; }
 .m-help button:hover { background: #1d273318; }
+/* Short windows, where the card would reach the standings above it. */
+@media (max-height: 770px) {
+  .m-help { bottom: 12px; padding-block: 8px 6px; font-size: 13px; line-height: 1.2; }
+  .m-help .s-keys { gap: 3px; }
+  .m-help .s-keys dd { font-size: 15px; }
+  .m-help .s-keys kbd { padding: 3px 6px 1px; font-size: 13px; }
+  .m-help p { margin-top: 5px; }
+}
 .m-names { position: absolute; inset: 0; overflow: hidden; }
 .m-names b { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .m-names > span { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; font-size: 15px; padding: 1px 8px 0; }

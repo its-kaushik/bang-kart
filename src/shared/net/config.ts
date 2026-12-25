@@ -2,10 +2,10 @@ import { SIM } from '../tuning';
 
 /**
  * Goes up whenever controls, snapshots or driving rules change, so a page from before an update is told to reload
- * instead of misreading the match. 2 added the rocket boost, 3 the drift boost and pads, 4 ramming and overboost.
+ * instead of misreading the match. 2 added the rocket boost, 3 the drift boost and pads, 4 ramming and overboost, 5 jumping.
  * Pages from before 2 send no number at all.
  */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 
 /** Every network and match number lives here. Times are in seconds unless a name says otherwise. */
 export const NET = {

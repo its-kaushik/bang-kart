@@ -18,7 +18,7 @@ function incoming(world: World, f: Fighter): boolean {
   const { x, y, z, yaw, vx, vz } = f.kart;
   return world.projectiles.some((p) => {
     const [dx, dz] = [p.x - x, p.z - z];
-    return p.owner !== f.id && (!world.arena.relief || sameLevel(p.y, y + COMBAT.bodyHeight)) && Math.hypot(dx, dz) < B.earlyRange && dx * (p.vx - vx) + dz * (p.vz - vz) < 0
+    return p.owner !== f.id && ((!world.arena.relief && !f.kart.air) || sameLevel(p.y, y + COMBAT.bodyHeight)) && Math.hypot(dx, dz) < B.earlyRange && dx * (p.vx - vx) + dz * (p.vz - vz) < 0
       && Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw)) < B.halfArc;
   });
 }

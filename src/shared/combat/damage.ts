@@ -1,4 +1,5 @@
 import { cancelDrift } from '../drift';
+import { endFlip } from '../jump';
 import { DRIFT } from '../tuning';
 import { COMBAT, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
 import { exposed } from './sweep';
@@ -92,6 +93,7 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   f.deaths++;
   f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.vy = f.kart.boosting = f.kart.burst = 0;
   cancelDrift(f.kart);
+  endFlip(f.kart);
   f.kart.boostLock = 1;
   clearWeapon(f);
   clearBurn(f);

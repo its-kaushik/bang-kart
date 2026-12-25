@@ -1,4 +1,3 @@
-import { sameLevel } from '../relief';
 import { SIM } from '../tuning';
 import { FLAMETHROWER as F, ticks } from './config';
 import { hurt } from './damage';
@@ -28,7 +27,7 @@ export function stepFires(world: World) {
   for (const s of world.fires) {
     for (const f of world.fighters) {
       if (!f.alive || f.id === s.victim || f.id === s.owner) continue;
-      if (!sameLevel(f.kart.y, s.y) || Math.hypot(f.kart.x - s.x, f.kart.z - s.z) > F.trail.radius) continue;
+      if (Math.abs(f.kart.y - s.y) > F.trail.height || Math.hypot(f.kart.x - s.x, f.kart.z - s.z) > F.trail.radius) continue;
       if (exposed(world.arena, s.x, s.y + 0.3, s.z, f)) ignite(world, f, s.owner, 'trail');
     }
   }

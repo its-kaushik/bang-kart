@@ -1,5 +1,6 @@
 import type { KartEvents, KartInput, KartState } from '../kart';
-import type { PadKind, PadPoint, PickupPoint, Solid, Spawn } from '../map';
+import type { FlipKind } from '../jump';
+import type { Dome, PadKind, PadPoint, PickupPoint, Solid, Spawn } from '../map';
 import type { Relief } from '../relief';
 import type { WeaponId } from './config';
 
@@ -159,6 +160,12 @@ export type CombatEvent =
   | { type: 'padReady'; pad: number }
   /** Shift was let go after a drift. Exactly one per drift that earned a tier, from 1 to 3. */
   | { type: 'driftBoost'; fighter: number; tier: number }
+  /** Q was pressed: off the ground, or a `second` jump in the air. The place is where the wheels were. */
+  | { type: 'jump'; fighter: number; second: boolean; x: number; y: number; z: number }
+  /** Q was pressed in the air with a direction. The direction is relative to the nose. */
+  | { type: 'flip'; fighter: number; flip: FlipKind; x: number; y: number; z: number }
+  /** Wheels down on the floor, a deck or a roof, after a jump or a fall. `speed` is how fast it met the ground, in m/s. */
+  | { type: 'land'; fighter: number; speed: number; x: number; y: number; z: number }
   | { type: 'fire'; fighter: number; weapon: WeaponId }
   /** One machine-gun round, from the muzzle to where it stopped. */
   | { type: 'shot'; fighter: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: 'kart' | 'solid' | 'none' }
@@ -201,6 +208,10 @@ export interface Arena {
   pickups: readonly PickupPoint[];
   pads: readonly PadPoint[];
   relief?: Relief;
+  /** What only karts in the air can touch. See ArenaMap. */
+  overhead?: readonly Solid[];
+  airspace?: readonly Solid[];
+  domes?: readonly Dome[];
 }
 
 /** Whole combat state. Everything except `arena` is plain data that can be cloned or sent. */

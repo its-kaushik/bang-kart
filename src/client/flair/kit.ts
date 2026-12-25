@@ -44,6 +44,8 @@ const SPECS = {
   shock: { shape: S.hoop, count: 40, finish: 'glow', ink: null },
   steam: { shape: S.cloud, count: 110, ink: 0x8fa3b8, weight: .7 },
   waft: { shape: S.waft, count: 40, finish: 'glow', ink: null },
+  // Flips. Four strokes for each of eight karts.
+  gust: { shape: S.gust, count: 32, finish: 'glow', ink: 0x2b3a66, weight: .7 },
 } satisfies Record<string, PoolSpec>;
 export type PoolId = keyof typeof SPECS;
 

@@ -116,9 +116,16 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   }
 }
 
+/** The reefs are low enough to jump at. The landmarks are not, even from the deck. */
+const LOW = 4;
+const landmark = (s: Solid): Solid => ({ ...s, roof: 'sky' });
+
 export const SOLIDS: Solid[] = [
   ...ring('wall', 0, 0, BAY.rx, BAY.rz, 72, 1, BAY.wallHeight, false),
-  ...COVERS.flatMap((c) => ring('cover', c.x, c.z, c.rx, c.rz, c.rx > 6 ? 28 : 16, 1.6, c.height, true)),
+  ...COVERS.flatMap((c) => {
+    const sides = ring('cover', c.x, c.z, c.rx, c.rz, c.rx > 6 ? 28 : 16, 1.6, c.height, true);
+    return c.height > LOW ? sides.map(landmark) : sides;
+  }),
   ...rails,
   // The ends of the underpass, solid up to the planks.
   ...[-1, 1].map((s) => solid('cover', s * (D.flat + 1), 0, 0, 1, D.halfZ, D.soffit)),
@@ -139,6 +146,9 @@ export const BELLSHOT_BAY: ArenaMap = {
   // The curved ribs at both ends of the opening.
   overhead: [-1, 1].flatMap((s) => [[0.9, 0.9, 2.1], [3, 1.2, 3.3]].map(([inset, half, base]) =>
     solid('cover', s * (D.flat - inset), 0, 0, half, D.halfZ + BAY.rail.thickness, D.soffit, base))),
+  // The four posts that stand on the rails.
+  airspace: [-1, 1].flatMap((x) => [-1, 1].map((z) => solid('cover', x * BAY.mastX, z * (D.halfZ + BAY.rail.thickness / 2), 0, 0.45, 0.45, D.top + 12, D.top))),
+  domes: COVERS.filter((c) => c.height <= LOW).map(({ x, z, rx, rz, height }) => ({ x, z, rx, rz, height })),
   relief: { over: overDeck, height: deckHeight, slope: deckSlope, deck: D },
 };
 

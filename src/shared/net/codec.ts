@@ -43,7 +43,8 @@ class Reader {
 type Fields<T> = readonly (readonly [keyof T & string, Kind])[];
 const KART: Fields<Fighter['kart']> = [['x', 'f32'], ['z', 'f32'], ['yaw', 'f32'], ['vx', 'f32'], ['vz', 'f32'], ['yawRate', 'f32'], ['steer', 'f32'], ['grip', 'f32'], ['y', 'f32'], ['vy', 'f32'], ['air', 'u8'],
   ['fuel', 'f32'], ['boosting', 'u8'], ['boostWait', 'u8'], ['boostLock', 'u8'], ['drift', 'u8'], ['driftGap', 'u8'], ['burst', 'u8'],
-  ['heat', 'f32'], ['overheat', 'u16'], ['reserve', 'u8'], ['shoved', 'u8']];
+  ['heat', 'f32'], ['overheat', 'u16'], ['reserve', 'u8'], ['shoved', 'u8'],
+  ['airActions', 'u8'], ['jumpWait', 'u8'], ['jumpHeld', 'u8'], ['aim', 'u8'], ['lean', 'u8'], ['flip', 'u8'], ['flipTime', 'u8']];
 const FIGHTER: Fields<Fighter> = [
   ['id', 'u32'], ['hp', 'f32'], ['respawn', 'u16'], ['protection', 'u8'], ['ammo', 'u16'], ['cooldown', 'u8'], ['shield', 'u16'],
   ['heat', 'u16'], ['swing', 'u8'], ['uses', 'u16'], ['burn', 'u8'], ['burnFrom', 'u32'], ['trailing', 'u8'], ['kos', 'u16'], ['deaths', 'u16'],

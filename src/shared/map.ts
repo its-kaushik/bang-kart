@@ -10,11 +10,26 @@ export type SolidKind = 'wall' | 'container' | 'barrier' | 'crate' | 'gantryLeg'
   /** `slab` is the planks of a bridge. Shots meet it, and karts drive on top of it. */
   | 'cover' | 'rail' | 'slab';
 
+/**
+ * What a kart coming down on top of a solid meets. `land` is ground like any other. `slide` holds it up while it is eased off
+ * the side, and does not count as ground. `sky` has no top: a kart is stopped at any height. `none` is never reached.
+ */
+export type Roof = 'land' | 'slide' | 'sky' | 'none';
+const ROOFS: Record<SolidKind, Roof> = {
+  wall: 'sky', gantryLeg: 'sky', shedPillar: 'sky', container: 'land', crate: 'slide', barrier: 'slide', rail: 'slide', cover: 'none', slab: 'none',
+};
+export const roofOf = (s: Solid): Roof => s.roof ?? ROOFS[s.kind];
+
 export interface Solid extends Box {
   kind: SolidKind;
+  /** When it differs from the usual one for its kind. For karts only. Shots go by `height`. */
+  roof?: Roof;
   /** Containers only: one colour per stacked level, bottom first. */
   colors?: number[];
 }
+
+/** The rounded top of something built from a ring of solids. Karts slide off it. */
+export interface Dome { x: number; z: number; rx: number; rz: number; height: number }
 
 export interface Spawn { x: number; z: number; yaw: number; /** Height, when it is not on the lowest floor. */ y?: number }
 
@@ -38,8 +53,11 @@ export interface ArenaMap {
   pads: PadPoint[];
   /** Ramps and decks. Without one the whole map is flat. */
   relief?: Relief;
-  /** Parts no kart can reach, but the camera could swing into. */
+  /** Hangs too low for the camera, and stops a kart that jumps. Karts on the ground pass under it. */
   overhead?: Solid[];
+  /** The same, but only for karts that jump. The camera passes through. */
+  airspace?: Solid[];
+  domes?: Dome[];
 }
 
 export const CONTAINER = { length: 12.2, short: 6.1, width: 2.44, height: 2.6 } as const;
@@ -64,6 +82,8 @@ function container(x: number, z: number, yaw: number, colors: number[], mirrorCo
   mirrored({
     kind: 'container', x, z, yaw, hx: length / 2, hz: CONTAINER.width / 2,
     height: CONTAINER.height * colors.length, colors,
+    // One level is ground for anyone who jumps up. Two are out of reach.
+    ...(colors.length > 1 && { roof: 'sky' as const }),
   }, mirrorColors);
 }
 
@@ -108,6 +128,11 @@ export const DEPOT_07: ArenaMap = {
   halfX: HALF_X,
   halfZ: HALF_Z,
   solids,
+  airspace: [
+    // The container hanging from the gantry, and the dispatch canopy. Only reached from the roof of a container.
+    { kind: 'container', x: -47, z: -12, yaw: 0, hx: CONTAINER.short / 2, hz: CONTAINER.width / 2, height: 8.9, base: 6.3 },
+    { kind: 'cover', x: 46, z: 12, yaw: 0, hx: 9, hz: 4.7, height: 7.4, base: 6.9 },
+  ],
   spawns: [
     { x: -26, z: 34, yaw: QUARTER }, { x: 26, z: -34, yaw: -QUARTER },
     { x: -26, z: -34, yaw: QUARTER }, { x: 26, z: 34, yaw: -QUARTER },

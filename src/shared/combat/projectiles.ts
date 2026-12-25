@@ -1,8 +1,8 @@
-import { floorAt, fallTo, hug, mineLift, sameLevel, slopeAt } from '../relief';
+import { floorAt, fallTo, hug, mineLift, slopeAt } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, ROCKET as R, ticks } from './config';
 import { explode, fighterById } from './damage';
-import { createHit, exposed, sweepCircle, sweepCover } from './sweep';
+import { createHit, exposed, inBody, sweepCircle, sweepCover } from './sweep';
 import type { Arena, Fighter, Mine, Projectile, World } from './types';
 import { ROCKET_LIFE, ROCKET_SAFE } from './weapons/rocket';
 import { throwGrenade } from './weapons/grenade';
@@ -23,8 +23,7 @@ function sweepKarts(world: World, p: Projectile, radius: number, limit: number, 
     // Karts have already moved this tick, so step them back to where they started it.
     const t = sweepCircle(p.x - (k.x - k.vx * dt), p.z - (k.z - k.vz * dt), (p.vx - k.vx) * dt, (p.vz - k.vz) * dt, radius);
     if (t < 0 || t > limit || (best >= 0 && t >= best)) continue;
-    const above = p.y + p.vy * dt * t - k.y;
-    if (above > COMBAT.kartHeight || above < -0.3) continue;
+    if (!inBody(p.y + p.vy * dt * t, k.y - k.vy * dt * (1 - t))) continue;
     best = t;
     found.fighter = f;
   }
@@ -143,7 +142,7 @@ function slideMine(world: World, m: Mine) {
   const speed = Math.hypot(m.vx, m.vz);
   if (speed === 0) return;
   const { dt } = SIM;
-  const blocked = sweepCover(world.arena, m.x, m.y + mineLift(world.arena), m.z, m.vx * dt, 0, m.vz * dt, 0.35, hit);
+  const blocked = sweepCover(world.arena, m.x, m.y + mineLift(world.arena, m.y), m.z, m.vx * dt, 0, m.vz * dt, 0.35, hit);
   m.x += m.vx * dt * hit.t;
   m.z += m.vz * dt * hit.t;
   const keep = blocked ? 0 : Math.max(0, 1 - (MINE_DRAG * dt) / speed);
@@ -162,7 +161,9 @@ export function stepMines(world: World) {
     }
     if (m.age >= ARMED) {
       for (const f of world.fighters) {
-        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft) || !sameLevel(f.kart.y, m.y)) continue;
+        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft)) continue;
+        const above = f.kart.y - m.y;
+        if (above > L.triggerHeight || above < -COMBAT.kartHeight) continue;
         const { x, z, vx, vz } = f.kart;
         const [ex, ez] = [vx * SIM.dt, vz * SIM.dt];
         // Both may be moving.

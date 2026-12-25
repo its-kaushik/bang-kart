@@ -10,6 +10,8 @@ export interface KartInput {
   handbrake: boolean;
   /** Held. Only does anything together with the throttle. See `stepBoost`. Left out, it is off. */
   boost?: boolean;
+  /** Held. Only a fresh press counts. See `stepJump`. Left out, it is off. */
+  jump?: boolean;
   /** The keys were taken away, by a menu, a lost connection or another window, rather than let go. Loses a drift instead of paying for it. */
   dropped?: boolean;
 }
@@ -24,10 +26,10 @@ export interface KartState {
   yawRate: number;
   steer: number;
   grip: number;
-  /** Height of the wheels, and how fast that changes. Always zero on a flat map. */
+  /** Height of the wheels, and how fast that changes. */
   y: number;
   vy: number;
-  /** 1 while falling, otherwise 0. */
+  /** 1 while off the ground, otherwise 0. */
   air: number;
   /** Boost fuel, from 0 to BOOST.tank. */
   fuel: number;
@@ -49,8 +51,22 @@ export interface KartState {
   overheat: number;
   /** 1 when running the tank dry may start emergency thrust. */
   reserve: number;
-  /** Ticks left of being carried along by a ram. */
+  /** Ticks left of being carried along by a ram, or by landing faster than the engine drives. */
   shoved: number;
+  /** Second jumps or flips left before landing: 1 or 0. */
+  airActions: number;
+  /** Ticks since landing still to go before the next jump. */
+  jumpWait: number;
+  /** 1 when Q was down on the last tick, so holding it does nothing more. */
+  jumpHeld: number;
+  /** Direction keys held, and which came last. See jump.ts. */
+  aim: number;
+  /** Ticks left in which W, pressed afresh in the air, still turns Q into a front flip. */
+  lean: number;
+  /** 0 for none, then front, back, left and right. */
+  flip: number;
+  /** Ticks into the flip. */
+  flipTime: number;
 }
 
 /** What happened during one tick, for effects. Never feeds back into the simulation. */
@@ -63,17 +79,22 @@ export interface KartEvents {
   pz: number;
   nx: number;
   nz: number;
+  /** What Q did: 0 nothing, 1 a jump, 2 a second jump, and from 3 the flips in the order of FLIPS. */
+  leap: number;
+  /** Speed into the ground at touchdown, in m/s. Zero when nothing landed. */
+  landed: number;
 }
 
-export const NO_INPUT: Readonly<KartInput> = { throttle: false, brake: false, steer: 0, handbrake: false, boost: false };
+export const NO_INPUT: Readonly<KartInput> = { throttle: false, brake: false, steer: 0, handbrake: false, boost: false, jump: false };
 
 export const createKart = (x: number, z: number, yaw: number, y = 0): KartState => ({
   x, z, yaw, vx: 0, vz: 0, yawRate: 0, steer: 0, grip: H.grip, y, vy: 0, air: 0,
   fuel: BOOST.tank, boosting: 0, boostWait: 0, boostLock: 0, drift: 0, driftGap: 0, burst: 0,
   heat: 0, overheat: 0, reserve: 1, shoved: 0,
+  airActions: 1, jumpWait: 0, jumpHeld: 0, aim: 0, lean: 0, flip: 0, flipTime: 0,
 });
 
-export const createEvents = (): KartEvents => ({ impact: 0, scrape: 0, px: 0, pz: 0, nx: 0, nz: 0 });
+export const createEvents = (): KartEvents => ({ impact: 0, scrape: 0, px: 0, pz: 0, nx: 0, nz: 0, leap: 0, landed: 0 });
 
 export const forwardSpeed = (k: KartState) => k.vx * Math.sin(k.yaw) + k.vz * Math.cos(k.yaw);
 /** Sideways speed, positive to the kart's left. */
@@ -180,19 +201,24 @@ function drive(k: KartState, input: KartInput, dt: number) {
   k.vz = fz * fwd - fx * side;
 }
 
-function collide(k: KartState, solids: readonly Box[], dt: number, ev: KartEvents) {
-  let aligned = false;
+/**
+ * Pushes a kart out of the solids it touches and takes away its speed into them. `ease` is for a kart in the air, which
+ * can come down half over an edge: anything it is deep inside pushes it clear at that speed, in m/s, instead of at once.
+ */
+export function collide(k: KartState, solids: readonly Box[], dt: number, ev: KartEvents, ease = Infinity) {
+  let aligned = ease !== Infinity;
   // A few passes settle corners where two solids push at once.
   for (let pass = 0; pass < 4; pass++) {
     let touched = false;
     for (const box of solids) {
       if (!circleVsBox(k.x, k.z, H.radius, box, contact)) continue;
-      touched = true;
       const { nx, nz } = contact;
-      k.x += nx * contact.depth;
-      k.z += nz * contact.depth;
-
       const into = -(k.vx * nx + k.vz * nz);
+      const most = (Math.max(0, into) + ease) * dt;
+      const out = Math.min(contact.depth, most);
+      if (out === contact.depth) touched = true;
+      k.x += nx * out;
+      k.z += nz * out;
       if (into <= 0) continue;
       const push = into * (into > H.bounceThreshold ? 1 + H.wallBounce : 1);
       k.vx += nx * push;

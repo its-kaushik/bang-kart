@@ -29,6 +29,10 @@ export const COMBAT = {
   kartHeight: 1.7,
   /** Height on the kart that cover must hide for it to be safe from fire and blasts. */
   bodyHeight: 0.7,
+  /** Shots this little below the wheels still count, so ramps do not make them miss. */
+  underbody: 0.3,
+  /** How fast two karts are eased apart when one comes down on the other, in m/s. */
+  roofSlip: 9,
   /** Grip left right after a knock, so the shove is felt. It recovers with HANDLING.gripRecovery. */
   knockGrip: 1.5,
   /** Bounciness of kart-to-kart contact. */
@@ -108,6 +112,8 @@ export const LANDMINE = {
   armTime: 0.8,
   life: 15,
   triggerRadius: 2,
+  /** A kart with its wheels this far above a mine does not set it off. Half a jump. */
+  triggerHeight: 0.75,
   /** The oldest mine is retired beyond this many per kart. */
   maxPerKart: 6,
   blast: { damage: 100, inner: 2.4, radius: 4.5, knockback: 13 } as Blast,
@@ -118,6 +124,9 @@ export const FLAMETHROWER = {
   fuel: 5,
   damagePerSecond: 40,
   range: 8,
+  /** Half the height of the flames: at the nozzle, and how much is added per metre. */
+  thickness: 0.5,
+  rise: 0.05,
   /** Half of the cone's opening angle: at first, and after `widenTime` seconds of unbroken fire. */
   halfAngle: 0.3,
   wideHalfAngle: 0.52,
@@ -128,7 +137,7 @@ export const FLAMETHROWER = {
   burnTime: 2,
   burnPerSecond: 5,
   /** Fire left behind by a kart that was lit directly. */
-  trail: { life: 1.5, spacing: 1.2, radius: 1.5, max: 24 },
+  trail: { life: 1.5, spacing: 1.2, radius: 1.5, /** How far above it wheels still catch fire. */ height: 0.75, max: 24 },
 } as const;
 
 export const SHIELD = {

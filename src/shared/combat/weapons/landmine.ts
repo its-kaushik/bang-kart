@@ -14,7 +14,7 @@ export const landmine: Weapon = {
     const ex = -Math.sin(yaw) * L.drop;
     const ez = -Math.cos(yaw) * L.drop;
     // Backed up to a wall, it lands against the wall instead of behind it.
-    sweepCover(world.arena, x, y + mineLift(world.arena), z, ex, 0, ez, 0.35, hit);
+    sweepCover(world.arena, x, y + mineLift(world.arena, y), z, ex, 0, ez, 0.35, hit);
     const own = world.mines.filter((m) => m.owner === f.id);
     if (own.length >= L.maxPerKart) {
       const oldest = own[0];
