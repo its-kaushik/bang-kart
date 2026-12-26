@@ -3,7 +3,7 @@ import type { WeaponId } from '../../shared/combat/config';
 import type { Fighter, World } from '../../shared/combat/types';
 import type { KartState } from '../../shared/kart';
 import { MATCH } from '../../shared/net/config';
-import type { MemberView, RoomView } from '../../shared/net/protocol';
+import type { MemberView } from '../../shared/net/protocol';
 import { endTick, GO_TICK, rank } from '../../shared/net/rules';
 import { SIM } from '../../shared/tuning';
 import { Vector3, type PerspectiveCamera } from 'three';
@@ -16,6 +16,10 @@ import { ordinal, scoreTable } from '../screens/screens';
 const FEED = 5000;
 const NAME_RANGE = 70;
 
+/** What this display needs to know about a player. */
+export type Racer = Pick<MemberView, 'id' | 'slot' | 'name' | 'connected' | 'fighter'>;
+interface Match { seconds: number; members: readonly Racer[] }
+
 /** What a match adds to the combat HUD: clock, score, knockout feed, names over karts and the scoreboard. */
 export class MatchHud {
   private clock = h('div', { class: 'm-clock card', role: 'timer' });
@@ -26,13 +30,16 @@ export class MatchHud {
   private count = h('div', { class: 'm-count', role: 'status' });
   private board = h('div', { class: 'm-board card', hidden: true });
   private names = h('div', { class: 'm-names', 'aria-hidden': 'true' });
-  private root = h('div', { id: 'match', hidden: true }, this.names, this.clock, this.score, this.standings, this.net, this.feed, this.count, matchHelp.root, this.board);
+  private root = h('div', { hidden: true }, this.names, this.clock, this.score, this.standings, this.net, this.feed, this.count, this.board);
   private tags = new Map<number, HTMLElement>();
   private seen = new Map<string, string>();
   private boardAt = 0;
   private point = new Vector3();
 
-  constructor() {
+  /** Practice has its own display, without the help card that belongs to online play. */
+  constructor(private practice = false) {
+    this.root.id = practice ? 'practice-match' : 'match';
+    if (!practice) this.board.before(matchHelp.root);
     document.body.append(this.root);
   }
 
@@ -47,7 +54,7 @@ export class MatchHud {
     this.tags.clear();
     this.seen.clear();
     this.count.textContent = '';
-    matchHelp.begin();
+    if (!this.practice) matchHelp.begin();
   }
 
   private changed(key: string, value: string) {
@@ -61,7 +68,7 @@ export class MatchHud {
     this.boardAt = 0;
   }
 
-  knockout(room: RoomView, attacker: number, target: number, weapon: WeaponId, you: number) {
+  knockout(room: Pick<Match, 'members'>, attacker: number, target: number, weapon: WeaponId, you: number) {
     const who = (fighter: number) => {
       const m = room.members.find((o) => o.fighter === fighter);
       return h('b', { class: m?.id === you ? 'you' : '', style: m ? `--seat:${seatColour(m.slot)}` : undefined }, m?.name ?? 'Someone');
@@ -74,7 +81,7 @@ export class MatchHud {
     setTimeout(() => row.remove(), FEED);
   }
 
-  update(room: RoomView, world: World, you: number, pings: ReadonlyMap<number, number>, now: number) {
+  update(room: Match, world: Pick<World, 'tick' | 'fighters'>, you: number, pings: ReadonlyMap<number, number>, now: number) {
     const { tick } = world;
     const left = Math.max(0, Math.ceil((endTick(room.seconds) - Math.max(tick, GO_TICK)) / SIM.tickRate));
     const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
@@ -90,7 +97,7 @@ export class MatchHud {
       void this.count.offsetWidth;
       this.count.classList.toggle('on', count !== '');
     }
-    matchHelp.update(tick, count !== '');
+    if (!this.practice) matchHelp.update(tick, count !== '');
 
     const rows = this.rows(room, world, pings);
     const mine = rows.find((r) => r.id === you);
@@ -114,15 +121,20 @@ export class MatchHud {
     }
   }
 
-  private rows(room: RoomView, world: World, pings: ReadonlyMap<number, number>) {
+  private rows(room: Match, world: Pick<World, 'fighters'>, pings: ReadonlyMap<number, number>) {
     return rank(room.members.flatMap((m) => {
       const f = world.fighters.find((o) => o.id === m.fighter);
       return f ? [{ id: m.id, slot: m.slot, name: m.name, kos: f.kos, deaths: f.deaths, ping: pings.get(m.id) ?? 0, away: !m.connected }] : [];
     }));
   }
 
+  /** Turns the names of whoever has you in their sights red. */
+  threaten(aims: (fighter: number) => boolean) {
+    for (const [id, el] of this.tags) el.classList.toggle('aims', aims(id));
+  }
+
   /** Names over the other karts, hidden behind containers so they never give away an ambush. */
-  tag(members: readonly MemberView[], world: World, me: Fighter, shown: (f: Fighter) => KartState, camera: PerspectiveCamera) {
+  tag(members: readonly Racer[], world: World, me: Fighter, shown: (f: Fighter) => KartState, camera: PerspectiveCamera) {
     const eye = camera.position;
     for (const [id, el] of this.tags) if (!members.some((m) => m.fighter === id)) {
       el.remove();
