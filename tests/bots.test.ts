@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { Bot } from '../src/shared/bots/bot';
 import { navOf } from '../src/shared/bots/nav';
 import { botLook, botName } from '../src/shared/bots/people';
-import type { BotLevel } from '../src/shared/bots/skills';
+import { BOT_LEVELS, SKILLS, type BotLevel } from '../src/shared/bots/skills';
 import { Squad } from '../src/shared/bots/squad';
-import type { WeaponId } from '../src/shared/combat/config';
+import { ROCKET, ticks, type WeaponId } from '../src/shared/combat/config';
+import { clearLine } from '../src/shared/combat/sweep';
 import type { CombatInput, World } from '../src/shared/combat/types';
 import { addFighter, createWorld, equip, NO_COMBAT_INPUT, stepWorld } from '../src/shared/combat/world';
 import { DEPOT_07 } from '../src/shared/map';
@@ -112,6 +114,22 @@ describe('difficulty', () => {
   });
 });
 
+it('a shield goes up for the nearest rocket, whichever was fired first', () => {
+  const shields = (seconds: number[]) => {
+    const w = createWorld(DEPOT_07, 1);
+    const foe = addFighter(w, { name: 'Shooter', at: { x: 40, z: 33, yaw: 0 }, collects: false });
+    const me = addFighter(w, { name: 'Bot', at: { x: -20, z: 33, yaw: Math.PI / 2 }, collects: false });
+    equip(me, 'shield');
+    seconds.forEach((s, i) => w.projectiles.push({
+      id: i + 1, kind: 'rocket', owner: foe.id, x: -20 + s * ROCKET.speed, y: 1, z: 33, vx: -ROCKET.speed, vy: 0, vz: 0, age: 60, launch: ROCKET.speed,
+    }));
+    return new Bot(me.id, navOf(DEPOT_07), SKILLS.hard, { hunting: new Map(), searchedAt: -1 }, () => 0.5).step(w).fire;
+  };
+  expect(shields([0.8])).toBe(false);
+  expect(shields([0.3, 0.8])).toBe(true);
+  expect(shields([0.8, 0.3])).toBe(true);
+});
+
 describe('fairness', () => {
   it('a rival behind a container is not shot at or followed', () => {
     const w = createWorld(DEPOT_07, 1);
@@ -129,6 +147,67 @@ describe('fairness', () => {
     }
     expect(shots).toBe(0);
   });
+  it.each(['machineGun', 'flamethrower', 'horn', 'bat', 'grenade', 'rocket'] as const)('hears a rival behind a container, but does not use a %s on it', (weapon) => {
+    let wasted = 0;
+    for (let seed = 0; seed < 5; seed++) {
+      const w = createWorld(DEPOT_07, seed);
+      const squad = new Squad(DEPOT_07, random(seed));
+      const hidden = addFighter(w, { name: 'Hidden', at: { x: -22, z: 0, yaw: 0 }, collects: false });
+      const bot = addFighter(w, { name: 'Bot', at: { x: -22, z: -11, yaw: 0 }, collects: false });
+      squad.add(bot.id, 'medium');
+      equip(bot, weapon);
+      let blocked = 0;
+      for (let t = 0; t < 120; t++) {
+        const open = clearLine(w.arena, bot.kart.x, bot.kart.y + 1, bot.kart.z, hidden.kart.x, hidden.kart.y + 1, hidden.kart.z);
+        blocked = open ? 0 : blocked + 1;
+        const input = unpackInput(squad.bits(bot.id, w));
+        // It looks a few times a second, so a shot just after losing sight is fair.
+        if (input.fire && bot.weapon && blocked > ticks(SKILLS.medium.think)) wasted++;
+        stepWorld(w, new Map([[bot.id, input], [hidden.id, NO_COMBAT_INPUT]]));
+      }
+    }
+    expect(wasted).toBe(0);
+  });
+
+  /** A bot with a machine gun pointed at a rival that is moved out of sight and back. */
+  const peekaboo = (level: BotLevel) => {
+    const w = createWorld(DEPOT_07, 1);
+    const rival = addFighter(w, { name: 'Rival', at: { x: 0, z: 33, yaw: 0 }, collects: false });
+    const me = addFighter(w, { name: 'Bot', at: { x: -20, z: 33, yaw: Math.PI / 2 }, collects: false });
+    equip(me, 'machineGun');
+    // Always the middle of the range, so it aims without error.
+    const bot = new Bot(me.id, navOf(DEPOT_07), SKILLS[level], { hunting: new Map(), searchedAt: -1 }, () => 0.5);
+    const tick = (seconds: number, each: (fire: boolean, t: number) => void = () => undefined) => {
+      for (let t = 0; t < ticks(seconds); t++) {
+        each(bot.step(w).fire, t);
+        w.tick++;
+      }
+    };
+    const show = (on: boolean) => { [rival.kart.x, rival.kart.z] = on ? [0, 33] : [22, -33]; };
+    return { bot, rival, tick, show };
+  };
+  it.each(BOT_LEVELS)('%s takes its full reaction time to shoot at a rival that comes back into view', (level) => {
+    const { tick, show } = peekaboo(level);
+    tick(2);
+    show(false);
+    tick(1);
+    show(true);
+    let first = -1;
+    tick(2, (fire, t) => { if (fire && first < 0) first = t; });
+    const { react, think } = SKILLS[level];
+    expect(first).toBeGreaterThanOrEqual(ticks(react));
+    expect(first).toBeLessThanOrEqual(ticks(react) + ticks(think) + 3);
+  });
+  it.each(BOT_LEVELS)('%s keeps its target when it comes back into view', (level) => {
+    const { bot, rival, tick, show } = peekaboo(level);
+    tick(2);
+    expect(bot['target']).toBe(rival.id);
+    show(false);
+    tick(0.5);
+    show(true);
+    tick(1, () => expect(bot['target']).toBe(rival.id));
+  });
+
   it('the same match plays out the same way twice', () => {
     const play = () => {
       const w = createWorld(DEPOT_07, 9);

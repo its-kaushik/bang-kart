@@ -10,17 +10,22 @@ import { HANDLING, SIM } from '../tuning';
 import type { Nav } from './nav';
 import type { Skill } from './skills';
 
-/** What a bot last knew about a rival. */
-interface Seen { x: number; y: number; z: number; vx: number; vz: number }
+/** Where a rival was at one tick. */
+interface Seen { at: number; x: number; y: number; z: number; vx: number; vz: number }
 interface Rival {
-  /** Where it was on each recent tick, oldest first, so a bot only ever sees the past. */
+  /** What the bot has yet to take in, oldest first. Each entry waits for its reaction time. */
   trail: Seen[];
-  /** In plain view when last looked for. */
+  /** The newest it has taken in, so it only ever knows the past. Stays as it was once the rival is out of sight. */
+  seen: Seen | null;
+  /** Nothing solid in between when last looked for, and since which tick. Only then is it worth shooting at. */
   clear: boolean;
+  clearAt: number;
+  /** In plain view, or near enough to hear round a corner. */
+  noticed: boolean;
   seenAt: number;
 }
-/** What to do about something dangerous: use the weapon, go somewhere else, or jump. */
-interface Answer { fire?: boolean; goal?: [number, number]; jump?: boolean }
+/** What to do about something dangerous, and the seconds left: use the weapon, go somewhere else, or jump. */
+interface Answer { time: number; fire?: boolean; goal?: [number, number]; jump?: boolean }
 /** Shared by the bots of one match, so they spread out and take turns with slow work. */
 export interface Huddle { hunting: Map<number, number>; searchedAt: number }
 
@@ -102,7 +107,7 @@ export class Bot {
 
     const foe = world.fighters.find((f) => f.id === this.target && f.alive);
     const rival = foe && this.rivals.get(foe.id);
-    const seen = rival?.trail[0];
+    const seen = rival?.seen;
     let fire = false;
     let goal: [number, number] | null = null;
     let aiming = false;
@@ -123,15 +128,15 @@ export class Bot {
     if (me.weapon && world.tick - this.armedAt > ticks(me.weapon === 'shield' || me.weapon === 'horn' || me.weapon === 'bat' ? IDLE_PATIENCE : PATIENCE) && !(me.weapon === 'bat' && this.fired) && (me.weapon !== 'rocket' && me.weapon !== 'grenade' || this.roomToFire(world, me))) fire = true;
 
     const danger = this.danger(world, me);
-    if (danger.fire) fire = true;
-    if (danger.goal) {
+    if (danger?.fire) fire = true;
+    if (danger?.goal) {
       goal = danger.goal;
       aiming = false;
       if (me.weapon === 'grenade' || me.weapon === 'rocket') fire = false;
     }
     // One press, on the ground. It comes down on its wheels by itself.
     const controls = this.drive(world, me, goal, aiming, fire);
-    return danger.jump && canJump(me.kart) && !me.kart.air ? { ...controls, jump: true, boost: false } : controls;
+    return danger?.jump && canJump(me.kart) && !me.kart.air ? { ...controls, jump: true, boost: false } : controls;
   }
 
   private forget() {
@@ -153,19 +158,19 @@ export class Bot {
     for (const f of world.fighters) {
       if (f === me) continue;
       let r = this.rivals.get(f.id);
-      if (!r) this.rivals.set(f.id, r = { trail: [], clear: false, seenAt: -Infinity });
+      if (!r) this.rivals.set(f.id, r = { trail: [], seen: null, clear: false, clearAt: 0, noticed: false, seenAt: -Infinity });
       if (!f.alive) {
         r.trail.length = 0;
-        r.clear = false;
+        r.seen = null;
+        r.clear = r.noticed = false;
         r.seenAt = -Infinity;
         continue;
       }
-      // Out of sight, the last thing it knew stays as it was.
-      if (r.clear || !r.trail.length) {
+      if (r.noticed) {
         const { x, y, z, vx, vz } = f.kart;
-        r.trail.push({ x, y, z, vx, vz });
-        while (r.trail.length > late) r.trail.shift();
+        r.trail.push({ at: world.tick, x, y, z, vx, vz });
       }
+      while (r.trail.length && r.trail[0].at <= world.tick - late) r.seen = r.trail.shift()!;
     }
     if (this.rivals.size >= world.fighters.length) for (const id of this.rivals.keys()) if (!world.fighters.some((f) => f.id === id)) this.rivals.delete(id);
     if (!me.alive || world.tick < this.lookAt) return;
@@ -174,11 +179,11 @@ export class Bot {
       if (f === me || !f.alive) continue;
       const r = this.rivals.get(f.id)!;
       const far = Math.hypot(f.kart.x - me.kart.x, f.kart.z - me.kart.z);
-      const before = r.clear;
       const open = far < SIGHT && clearLine(world.arena, me.kart.x, me.kart.y + MUZZLE, me.kart.z, f.kart.x, f.kart.y + MUZZLE, f.kart.z);
-      r.clear = open || far < EARSHOT;
-      if (r.clear && !before) r.trail.length = 0;
-      if (r.clear) r.seenAt = world.tick;
+      if (open && !r.clear) r.clearAt = world.tick;
+      r.clear = open;
+      r.noticed = open || far < EARSHOT;
+      if (r.noticed) r.seenAt = world.tick;
     }
   }
 
@@ -192,8 +197,8 @@ export class Bot {
     if (me.weapon) {
       for (const f of world.fighters) {
         const r = this.rivals.get(f.id);
-        if (f === me || !f.alive || !r?.trail.length || world.tick - r.seenAt > ticks(this.skill.memory)) continue;
-        const [s] = r.trail;
+        if (f === me || !f.alive || !r?.seen || world.tick - r.seenAt > ticks(this.skill.memory)) continue;
+        const s = r.seen;
         let crowd = 0;
         for (const [bot, prey] of hunting) if (prey === f.id && bot !== me.id) crowd++;
         const worth = Math.hypot(s.x - kart.x, s.z - kart.z) + Math.abs(s.y - kart.y) * 5 + f.hp * 0.08
@@ -266,7 +271,7 @@ export class Bot {
   private lead(me: Fighter, seen: Seen): [number, number] {
     const far = Math.hypot(seen.x - me.kart.x, seen.z - me.kart.z);
     const flight = me.weapon === 'rocket' ? far / ROCKET.speed : me.weapon === 'grenade' ? GRENADE.fuse : 0;
-    // It allows for its own slowness too, but not perfectly.
+    // What it knows is as old as its reaction time. It allows for that too, but not perfectly.
     const t = flight + this.skill.react * 0.85;
     return [seen.x + seen.vx * t, seen.z + seen.vz * t];
   }
@@ -290,7 +295,8 @@ export class Bot {
       return forwardSpeed(kart) > 6 && (chased || busy) && !world.mines.some((m) => Math.hypot(m.x - kart.x, m.z - kart.z) < LANDMINE.blast.radius);
     }
     if (me.weapon === 'shield') return rival.clear && far < 25 && (me.hp < 55 || (me.hp < 85 && far < FLAMETHROWER.range + 3));
-    if (!rival.clear || !level || foe.protection > 0) return false;
+    // Hearing one behind a wall is not enough, nor is having only just come into view.
+    if (!rival.clear || seen.at < rival.clearAt || !level || foe.protection > 0) return false;
     switch (me.weapon) {
       case 'rocket': return far > ROCKET.blast.radius + 3 && far < 42 && off < trigger && this.roomToFire(world, me);
       case 'machineGun': return far < MACHINE_GUN.range - 4 && off < trigger + Math.atan2(COMBAT.hitRadius, far);
@@ -314,13 +320,14 @@ export class Bot {
     return v;
   }
 
-  /** Shots, grenades and mines worth reacting to: a weapon that answers them, or somewhere else to go. */
-  private danger(world: World, me: Fighter): Answer {
+  /** The most urgent shot, grenade or mine there is something to do about, and what. */
+  private danger(world: World, me: Fighter): Answer | null {
     const { x, y, z, yaw, vx, vz } = me.kart;
+    let first: Answer | null = null;
+    const consider = (a: Answer | null) => { if (a && (!first || a.time < first.time)) first = a; };
     for (const p of world.projectiles) {
       if (p.age < ticks(this.skill.react) || !sameLevel(p.y, y + 1)) continue;
-      const answer = p.kind === 'grenade' ? this.grenade(me, p) : this.rocket(me, p);
-      if (answer) return answer;
+      consider(p.kind === 'grenade' ? this.grenade(me, p) : this.rocket(me, p));
     }
     for (const m of world.mines) {
       const [dx, dz] = [m.x - x, m.z - z];
@@ -332,11 +339,15 @@ export class Bot {
       const along = dx * ux + dz * uz;
       const side = dx * uz - dz * ux;
       if (along < 0 || Math.abs(side) > LANDMINE.triggerRadius + 1.4) continue;
-      if (along < Math.max(3, speed * LEAP) && speed > 8 && m.age > ticks(LANDMINE.armTime) - 20) return { jump: true };
+      const time = along / Math.max(1, speed);
+      if (along < Math.max(3, speed * LEAP) && speed > 8 && m.age > ticks(LANDMINE.armTime) - 20) {
+        consider({ time, jump: true });
+        continue;
+      }
       const away = this.sidestep(me, ux, uz, side > 0 ? -1 : 1, Math.max(5, along), 5);
-      if (away) return { goal: away };
+      if (away) consider({ time, goal: away });
     }
-    return {};
+    return first;
   }
 
   /** A point ahead and to one side, or to the other when that way is blocked. */
@@ -360,12 +371,13 @@ export class Bot {
     const miss = (dx * rz - dz * rx) / speed;
     if (Math.abs(miss) > 3 || !this.notices(p.id)) return null;
     const front = Math.abs(bearing(me, p.x, p.z));
-    if (me.weapon === 'bat' && front < 1) return time * speed < 3 + speed * 0.125 ? { fire: true } : { goal: [p.x, p.z] };
-    if (me.weapon === 'horn' && front < 0.7 && time < 0.25) return { fire: true };
-    if (me.weapon === 'shield') return { fire: time < 0.5 };
-    if (time < LEAP) return { jump: true };
+    if (me.weapon === 'bat' && front < 1) return time * speed < 3 + speed * 0.125 ? { time, fire: true } : { time, goal: [p.x, p.z] };
+    if (me.weapon === 'horn' && front < 0.7 && time < 0.25) return { time, fire: true };
+    // Too early to raise it, which must not hide a nearer one.
+    if (me.weapon === 'shield') return time < 0.5 ? { time, fire: true } : null;
+    if (time < LEAP) return { time, jump: true };
     const away = this.sidestep(me, rx / speed, rz / speed, miss > 0 ? 1 : -1, 2, 7);
-    return away && { goal: away };
+    return away && { time, goal: away };
   }
 
   private grenade(me: Fighter, p: Projectile): Answer | null {
@@ -376,11 +388,11 @@ export class Bot {
     const [dx, dz] = [x + me.kart.vx * left - ex, z + me.kart.vz * left - ez];
     if (Math.hypot(dx, dz) > GRENADE.blast.radius + 1) return null;
     if (p.owner !== me.id && !this.notices(p.id)) return null;
-    if (me.weapon === 'shield' && left < 0.4) return { fire: true };
-    if (me.weapon === 'horn' && p.owner !== me.id && Math.abs(bearing(me, p.x, p.z)) < 0.7 && Math.hypot(p.x - x, p.z - z) < HORN.range * 0.8) return { fire: true };
+    if (me.weapon === 'shield' && left < 0.4) return { time: left, fire: true };
+    if (me.weapon === 'horn' && p.owner !== me.id && Math.abs(bearing(me, p.x, p.z)) < 0.7 && Math.hypot(p.x - x, p.z - z) < HORN.range * 0.8) return { time: left, fire: true };
     const far = Math.hypot(x - ex, z - ez) || 1;
     const away = this.sidestep(me, (x - ex) / far, (z - ez) / far, 1, 7, 0) ?? this.sidestep(me, Math.sin(me.kart.yaw), Math.cos(me.kart.yaw), 1, 3, 8);
-    return away && { goal: away };
+    return away && { time: left, goal: away };
   }
 
   // Driving
