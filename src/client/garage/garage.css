@@ -1,5 +1,5 @@
 /* The game's own panels keep their state while covered, so leaving restores them exactly. */
-.in-garage :is(#hud, #hint, #menu, #debug, #practice, #practice-warning, #practice-cues, #audio-test) { display: none !important; }
+.in-garage :is(#hud, #hint, #menu, #debug, #practice, #practice-match, #practice-result, #practice-warning, #practice-cues, #audio-test) { display: none !important; }
 
 #garage {
   /* One design pixel of the 1672 x 941 layout. */

@@ -22,6 +22,7 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3B, Build 04, jump, double jump and flips**: integrated on `feature/phase-3b-04-integration`, and released with Build 05.5. Tested as listed in the Build 04 section below. Owner playtest pending. The full regression run was done for Build 05.5.
 - **Phase 3B, Build 05, flight, freestyle, stunt rewards and perfect dodge**: integrated on `feature/phase-3b-05-integration`, and released with Build 05.5. Tested as listed in the Build 05 section below. Owner playtest pending. Build 06 is not started.
 - **Phase 3B, Build 05.5, movement balance and collision geometry**: integrated on `feature/phase-3b-055-integration` and prepared for release to `main` and Railway with Builds 03 to 05. Tested as listed in the Build 05.5 section below. Owner playtest pending. Build 06 is not started.
+- **Practice match against the dummies**: merged to `main` in PR #14 and combined with Build 05.5. Owner playtest pending. See the section below.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
@@ -49,6 +50,19 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Practice match (2026-12-26)
+
+The owner asked for practice to feel like a real match, with every dummy after the player. **Practice** in the menu now starts one: a countdown, three minutes or first to 10 KOs, you against five rivals. **B** goes round Easy, Hard and Off and is remembered. **O** or any drill ends it. `/?practice` stays quiet until a level has been chosen.
+
+- `src/shared/combat/sparring.ts` holds the drivers, the route finder and the `SPARRING` numbers. All five hunt the player. They circle to different sides between attacks and take turns opening fire, at least `pace` seconds apart.
+- `Fighter.team` is new and used only here: karts on one side cannot hurt or burn each other or trip each other's mines. Online play never sets it.
+- `src/client/combat/practiceMatch.ts` holds the match rules, score, streaks, warnings of incoming shots and the result. It shares `MatchHud` with online play.
+- R does nothing during a match, because it would be a free repair. The item keys and buttons, T, G, N, C and V are refused.
+- Simulated against an unarmed player driving a fixed route, four runs of 90 seconds: 2.7 (Depot) and 1.2 (Bay) knockouts a minute on Easy, 3.3 and 3.2 on Hard.
+- Rivals do not drift, and do not steer around the player's mines.
+- Type check passes. **Not tested:** the match has not been seen in a browser, and the unit, network and browser suites have not been run since. No automated tests cover it: the owner asked for them to be removed.
+- Not settled: `e2e/maps.spec.ts:44` failed twice on this branch, and the horn tests at `e2e/specials.spec.ts:68` and `:81` failed once on an overloaded machine and were not rerun. None was compared with `main`.
 
 ## Phase 3B · Build 05.5 · Balance and collision geometry (2026-12-26)
 

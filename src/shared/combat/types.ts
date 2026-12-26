@@ -62,6 +62,8 @@ export interface Fighter {
   deaths: number;
   /** False for practice dummies, which leave crates to players. */
   collects: boolean;
+  /** Karts on the same side cannot hurt, burn or trip mines for each other. Only used in practice. */
+  team?: number;
   /** Fixed respawn point, or null to pick a clear one. */
   home: Spawn | null;
 }

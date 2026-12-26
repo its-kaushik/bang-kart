@@ -166,6 +166,9 @@ export function endDrill(world: World, player: Fighter, dummies: Dummy[], plans 
   dummies.forEach((d, i) => {
     const { route, speed } = plans[i];
     d.fighter.home = homeOf(plans[i]);
+    d.fighter.collects = false;
+    d.fighter.team = undefined;
+    d.fighter.name = plans[i].name;
     spawnFighter(world, d.fighter, d.fighter.home);
     Object.assign(d, { route: route ?? [], speed: speed ?? 0, next: 0, stuck: 0, reverse: 0, order: null });
   });

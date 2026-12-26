@@ -1,14 +1,17 @@
 import './practiceTools.css';
-import { Mesh, PlaneGeometry, Object3D, ShaderMaterial } from 'three';
-import { LANDMINE, type WeaponId } from '../../shared/combat/config';
-import { endDrill, orderDummy, parkMine, startDrill, TELEGRAPH, type Course, type Dummy } from '../../shared/combat/practice';
+import { Mesh, PlaneGeometry, Object3D, ShaderMaterial, type PerspectiveCamera } from 'three';
+import { COMBAT, LANDMINE, type WeaponId } from '../../shared/combat/config';
+import type { KartState } from '../../shared/kart';
+import { endDrill, orderDummy, parkMine, startDrill, steerDummy, TELEGRAPH, type Course, type Dummy } from '../../shared/combat/practice';
+import { Sparring, type SparLevel } from '../../shared/combat/sparring';
 import { createHit, exposed, sweepCover } from '../../shared/combat/sweep';
 import { floorAt } from '../../shared/relief';
-import type { Fighter, World } from '../../shared/combat/types';
+import type { CombatInput, Fighter, World } from '../../shared/combat/types';
 import { ITEM_IDS, WEAPONS } from '../../shared/combat/weapons';
-import { equip } from '../../shared/combat/world';
+import { equip, NO_COMBAT_INPUT, spawnFighter } from '../../shared/combat/world';
 import { SIM } from '../../shared/tuning';
 import type { Cue, Cues } from './cues';
+import { PRACTICE_MATCH, PracticeMatch } from './practiceMatch';
 
 interface Setup {
   scene: Object3D;
@@ -22,9 +25,16 @@ interface Setup {
   busy(): boolean;
   /** Fighters were moved outside a tick, so every view must catch up. */
   moved(): void;
+  shown(f: Fighter): KartState;
+  camera: PerspectiveCamera;
+  shout(text: string): void;
+  sound(id: string): void;
 }
 
 const AUTO_EVERY = 3.6;
+const LEVELS = ['off', 'easy', 'hard'] as const;
+const LEVEL_KEY = 'kart-arena.sparring';
+const LEVEL_NAME = { off: 'Off', easy: 'Easy', hard: 'Hard' } as const;
 
 /** Item picker, drills, shots fired at the player, and captions for spoken lines. */
 export class PracticeTools {
@@ -35,6 +45,9 @@ export class PracticeTools {
   private captions = document.createElement('div');
   private items = new Map<WeaponId, HTMLButtonElement>();
   private autoButton?: HTMLButtonElement;
+  private sparButton?: HTMLButtonElement;
+  private sparring: Sparring | null = null;
+  private match: PracticeMatch;
   private auto = false;
   private wait = 0;
   private note = '';
@@ -43,6 +56,10 @@ export class PracticeTools {
   private line: Mesh<PlaneGeometry, ShaderMaterial>;
 
   constructor(private s: Setup) {
+    this.match = new PracticeMatch({
+      world: s.world, player: s.player, rivals: s.dummies.map((d) => d.fighter), shown: s.shown, camera: s.camera, shout: s.shout, sound: s.sound,
+      rematch: () => this.again(), harder: () => this.nextLevel(), leave: () => this.usual(),
+    });
     this.panel.id = 'practice';
     this.warning.id = 'practice-warning';
     this.captions.id = 'practice-cues';
@@ -55,7 +72,7 @@ export class PracticeTools {
     ITEM_IDS.forEach((id, i) => {
       const { name, power } = WEAPONS[id];
       // Number keys are handled with the rest of the development keys in main.ts.
-      const b = this.button(String(i + 1), name, () => { if (s.player.alive) equip(s.player, id); }, false);
+      const b = this.button(String(i + 1), name, () => this.take(id), false);
       if (power) b.className = 'special';
       this.items.set(id, b);
       items.append(b);
@@ -70,16 +87,27 @@ export class PracticeTools {
         this.button('T', 'Rocket at me', () => this.shoot('rocket')),
         this.button('G', 'Grenade at me', () => this.shoot('grenade')),
         this.button('N', 'Mine ahead', () => this.mine()),
-        this.button('C', 'Shield dummies', () => { for (const d of s.dummies) orderDummy(d, 'shield', null, 0); }),
-        (this.autoButton = this.button('V', 'Repeat rocket', () => { this.auto = !this.auto; this.wait = 0; this.autoButton!.classList.toggle('on', this.auto); })),
+        this.button('C', 'Shield dummies', () => { if (!this.refused()) for (const d of s.dummies) orderDummy(d, 'shield', null, 0); }),
+        (this.autoButton = this.button('V', 'Repeat rocket', () => { if (this.refused()) return; this.auto = !this.auto; this.wait = 0; this.autoButton!.classList.toggle('on', this.auto); })),
       );
+    }
+    if (s.dummies.length) {
+      const spar = document.createElement('div');
+      spar.className = 'spar';
+      spar.append((this.sparButton = this.button('B', '', () => this.nextLevel())));
+      this.panel.append(spar);
+      this.showLevel();
     }
     this.panel.append(items, actions);
     document.body.append(this.panel, this.warning, this.captions);
 
     addEventListener('keydown', (e) => {
       if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || s.busy() || e.target instanceof HTMLInputElement) return;
-      this.keys.get(e.code)?.();
+      // A focused button on the result screen keeps its own Enter.
+      if (e.code === 'Enter' && this.match.finished && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        this.again();
+      } else this.keys.get(e.code)?.();
     });
     s.cues.listen((cue) => this.hear(cue));
 
@@ -123,12 +151,97 @@ export class PracticeTools {
     this.autoButton?.classList.remove('on');
   }
 
-  /** Every dummy back to its usual spot on this map. */
+  /** Every dummy back to its usual spot on this map. Ends any sparring. */
   usual() {
     const { world, player, dummies, course, moved } = this.s;
     endDrill(world, player, dummies, course().dummies);
+    this.sparring = null;
+    this.match.stop();
+    this.showLevel();
     this.stopAuto();
     moved();
+  }
+
+  /** How hard the dummies fight back. */
+  get level(): SparLevel | 'off' {
+    return this.sparring?.level ?? 'off';
+  }
+
+  /** Off, Easy, Hard and round again. On the result screen, only between Easy and Hard. The choice is kept for the next visit. */
+  private nextLevel() {
+    const next = this.match.finished ? (this.level === 'hard' ? 'easy' : 'hard') : LEVELS[(LEVELS.indexOf(this.level) + 1) % LEVELS.length];
+    try { localStorage.setItem(LEVEL_KEY, next); } catch { /* storage blocked: the choice lasts until the page closes */ }
+    this.spar(next);
+  }
+
+  private again() {
+    this.spar(this.level);
+  }
+
+  /** Practice was opened. From the menu it is a match, unless you last turned that off. A link opens what you last used. */
+  enter(menu: boolean) {
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(LEVEL_KEY); } catch { /* storage blocked */ }
+    const level = LEVELS.find((l) => l === saved) ?? (menu ? 'easy' : 'off');
+    if (!this.s.dummies.length || (level === 'off' && !this.sparring)) return;
+    this.spar(level);
+  }
+
+  /** True while a match against the dummies has everyone waiting. */
+  get held() {
+    return this.match.held;
+  }
+
+  /** Refuses a reset during a match, where it would be a free repair. */
+  get fighting() {
+    if (this.sparring) this.say('No resets in a match');
+    return !!this.sparring;
+  }
+
+  /** Call after each tick. */
+  ticked() {
+    this.match.ticked();
+  }
+
+  /** Starts a match against the dummies, or sends them back to being targets. */
+  spar(level: SparLevel | 'off') {
+    this.usual();
+    if (level !== 'off') {
+      const { world, player, dummies, moved } = this.s;
+      spawnFighter(world, player, world.arena.spawns[0], COMBAT.protection);
+      // Nothing left lying about from before.
+      world.projectiles.length = world.mines.length = world.fires.length = 0;
+      this.sparring = new Sparring(world, player, dummies, level);
+      this.match.start();
+      this.panel.classList.add('closed');
+      this.showLevel();
+      moved();
+    }
+    this.say(level === 'off' ? 'Dummies are targets again' : `${LEVEL_NAME[level]}: they are all after you. First to ${PRACTICE_MATCH.target} KOs`);
+  }
+
+  /** A dummy's controls for this tick. */
+  steer(d: Dummy): CombatInput {
+    if (this.match.held) return NO_COMBAT_INPUT;
+    return this.sparring ? this.sparring.steer(d) : steerDummy(d);
+  }
+
+  private showLevel() {
+    const b = this.sparButton;
+    if (!b) return;
+    b.lastChild!.textContent = ` Match: ${LEVEL_NAME[this.level]}`;
+    b.classList.toggle('on', this.level !== 'off');
+  }
+
+  /** Hands the player an item, or empties the slot. In a match, weapons come only from crates. */
+  take(weapon: WeaponId | null) {
+    if (this.s.player.alive && !this.refused()) equip(this.s.player, weapon);
+  }
+
+  /** Orders and sparring do not mix: a dummy has one set of controls. */
+  private refused(): boolean {
+    if (this.sparring) this.say('End the match first. Press O');
+    return !!this.sparring;
   }
 
   private say(text: string) {
@@ -140,6 +253,8 @@ export class PracticeTools {
     const { world, player, dummies } = this.s;
     // Keep the chosen item, freshly loaded.
     const { weapon } = player;
+    // A drill moves only some of the dummies, so the rest must stop fighting first.
+    if (this.sparring) this.usual();
     startDrill(world, player, dummies, this.s.course().drills[name]);
     equip(player, weapon);
     this.stopAuto();
@@ -147,6 +262,7 @@ export class PracticeTools {
   }
 
   shoot(kind: 'rocket' | 'grenade') {
+    if (this.refused()) return;
     const { world, player, dummies } = this.s;
     const d = dummies[kind === 'rocket' ? 0 : 1];
     if (!player.alive || !d.fighter.alive || d.order) return;
@@ -201,10 +317,12 @@ export class PracticeTools {
       this.line.material.uniforms.t.value = 1 - d.order.wait / (TELEGRAPH * SIM.tickRate);
       this.line.material.uniforms.size.value = length;
     }
+    this.match.frame((id) => !!this.sparring?.aiming(id));
+    const danger = this.match.danger();
     this.noteLeft -= dt;
-    const text = d?.order ? `${d.fighter.name}: ${d.order.weapon} in ${(d.order.wait / SIM.tickRate).toFixed(1)}` : this.noteLeft > 0 ? this.note : '';
+    const text = danger ? danger : d?.order ? `${d.fighter.name}: ${d.order.weapon} in ${(d.order.wait / SIM.tickRate).toFixed(1)}` : this.noteLeft > 0 ? this.note : '';
     this.warning.hidden = !text;
-    this.warning.classList.toggle('info', !d);
+    this.warning.classList.toggle('info', !d && !danger);
     if (this.warning.textContent !== text) this.warning.textContent = text;
   }
 }

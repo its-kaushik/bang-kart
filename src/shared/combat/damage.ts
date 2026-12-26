@@ -8,9 +8,13 @@ import type { Fighter, World } from './types';
 
 export const fighterById = (world: World, id: number) => world.fighters.find((f) => f.id === id);
 
+/** Whether this kart is on the same side as another. Nobody is their own ally, so your own blast still hurts. */
+export const allied = (world: World, f: Fighter, other: number) =>
+  !!f.team && f.id !== other && fighterById(world, other)?.team === f.team;
+
 /** Records damage. It takes effect when the tick settles. */
 export function hurt(world: World, target: Fighter, attacker: number, weapon: WeaponId, amount: number, x: number, z: number, burn = false) {
-  if (target.alive && amount > 0) world.pending.push({ target: target.id, attacker, weapon, amount, x, z, burn });
+  if (target.alive && amount > 0 && !allied(world, target, attacker)) world.pending.push({ target: target.id, attacker, weapon, amount, x, z, burn });
 }
 
 function shove(f: Fighter, x: number, z: number, speed: number) {

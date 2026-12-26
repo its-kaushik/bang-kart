@@ -8,7 +8,7 @@ import { FixedLoop } from '../shared/fixedLoop';
 import type { WeaponId } from '../shared/combat/config';
 import { fighterById, hurt } from '../shared/combat/damage';
 import { BAY } from '../shared/arenas/bellshot/layout';
-import { addDummies, steerDummy } from '../shared/combat/practice';
+import { addDummies } from '../shared/combat/practice';
 import type { CombatInput, Fighter } from '../shared/combat/types';
 import { ITEM_IDS } from '../shared/combat/weapons';
 import { addFighter, changeMap, createWorld, equip, NO_COMBAT_INPUT, spawnFighter, stepWorld } from '../shared/combat/world';
@@ -128,9 +128,12 @@ async function start() {
   const loop = new FixedLoop();
   let ticks = 0;
   let input: CombatInput = { ...NO_COMBAT_INPUT };
+  /** Everything is built, practice tools included. */
+  let ready = false;
   let script: ((tick: number) => KartInput & { fire?: boolean }) | null = null;
 
   const reset = () => {
+    if (ready && practice.fighting) return;
     // A practice drill has its own starting spot.
     spawnFighter(world, player, player.home ?? practiceMap.spawns[0]);
     combat.settle(player);
@@ -336,8 +339,8 @@ async function start() {
       practiceMap = map;
       changeMap(world, map);
       combat.remap();
-      practice.usual();
       spawnFighter(world, player, map.spawns[0]);
+      practice.usual();
       combat.settle(player);
       equip(player, null);
     }
@@ -366,13 +369,14 @@ async function start() {
     screens.home(message);
     refresh();
   };
-  const goPractice = () => {
+  const goPractice = (menu = true) => {
     screens.hide();
     pauseMenu.append(volumes);
     combat.setLook(player, garage.equipped);
     usePracticeMap();
     setMode('practice');
     combat.prepare(renderer, scene, [garage.equipped]);
+    practice.enter(menu);
   };
   const leaveRoom = () => {
     if (garage.open) garage.exit();
@@ -399,7 +403,7 @@ async function start() {
   const screens = new Screens({
     create: (name) => connection.create(name, garage.equipped),
     join: (code, name) => connection.join(code, name, garage.equipped),
-    practice: goPractice,
+    practice: () => goPractice(),
     garage: () => garage.enter(EQUIP),
     leave: () => {
       connection.leave();
@@ -444,10 +448,11 @@ async function start() {
   const tick = () => {
     combat.beforeTick();
     if (script) input = { fire: false, ...script(ticks) };
-    inputs.set(player.id, input);
-    for (const d of dummies) inputs.set(d.fighter.id, steerDummy(d));
+    inputs.set(player.id, practice.held ? NO_COMBAT_INPUT : input);
+    for (const d of dummies) inputs.set(d.fighter.id, practice.steer(d));
     stepWorld(world, inputs);
     combat.afterTick(inputs);
+    practice.ticked();
     if (world.events.some((e) => e.type === 'pickup' && e.pickup === bellCrateOf(practiceMap))) ringBell();
     cues.tick();
     driving.tick();
@@ -471,7 +476,12 @@ async function start() {
       cues.silence();
       chase.snap(kart);
     },
+    shown: (f) => combat.shownKart(f),
+    camera: chase.camera,
+    shout: (text) => combatHud.shout(text, 'six'),
+    sound: (id) => audio.effect(id),
   });
+  ready = true;
 
   audio.onLine((v) => practice.caption(v.line));
   const cameraYaw = () => {
@@ -541,7 +551,7 @@ async function start() {
 
   // Straight into practice, back into a room after a refresh, into an invitation, or the menu.
   const invited = cleanCode(query.get('room'));
-  if (query.has('practice') || query.has('dummies')) goPractice();
+  if (query.has('practice') || query.has('dummies')) goPractice(false);
   else {
     goHome();
     const again = connection.hasSeat(invited) && await connection.resume();
@@ -557,7 +567,7 @@ async function start() {
     const n = /^Digit([0-8])$/.exec(event.code)?.[1];
     if (!n || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.target instanceof HTMLInputElement || ui.menuOpen || mode !== 'practice' || !player.alive) return;
-    equip(player, n === '0' ? null : ITEM_IDS[Number(n) - 1]);
+    practice.take(n === '0' ? null : ITEM_IDS[Number(n) - 1]);
   });
   /** Every distinct geometry in the scene, seen yet or not. Constant unless something leaks. */
   const builtGeometries = () => {

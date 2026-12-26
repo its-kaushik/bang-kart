@@ -149,13 +149,13 @@
 #screens .s-banner { top: 66px; background: #d9311f; }
 
 /* The game's own panels belong to practice, or to a running match. */
-.in-screens :is(#hud, #match), body:not([data-mode=practice]) :is(#hint, #practice, #practice-warning, #debug, #menu), body[data-mode=menu] #hud { display: none !important; }
+.in-screens :is(#hud, #match), body:not([data-mode=practice]) :is(#hint, #practice, #practice-match, #practice-result, #practice-warning, #debug, #menu), body[data-mode=menu] #hud { display: none !important; }
 body[data-mode=online] #hud .kos { display: none; }
 .in-garage #screens { display: none; }
 
 /* What a match adds to the HUD. */
-#match { position: fixed; inset: 0; pointer-events: none; user-select: none; font-weight: 800; z-index: 1; }
-#match .card { background: var(--paper); border: 3px solid #14172e; border-radius: 14px; box-shadow: 0 4px 0 #14172e; }
+:is(#match, #practice-match) { position: fixed; inset: 0; pointer-events: none; user-select: none; font-weight: 800; z-index: 1; }
+:is(#match, #practice-match) .card { background: var(--paper); border: 3px solid #14172e; border-radius: 14px; box-shadow: 0 4px 0 #14172e; }
 .m-clock { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 7px 18px 1px; font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; min-width: 104px; text-align: center; }
 .m-clock.late { background: #d9311f !important; color: #fff; }
 .m-score { position: absolute; top: 14px; left: 16px; display: flex; gap: 17px; padding: 7px 15px 3px; }

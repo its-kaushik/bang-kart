@@ -43,9 +43,11 @@ Hold **E** in the air to fly where the nose points, for up to one and a half sec
 
 Hold **Shift** while turning to drift, and let go for a free boost. The longer the drift, the longer the boost: blue sparks after 0.6 seconds, orange after 1.2 and purple after 2. Keep the throttle down to use it. Hitting something loses the charge. Energy pads on the floor refill the tank: small ones add 20%, large ones fill it.
 
-Drive through a **?** crate to get a random weapon, then use it with **Space**. You carry one weapon at a time. Crates return after five seconds. Five dummies take damage, explode and come back. They only shoot when you ask them to.
+Drive through a **?** crate to get a random weapon, then use it with **Space**. You carry one weapon at a time. Crates return after five seconds. Five dummies take damage, explode and come back. They only shoot when you ask them to, or during a match.
 
 **1** to **8** equip Rocket Launcher, Machine Gun, Grenade, Landmine, MKB Aag (flamethrower), Energy Shield, Gully Cricket and Jaldi Wahan Se Hato. **0** empties the slot. Add `?dummies=0` to the URL to drive without dummies. The practice panel (**P**) also sets up drills and has dummies fire rockets (**T**) and grenades (**G**) at you. Press **L** for the firing lane first. `PROGRESS.md` lists what to try. The shared link has all of this too.
+
+Choosing **Practice** from the menu starts a **match**: three minutes or first to 10 KOs, you against five rivals who all hunt you. A name turns red when that rival is aiming at you. **B** goes round Easy, Hard and Off, and the choice is remembered. **O** or any drill ends the match for free practice. Weapons come only from crates during a match, so the number keys do nothing. `/?practice` opens what you last used.
 
 ## Maps
 

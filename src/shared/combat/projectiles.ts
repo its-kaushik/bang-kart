@@ -2,7 +2,7 @@ import type { KartState } from '../kart';
 import { floorAt, fallTo, hug, mineLift, slopeAt } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, ROCKET as R, ticks } from './config';
-import { explode, fighterById } from './damage';
+import { allied, explode, fighterById } from './damage';
 import { createHit, exposed, inBody, sweepCircle, sweepCover } from './sweep';
 import type { Arena, Fighter, Mine, Projectile, World } from './types';
 import { ROCKET_LIFE, ROCKET_SAFE } from './weapons/rocket';
@@ -172,7 +172,7 @@ export function stepMines(world: World) {
     }
     if (m.age >= ARMED) {
       for (const f of world.fighters) {
-        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft)) continue;
+        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft) || allied(world, f, m.owner)) continue;
         const above = f.kart.y - m.y;
         if (above > L.triggerHeight || above < -COMBAT.kartHeight) continue;
         const { x, z, vx, vz } = f.kart;
