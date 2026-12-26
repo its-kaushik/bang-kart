@@ -17,6 +17,15 @@
 #hud .count { font-size: 28px; line-height: 1; }
 #hud .count small { font-size: 15px; font-weight: 700; }
 #hud .weapon.empty .name { font-weight: 700; }
+/* Two slots: the defence one is smaller, and each names its key. */
+#hud .weapon.guard { display: none; }
+#hud .two .weapon { position: relative; }
+#hud .two .weapon.guard { display: grid; grid-template-columns: 44px 1fr; min-height: 56px; }
+#hud .guard .icon { width: 44px; height: 44px; background: #1f7fc4; }
+#hud .guard .icon svg { width: 37px; height: 37px; }
+#hud .guard .name { font-size: 15px; }
+#hud .guard .count { font-size: 20px; }
+#hud .two .weapon::after { content: attr(data-key); position: absolute; right: 9px; top: -10px; padding: 1px 8px 0; border-radius: 6px; background: #14172e; color: #fff; font-size: 13px; }
 #hud .fuel { height: 10px; margin-top: 3px; border-radius: 5px; background: #1d273333; overflow: hidden; }
 #hud .fuel i { display: block; height: 100%; background: #ff8a24; transform-origin: left; }
 #hud .weapon.shield .fuel i { background: #1f9fe6; }

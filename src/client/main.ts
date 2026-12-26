@@ -8,7 +8,7 @@ import { FixedLoop } from '../shared/fixedLoop';
 import type { WeaponId } from '../shared/combat/config';
 import { fighterById, hurt } from '../shared/combat/damage';
 import { BAY } from '../shared/arenas/bellshot/layout';
-import { addDummies } from '../shared/combat/practice';
+import { addDummies, PRACTICE_ODDS } from '../shared/combat/practice';
 import type { CombatInput, Fighter } from '../shared/combat/types';
 import { ITEM_IDS } from '../shared/combat/weapons';
 import { addFighter, changeMap, createWorld, equip, NO_COMBAT_INPUT, spawnFighter, stepWorld } from '../shared/combat/world';
@@ -99,6 +99,7 @@ async function start() {
   /** The map practice is on. Follows the menu's choice when practice is entered. */
   let practiceMap = findMap(DEFAULT_MAP);
   const world = createWorld(practiceMap, Date.now());
+  world.odds = PRACTICE_ODDS;
   const player = addFighter(world, { name: 'You', at: practiceMap.spawns[0] });
   const { kart } = player;
   // ?dummies=0 empties the arena for driving tests.

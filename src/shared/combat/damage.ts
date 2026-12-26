@@ -4,17 +4,13 @@ import { endFlip } from '../jump';
 import { DRIFT } from '../tuning';
 import { COMBAT, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
 import { exposed } from './sweep';
-import type { Fighter, World } from './types';
+import type { Fighter, GuardSlot, World } from './types';
 
 export const fighterById = (world: World, id: number) => world.fighters.find((f) => f.id === id);
 
-/** Whether this kart is on the same side as another. Nobody is their own ally, so your own blast still hurts. */
-export const allied = (world: World, f: Fighter, other: number) =>
-  !!f.team && f.id !== other && fighterById(world, other)?.team === f.team;
-
 /** Records damage. It takes effect when the tick settles. */
 export function hurt(world: World, target: Fighter, attacker: number, weapon: WeaponId, amount: number, x: number, z: number, burn = false) {
-  if (target.alive && amount > 0 && !allied(world, target, attacker)) world.pending.push({ target: target.id, attacker, weapon, amount, x, z, burn });
+  if (target.alive && amount > 0) world.pending.push({ target: target.id, attacker, weapon, amount, x, z, burn });
 }
 
 function shove(f: Fighter, x: number, z: number, speed: number) {
@@ -102,7 +98,7 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   endFlight(f.kart);
   f.kart.airThrust = 1;
   f.kart.boostLock = 1;
-  clearWeapon(f);
+  clearItems(f);
   clearBurn(f);
   // Knocking yourself out scores nothing.
   const scorer = attacker === f.id ? undefined : fighterById(world, attacker);
@@ -111,16 +107,30 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   world.rewards.push({ fighter: scorer.id, reason: 'ko', ...(scorer.kart.air > 0 && { air: true as const }) });
 }
 
+/** Empties `weapon`. Whatever is in the other slot carries on undisturbed. */
 export function clearWeapon(f: Fighter) {
+  const other = f.guard?.weapon;
   f.weapon = null;
   f.ammo = 0;
   f.cooldown = 0;
-  f.shield = 0;
-  f.flaming = false;
-  f.heat = 0;
-  f.swing = 0;
-  f.struck = [];
   f.announced = false;
+  if (other !== 'shield') f.shield = 0;
+  if (other !== 'flamethrower') {
+    f.flaming = false;
+    f.heat = 0;
+  }
+  if (other !== 'bat') {
+    f.swing = 0;
+    f.struck = [];
+  }
+}
+
+export const emptyGuard = (): GuardSlot => ({ weapon: null, ammo: 0, cooldown: 0, announced: false, held: false });
+
+/** Empties every slot. */
+export function clearItems(f: Fighter) {
+  if (f.guard) f.guard = { ...emptyGuard(), held: f.guard.held };
+  clearWeapon(f);
 }
 
 export function clearBurn(f: Fighter) {

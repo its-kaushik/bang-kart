@@ -38,16 +38,18 @@ describe('after reversing into a container', () => {
       for (let t = 0; t < 75; t++) reverse();
       let touched = false;
       let still = 0;
+      // Stopping takes longer the faster it was reversing, and that is not a stall.
+      const stopping = Math.max(0, -forwardSpeed(k)) / HANDLING.brakeDecel;
       const seconds = driveOff(() => {
         touched ||= ev.impact > 0;
         if (Math.abs(forwardSpeed(k)) < 0.3) still++;
       });
       stalled = Math.max(stalled, still);
       // Steering back into the container may cost time. Nothing else should.
-      if (!touched) slowest = Math.max(slowest, seconds);
+      if (!touched) slowest = Math.max(slowest, seconds - stopping);
     });
-    // On open floor, going from full reverse to 6 m/s takes 0.67 s.
-    expect(slowest).toBeLessThan(0.7);
+    // On open floor, going from standstill to 6 m/s takes about 0.4 s.
+    expect(slowest).toBeLessThan(0.45);
     expect(stalled).toBeLessThanOrEqual(3);
   });
 

@@ -112,7 +112,7 @@ export function touchDown(k: KartState, ev: KartEvents, rise = 0) {
   endFlip(k);
   // Faster than the engine allows: ease off the way a ram does, instead of losing the extra speed at once.
   const forward = k.vx * Math.sin(k.yaw) + k.vz * Math.cos(k.yaw);
-  const extra = Math.max((forward - HANDLING.topSpeed) / (BOOST.topSpeed - HANDLING.topSpeed), (-forward - HANDLING.reverseSpeed) / (RAM.backwards - HANDLING.reverseSpeed));
+  const extra = (forward - HANDLING.topSpeed) / (BOOST.topSpeed - HANDLING.topSpeed);
   k.shoved = Math.max(k.shoved, Math.ceil(clamp(extra, 0, 1) * CARRY));
 }
 

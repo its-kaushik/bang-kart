@@ -29,13 +29,13 @@ describe('straight-line handling', () => {
     expect(t).toBeLessThan(1.95);
     expect(speed(run(k, GO, 3))).toBeCloseTo(HANDLING.topSpeed, 3);
   });
-  it('brakes from top speed in about 0.7 s, then reverses to 8 m/s', () => {
+  it('brakes from top speed in about 0.7 s, then reverses as fast as it drives', () => {
     const k = run(createKart(0, 0, 0), GO, 3);
     const brake = input({ brake: true });
     const t = secondsUntil(k, brake, () => forwardSpeed(k) <= 0);
     expect(t).toBeGreaterThan(0.6);
     expect(t).toBeLessThan(0.8);
-    expect(forwardSpeed(run(k, brake, 2))).toBeCloseTo(-HANDLING.reverseSpeed, 3);
+    expect(forwardSpeed(run(k, brake, 2))).toBeCloseTo(-HANDLING.topSpeed, 3);
   });
   it('coasts to a stop without input', () => {
     expect(speed(run(run(createKart(0, 0, 0), GO, 3), NO_INPUT, 5))).toBeLessThan(0.01);

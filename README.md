@@ -47,7 +47,7 @@ Drive through a **?** crate to get a random weapon, then use it with **Space**. 
 
 **1** to **8** equip Rocket Launcher, Machine Gun, Grenade, Landmine, MKB Aag (flamethrower), Energy Shield, Gully Cricket and Jaldi Wahan Se Hato. **0** empties the slot. Add `?dummies=0` to the URL to drive without dummies. The practice panel (**P**) also sets up drills and has dummies fire rockets (**T**) and grenades (**G**) at you. Press **L** for the firing lane first. `PROGRESS.md` lists what to try. The shared link has all of this too.
 
-Choosing **Practice** from the menu starts a **match**: three minutes or first to 10 KOs, you against five rivals who all hunt you. A name turns red when that rival is aiming at you. **B** goes round Easy, Hard and Off, and the choice is remembered. **O** or any drill ends the match for free practice. Weapons come only from crates during a match, so the number keys do nothing. `/?practice` opens what you last used.
+Choosing **Practice** from the menu starts a **match**: no time limit, and the round ends when anyone reaches 10 KOs. Press Enter for a new round. It is a free-for-all with five rivals who fight each other as well as you, though some are always after you. Crates favour attack weapons here. In a match you carry two items: **Space** uses the attack weapon and **F** the defence item (shield, bat or horn). A crate only gives what you have room for. A name turns red when that rival is aiming at you. **B** goes round Easy, Hard and Off, and the choice is remembered. **O** or any drill ends the match for free practice. Weapons come only from crates during a match, so the number keys do nothing. `/?practice` opens what you last used.
 
 ## Maps
 

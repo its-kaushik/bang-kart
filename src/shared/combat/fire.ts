@@ -1,6 +1,6 @@
 import { SIM } from '../tuning';
 import { FLAMETHROWER as F, ticks } from './config';
-import { allied, hurt } from './damage';
+import { hurt } from './damage';
 import { exposed } from './sweep';
 import type { Fighter, World } from './types';
 
@@ -9,7 +9,7 @@ export const BURN = ticks(F.burnTime);
 
 /** Lights a kart, or tops its burn back up. Shields and spawn protection stop it. */
 export function ignite(world: World, target: Fighter, attacker: number, source: 'flame' | 'trail') {
-  if (target.shield > 0 || target.protection > 0 || allied(world, target, attacker)) return;
+  if (target.shield > 0 || target.protection > 0) return;
   // Direct flames outrank burning floor for the credit.
   if (source === 'trail' && target.scorched) return;
   if (target.burn === 0) world.events.push({ type: 'ignite', target: target.id, attacker, source });

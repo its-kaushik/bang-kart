@@ -7,6 +7,9 @@ import { BOOST, SIM } from '../tuning';
  */
 export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn';
 
+/** Items for the defence slot, where a kart has one. Everything else attacks. */
+export const DEFENCE: ReadonlySet<WeaponId> = new Set<WeaponId>(['shield', 'bat', 'horn']);
+
 /** Full damage inside `inner`, then a straight fall to zero at `radius`. */
 export interface Blast {
   damage: number;
