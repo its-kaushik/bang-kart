@@ -61,12 +61,13 @@ The owner asked for practice to feel like a real match, with every dummy after t
 - R does nothing during a match, because it would be a free repair. The item keys and buttons, T, G, N, C and V are refused.
 - Simulated against an unarmed player driving a fixed route, four runs of 90 seconds: 2.7 (Depot) and 1.2 (Bay) knockouts a minute on Easy, 3.3 and 3.2 on Hard.
 - Rivals do not drift, and do not steer around the player's mines.
-- Type check passes. **Not tested:** the match has not been seen in a browser, and the unit, network and browser suites have not been run since. No automated tests cover it: the owner asked for them to be removed.
+- **Combined with Build 05.5.** Played by a script in a browser on both maps: countdown, rivals hunting, result, rematch and the way back to free practice all work, with no console problems and nothing overlapping at 7 window sizes. Rivals drive up the ship's ramp, but do not jump or fly. A mine now needs both rules: it reaches by height, and never goes off for an ally. No automated tests cover the match: the owner asked for them to be removed. Not judged by a person.
+- **The Match button sits in the free cell at the end of the practice panel.** A row of its own pushed the panel into the help card at four laptop sizes.
 - Not settled: `e2e/maps.spec.ts:44` failed twice on this branch, and the horn tests at `e2e/specials.spec.ts:68` and `:81` failed once on an overloaded machine and were not rerun. None was compared with `main`.
 
 ## Phase 3B · Build 05.5 · Balance and collision geometry (2026-12-26)
 
-Both agents' uncommitted work, combined on `aff12c8`. `origin/main` had nothing newer than that. `relief.ts`, `combat/world.ts` and `tests/flight.test.ts` were changed by both, in different places, and merged without conflicts. Details are in the [balance](phase-3b55/BALANCE-HANDOFF.md) and [geometry](phase-3b55/GEOMETRY-HANDOFF.md) handoffs. `PROTOCOL` is now 7 and both maps are at revision 3, so deploy client and server together.
+Both agents' uncommitted work, combined on `aff12c8`. The practice match from PR #14 was merged in afterwards. `relief.ts`, `combat/world.ts` and `tests/flight.test.ts` were changed by both, in different places, and merged without conflicts. Details are in the [balance](phase-3b55/BALANCE-HANDOFF.md) and [geometry](phase-3b55/GEOMETRY-HANDOFF.md) handoffs. `PROTOCOL` is now 7 and both maps are at revision 3, so deploy client and server together.
 
 ### Values in force
 
@@ -96,8 +97,9 @@ Front flips and backflips are different tricks. Left and right rolls are the sam
 | --- | --- |
 | Type check, production build, and a build from only the committed files Docker receives | Pass |
 | 1,537 unit and 138 network tests | Pass on GitHub |
-| Browser suite, 207 tests, headless Chrome, one worker, production build | All pass, but not in one run. The first run of 195 had 26 failures and the laptop slept through part of it. The 16 files with a failure, or that ran near the sleep, were then run again: 145 of 145 |
+| Browser suite, 207 tests, before the practice match was merged in, headless Chrome, one worker, production build | All pass, but not in one run. The first run of 195 had 26 failures and the laptop slept through part of it. The 16 files with a failure, or that ran near the sleep, were then run again: 145 of 145 |
 | What those failures were | One real bug, the HUD overlap below. Five tests that had not kept up with Builds 04 to 05.5, one that mistook grenades for drift releases, two stopped by the port chosen for the test server, and the rest timeouts from the sleep |
+| After merging the practice match | Unit and network tests on GitHub, and the browser tests it could affect. Results are in PR #13. The other browser tests were not rerun |
 | A real Build 05 page against this server | Refused, and told to refresh |
 | Eight karts boosting at once, on this Mac | 60 FPS. Server tick 0.08 ms median, 0.25 ms p99 |
 
