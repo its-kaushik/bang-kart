@@ -3,6 +3,9 @@ import { randomInt } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { Server, type Socket } from 'socket.io';
+import { navOf } from '../shared/bots/nav';
+import { isBotLevel } from '../shared/bots/skills';
+import { MAPS } from '../shared/maps';
 import { NET, PROTOCOL, ROOM } from '../shared/net/config';
 import { cleanLook } from '../shared/net/looks';
 import { cleanCode, cleanName, CODE_LETTERS } from '../shared/net/names';
@@ -57,6 +60,9 @@ export function attachGame(http: HttpServer, { dev = false }: GameOptions = {}) 
     pingInterval: 5000,
     pingTimeout: 8000,
   });
+
+  // Worked out now, so the first match with bots does not hold up every other room.
+  for (const map of MAPS) navOf(map);
 
   const newCode = () => {
     for (;;) {
@@ -169,6 +175,12 @@ export function attachGame(http: HttpServer, { dev = false }: GameOptions = {}) 
     socket.on('kick', (id) => seated((r, m) => {
       const target = r.members.find((x) => x.id === id);
       if (m.id === r.host && target && target !== m) r.remove(target, 'kicked');
+    }));
+    socket.on('addBots', (count, level) => seated((r, m) => {
+      if (isInt(count) && count > 0 && isBotLevel(level)) r.addBots(m, count, level);
+    }));
+    socket.on('botLevel', (id, level) => seated((r, m) => {
+      if (isInt(id) && isBotLevel(level)) r.setBotLevel(m, id, level);
     }));
     socket.on('i', (match, first, bits) => {
       if (!driving.take()) {

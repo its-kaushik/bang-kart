@@ -20,13 +20,17 @@ Handling and camera numbers are in `src/shared/tuning.ts`, and flight and stunt 
 
 1. Choose **Create room** and enter a name. No account is needed.
 2. Send the invite link or the six-character code. Friends open the link, or choose **Join room** and type the code.
-3. **Change look** opens the garage. The host starts the match once at least two players are in.
+3. **Change look** opens the garage. The host starts the match once at least two players are in, and bots count.
 
 Everyone fights everyone for five minutes, and the most KOs wins. Everyone's KOs are listed at the top left. Hold **Tab** for deaths and ping. **Escape** opens a menu while the match goes on. If your connection drops, you have 30 seconds to come back to the same seat and score, even after a refresh.
 
 To try it alone, open two browser windows. Every tab is a separate player. On a development server the host can also start a match alone, and **F9** shows frame rate, ping and traffic (add `?netstats` elsewhere).
 
 Network, room and match numbers are in `src/shared/net/config.ts`.
+
+## Bots
+
+In any room the host can add bots, fill the empty seats, and set each one to Easy, Medium or Hard. A friend who joins a full room takes a bot's seat. Bots use the same controls, kart and weapons as people. Their skill settings are in `src/shared/bots/skills.ts`.
 
 ## Combat practice
 

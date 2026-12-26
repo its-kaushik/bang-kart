@@ -23,6 +23,7 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3B, Build 05, flight, freestyle, stunt rewards and perfect dodge**: integrated on `feature/phase-3b-05-integration`, and released with Build 05.5. Tested as listed in the Build 05 section below. Owner playtest pending. Build 06 is not started.
 - **Phase 3B, Build 05.5, movement balance and collision geometry**: integrated on `feature/phase-3b-055-integration` and prepared for release to `main` and Railway with Builds 03 to 05. Tested as listed in the Build 05.5 section below. Owner playtest pending. Build 06 is not started.
 - **Practice match against the dummies**: merged to `main` in PR #14 and combined with Build 05.5. Owner playtest pending. See the section below.
+- **Bots in online rooms**: built on `feature/room-bots`, not merged or deployed. Owner playtest pending. See the section below.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
@@ -50,6 +51,20 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Bots in rooms (2026-12-26)
+
+The host can add Easy, Medium and Hard bots to any room, so two friends can play with six bots. `PROTOCOL` is now 8, so deploy client and server together.
+
+- `src/shared/bots/`: `nav.ts` where karts can drive, on both storeys; `bot.ts` one driver; `squad.ts` those of one match; `skills.ts` what each level is good at; `people.ts` names and looks. `src/server/room.ts` gives them seats.
+- **Same rules.** A bot answers with a player's control byte, so health, speed, weapons and cooldowns are the same. It sees others late by its reaction time, and only in view or within 16 m. Out of sight it only gets a rough guess, "near that crate". Bots fight everyone, each other included, and spread out over targets.
+- **Rooms.** Host only, and only between matches. Bots never host and never keep a room open. The one with the fewest KOs gives up its seat to a person, even mid-match, and leaves no row in the results.
+- They jump over rockets and mines. They do not drift for boost, fly, flip or ram on purpose yet.
+- The practice rivals in `src/shared/combat/sparring.ts` are separate: they are one team against one player. Neither uses the other's code.
+
+Simulated with Medium bots, four 5 minute matches per row, so rough: seconds between KOs with 2, 4 and 8 of them were 23, 10 and 4 on Depot 07 and 24, 9 and 5 on Bellshot Bay. 3 to 19% of KOs were their own doing, most in duels. Nobody stood still for over 2 s. Eight bots cost 0.04 to 0.13 ms of a 16.7 ms tick on an Apple M5. Hard beat Medium 12 to 6, and Medium beat Easy 18 to 1, of 20 each.
+
+Checked: type check, build, 1,548 unit tests, 147 of 148 network tests, and all 21 browser tests in `bots`, `firstMatch`, `friendsNight`, `multiplayer` and `reconnect`. The network failure was the overheat test in `ramLines.test.ts` on Depot 07, which has no bots in it. It failed in 2 of 10 runs here and 0 of 6 on `main`, and is recorded further down as failing now and then before bots existed. The other browser tests were not rerun on this base. Not verified: how bots feel to play against, real home networks, Railway's speed, Safari and Firefox.
 
 ## Practice match (2026-12-26)
 

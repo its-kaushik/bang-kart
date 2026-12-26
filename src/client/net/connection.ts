@@ -225,7 +225,7 @@ export class Connection {
     if (this.room) this.send('autoLevel', on);
   }
 
-  send<K extends 'look' | 'autoLevel' | 'map' | 'start' | 'lobby' | 'kick' | 'dev' | 'i'>(event: K, ...args: Parameters<ClientToServer[K]>) {
+  send<K extends 'look' | 'autoLevel' | 'map' | 'start' | 'lobby' | 'kick' | 'addBots' | 'botLevel' | 'dev' | 'i'>(event: K, ...args: Parameters<ClientToServer[K]>) {
     // Controls are worthless late, so nothing is queued while the line is down.
     if (this.socket?.connected) (this.socket.emit as (e: string, ...a: unknown[]) => void)(event, ...args);
   }
