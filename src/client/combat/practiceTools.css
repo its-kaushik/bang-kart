@@ -24,7 +24,8 @@
 
 /* A match against the dummies. The clock, feed and names are styled with the online ones, in screens.css. */
 #practice-match :is(.m-score, .m-standings, .m-net), body.sparring #hud .kos { display: none; }
-#practice-match .m-feed { top: 14px; }
+/* Below the speed readout, which ends 136px down. */
+#practice-match .m-feed { top: 146px; }
 #practice-match .m-names .aims { background: #d9311f; color: #fff; }
 .p-versus { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 130px 130px; gap: 124px; }
 .p-versus > div { display: flex; align-items: center; justify-content: flex-start; gap: 10px; height: 46px; box-sizing: border-box; padding: 4px 13px 0; font-size: 16px; }
@@ -41,5 +42,4 @@ body.sparring #practice-warning { top: 72px; }
 #practice-result button.main { background: #fccb1a; }
 #practice-result button:hover { filter: brightness(1.06); }
 #practice-result kbd { padding: 1px 7px 0; border-radius: 6px; background: #14172e; color: #fff; font: inherit; font-size: 13px; }
-@media (max-width: 1100px) { #practice-match .m-feed { top: 70px; } }
 @media (max-width: 760px) { .p-versus { grid-template-columns: 84px 84px; gap: 96px; } .p-versus > div { height: 36px; padding: 3px 8px 0; gap: 6px; font-size: 12px; } .p-versus b { font-size: 22px; } }
