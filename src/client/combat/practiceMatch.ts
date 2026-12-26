@@ -3,16 +3,15 @@ import { COMBAT } from '../../shared/combat/config';
 import type { Fighter, World } from '../../shared/combat/types';
 import type { KartState } from '../../shared/kart';
 import { MATCH } from '../../shared/net/config';
-import { endTick, GO_TICK, held } from '../../shared/net/rules';
+import { GO_TICK, held, rank } from '../../shared/net/rules';
 import { wrapAngle } from '../../shared/math';
 import { SIM } from '../../shared/tuning';
 import { MatchHud, type Racer } from '../net/matchHud';
 import { h } from '../screens/dom';
+import { ordinal, scoreTable } from '../screens/screens';
 
 export const PRACTICE_MATCH = {
-  /** Seconds, without the countdown. */
-  seconds: 180,
-  /** Knockouts that win at once, for either side. */
+  /** Knockouts that end the round, for anyone. There is no time limit. */
   target: 10,
   /** Seconds between your knockouts for them to count as a streak. */
   streak: 5,
@@ -36,12 +35,9 @@ interface Setup {
   leave(): void;
 }
 
-/** You against the squad, with the clock, countdown, feed and names of an online match. */
+/** A free-for-all against the dummies, with the countdown, standings, feed and names of an online match. */
 export class PracticeMatch {
   private hud = new MatchHud(true);
-  private mine = h('b', {}, '0');
-  private theirs = h('b', {}, '0');
-  private versus = h('div', { class: 'p-versus' }, h('div', { class: 'card you' }, h('span', {}, 'You'), this.mine), h('div', { class: 'card' }, this.theirs, h('span', {}, 'Rivals')));
   private result = h('div', { id: 'practice-result', role: 'dialog', 'aria-label': 'Result', hidden: true });
   private racers: Racer[] = [];
   private begun = 0;
@@ -52,7 +48,6 @@ export class PracticeMatch {
   private over = false;
 
   constructor(private s: Setup) {
-    document.getElementById('practice-match')!.append(this.versus);
     document.body.append(this.result);
   }
 
@@ -113,22 +108,27 @@ export class PracticeMatch {
         if (this.chain > 1) shout(STREAK[this.chain] ?? 'Rampage!');
       }
     }
-    if (tick >= endTick(PRACTICE_MATCH.seconds) || Math.max(player.kos, player.deaths) >= PRACTICE_MATCH.target) this.finish();
+    if (Math.max(...world.fighters.map((f) => f.kos)) >= PRACTICE_MATCH.target) this.finish();
   }
 
   private finish() {
-    const { player, rivals, rematch, harder, leave, sound } = this.s;
+    const { world, player, rematch, harder, leave, sound } = this.s;
     this.over = true;
-    this.score();
-    const [won, drawn] = [player.kos > player.deaths, player.kos === player.deaths];
-    const best = [...rivals].sort((a, b) => b.kos - a.kos)[0];
+    // Drawn once, so a late blast cannot change the result.
+    const rows = rank(this.racers.flatMap(({ id, slot, name }) => {
+      const f = world.fighters.find((o) => o.id === id);
+      return f ? [{ id, slot, name, kos: f.kos, deaths: f.deaths, ping: null, away: false }] : [];
+    }));
+    const mine = rows.find((r) => r.id === player.id)!;
+    const winners = rows.filter((r) => r.rank === 1);
+    const title = mine.rank === 1 ? (winners.length > 1 ? 'Shared win!' : 'You win!') : winners.length > 1 ? 'Shared win' : `${winners[0].name} wins`;
     const button = (key: string, text: string, act: () => void, main = false) =>
       h('button', { type: 'button', class: main ? 'main' : '', onclick: act }, h('kbd', {}, key), text);
     this.result.replaceChildren(h('div', { class: 'card' },
-      h('h2', {}, won ? 'You win!' : drawn ? 'Draw' : 'Rivals win'),
-      h('p', { class: 'p-final' }, `${player.kos} – ${player.deaths}`),
-      h('p', {}, best?.kos ? `${best.name} got you most, ${best.kos} ${best.kos === 1 ? 'time' : 'times'}` : 'Nobody knocked you out'),
-      button('Enter', 'Rematch', rematch, true), button('B', 'Change difficulty', harder), button('O', 'Free practice', leave)));
+      h('h2', {}, title),
+      h('p', {}, `You finished ${ordinal(mine.rank)} of ${rows.length} with ${mine.kos} ${mine.kos === 1 ? 'KO' : 'KOs'}`),
+      scoreTable(rows, player.id),
+      button('Enter', 'New round', rematch, true), button('B', 'Change difficulty', harder), button('O', 'Free practice', leave)));
     this.result.hidden = false;
     sound('ui_confirm');
   }
@@ -162,17 +162,10 @@ export class PracticeMatch {
     const { world, player, shown, camera } = this.s;
     const { tick } = this;
     if (!this.over) {
-      this.score();
-      this.hud.update({ seconds: PRACTICE_MATCH.seconds, members: this.racers }, { tick, fighters: world.fighters }, player.id, NO_PINGS, performance.now());
+      this.hud.update({ goal: `First to ${PRACTICE_MATCH.target}`, members: this.racers }, { tick, fighters: world.fighters }, player.id, NO_PINGS, performance.now());
     }
     this.hud.tag(this.racers, world, player, shown, camera);
     this.hud.threaten(this.over ? () => false : aims);
-  }
-
-  /** Stops with the match, so a late blast cannot change the result on screen. */
-  private score() {
-    const { player } = this.s;
-    for (const [el, n] of [[this.mine, player.kos], [this.theirs, player.deaths]] as const) if (el.textContent !== String(n)) el.textContent = String(n);
   }
 }
 const NO_PINGS: ReadonlyMap<number, number> = new Map();

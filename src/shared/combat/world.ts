@@ -3,9 +3,9 @@ import { driftTier } from '../drift';
 import type { ArenaMap, Spawn } from '../map';
 import { driveKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
-import { COMBAT, PICKUPS, ticks, type WeaponId } from './config';
+import { COMBAT, DEFENCE, PICKUPS, ticks, type WeaponId } from './config';
 import { stepContacts } from './contacts';
-import { clearBurn, clearWeapon, settleDamage } from './damage';
+import { clearBurn, clearItems, clearWeapon, settleDamage } from './damage';
 import { stepBurns, stepFires } from './fire';
 import { stepPads, type From } from './pads';
 import { stepMines, stepProjectiles } from './projectiles';
@@ -53,7 +53,7 @@ export interface FighterOptions { name: string; at: Spawn; collects?: boolean; h
 export function addFighter(world: World, o: FighterOptions): Fighter {
   const f: Fighter = {
     id: world.nextId++, name: o.name, kart: createKart(o.at.x, o.at.z, o.at.yaw, o.at.y), contact: createEvents(),
-    hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
+    hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, protection: 0, weapon: null, guard: null, ammo: 0, cooldown: 0, shield: 0,
     flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false,
     burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
   };
@@ -61,12 +61,36 @@ export function addFighter(world: World, o: FighterOptions): Fighter {
   return f;
 }
 
-/** Puts a weapon in the slot, replacing whatever was there. Null empties it. */
+/** Trades the two slots for as long as `act` runs, so every item works the same in either. */
+function inGuard(f: Fighter, act: () => void) {
+  const trade = () => {
+    const { weapon, ammo, cooldown, announced } = f;
+    const g = f.guard!;
+    Object.assign(f, { weapon: g.weapon, ammo: g.ammo, cooldown: g.cooldown, announced: g.announced });
+    Object.assign(g, { weapon, ammo, cooldown, announced });
+  };
+  trade();
+  act();
+  trade();
+}
+
+/** Whether the slot this item goes in is empty. */
+const fits = (f: Fighter, id: WeaponId) => !(f.guard && DEFENCE.has(id) ? f.guard : f).weapon;
+/** Whether a crate has anything for this kart. */
+const hasRoom = (f: Fighter) => !f.weapon || (!!f.guard && !f.guard.weapon);
+
+/** Puts a weapon in its slot, replacing whatever was there. Null empties them all. */
 export function equip(f: Fighter, weapon: WeaponId | null) {
+  if (!weapon) clearItems(f);
+  else if (f.guard && DEFENCE.has(weapon)) inGuard(f, () => load(f, weapon));
+  else load(f, weapon);
+}
+
+function load(f: Fighter, weapon: WeaponId) {
   clearWeapon(f);
   f.weapon = weapon;
-  if (weapon) f.uses++;
-  f.ammo = weapon ? WEAPONS[weapon].ammo : 0;
+  f.uses++;
+  f.ammo = WEAPONS[weapon].ammo;
 }
 
 /** Returns a kart to play with full health and an empty slot. */
@@ -75,7 +99,7 @@ export function spawnFighter(world: World, f: Fighter, at: Spawn, protection = 0
   const boostLock = Number(f.kart.boosting > 0 || f.kart.boostLock > 0);
   Object.assign(f.kart, createKart(at.x, at.z, at.yaw, at.y), { boostLock });
   Object.assign(f.contact, createEvents());
-  clearWeapon(f);
+  clearItems(f);
   clearBurn(f);
   f.hp = COMBAT.maxHp;
   f.alive = true;
@@ -106,11 +130,14 @@ function random(world: World): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-function randomWeapon(world: World): WeaponId {
-  const total = WEAPON_IDS.reduce((sum, id) => sum + PICKUPS.odds[id], 0);
+/** With `f`, only what that kart has room for, so a crate is never wasted. */
+function randomWeapon(world: World, f?: Fighter): WeaponId {
+  const odds = world.odds ?? PICKUPS.odds;
+  const ids = f ? WEAPON_IDS.filter((id) => fits(f, id)) : WEAPON_IDS;
+  const total = ids.reduce((sum, id) => sum + odds[id], 0);
   let roll = random(world) * total;
-  for (const id of WEAPON_IDS) if ((roll -= PICKUPS.odds[id]) < 0) return id;
-  return WEAPON_IDS[0];
+  for (const id of ids) if ((roll -= odds[id]) < 0) return id;
+  return ids[0];
 }
 
 /** Online, a kart this close to a crate is about to take it, so its browser may know what it holds. */
@@ -123,7 +150,7 @@ const REVEAL = 14;
 export function revealCrates(world: World) {
   for (const p of world.pickups) {
     if (p.wait || p.holds) continue;
-    if (world.fighters.some((f) => f.alive && f.collects && !f.weapon && sameLevel(f.kart.y, p.y) && Math.hypot(f.kart.x - p.x, f.kart.z - p.z) < REVEAL)) p.holds = randomWeapon(world);
+    if (world.fighters.some((f) => f.alive && f.collects && hasRoom(f) && sameLevel(f.kart.y, p.y) && Math.hypot(f.kart.x - p.x, f.kart.z - p.z) < REVEAL)) p.holds = randomWeapon(world);
   }
 }
 
@@ -136,18 +163,18 @@ function stepPickups(world: World, guess?: Fighter) {
       else if (--p.wait === 0) world.events.push({ type: 'pickupReady', pickup: p.id });
       continue;
     }
-    // The closest empty-handed kart gets it. Exactly one ever does.
+    // The closest kart with room for it gets it. Exactly one ever does.
     let taker: Fighter | null = null;
     let nearest: number = PICKUPS.radius;
     for (const f of world.fighters) {
-      if (!f.alive || !f.collects || f.weapon || !sameLevel(f.kart.y, p.y)) continue;
+      if (!f.alive || !f.collects || !hasRoom(f) || (p.holds && !fits(f, p.holds)) || !sameLevel(f.kart.y, p.y)) continue;
       const d = Math.hypot(f.kart.x - p.x, f.kart.z - p.z);
       if (d >= nearest) continue;
       nearest = d;
       taker = f;
     }
     if (!taker || (guess && (taker !== guess || !p.holds))) continue;
-    const weapon = p.holds ?? randomWeapon(world);
+    const weapon = p.holds ?? randomWeapon(world, taker);
     p.holds = null;
     equip(taker, weapon);
     p.wait = ticks(PICKUPS.respawn);
@@ -173,6 +200,7 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
   for (const f of world.fighters) {
     if (f.alive) {
       if (f.cooldown > 0) f.cooldown--;
+      if (f.guard && f.guard.cooldown > 0) f.guard.cooldown--;
       if (f.protection > 0) f.protection--;
       from.set(f.id, { x: f.kart.x, z: f.kart.z });
       const tier = driftTier(f.kart);
@@ -186,10 +214,18 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
   stepContacts(world);
 
   for (const f of world.fighters) {
-    const held = inputs.get(f.id)?.fire ?? false;
+    const input = inputs.get(f.id);
+    const defend = input?.guard ?? false;
+    // With a single slot, the defence control also works for a defence item.
+    const held = (input?.fire ?? false) || (defend && !f.guard && !!f.weapon && DEFENCE.has(f.weapon));
     f.flaming = false;
     if (f.alive && f.weapon) WEAPONS[f.weapon].step(world, f, { held, pressed: held && !f.fireHeld });
     f.fireHeld = held;
+    const { guard } = f;
+    if (!guard) continue;
+    const pressed = defend && !guard.held;
+    if (f.alive && guard.weapon) inGuard(f, () => WEAPONS[f.weapon!].step(world, f, { held: defend, pressed }));
+    guard.held = defend;
   }
   stepFires(world);
   stepBurns(world);

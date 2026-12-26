@@ -41,13 +41,15 @@ Use F8 in practice to audition individual sounds and combat mixes. Do not start 
 
 ## Practice match (2026-12-26)
 
-The owner asked for practice to feel like a real match, with every dummy after the player. **Practice** in the menu now starts one: a countdown, three minutes or first to 10 KOs, you against five rivals. **B** goes round Easy, Hard and Off and is remembered. **O** or any drill ends it. `/?practice` stays quiet until a level has been chosen.
+The owner asked for practice to feel like a real match, and then for the dummies to fight each other as well as the player. **Practice** in the menu now starts one: a countdown, then a round with no time limit that ends when anyone reaches 10 KOs, a free-for-all with five rivals, with online-style standings and results. **B** goes round Easy, Hard and Off and is remembered. **O** or any drill ends it. `/?practice` stays quiet until a level has been chosen.
 
-- `src/shared/combat/sparring.ts` holds the drivers, the route finder and the `SPARRING` numbers. All five hunt the player. They circle to different sides between attacks and take turns opening fire, at least `pace` seconds apart.
-- `Fighter.team` is new and used only here: karts on one side cannot hurt or burn each other or trip each other's mines. Online play never sets it.
+- `src/shared/combat/sparring.ts` holds the drivers, the route finder and the `SPARRING` numbers. It is a free-for-all. At least `hunters` of them go for the player (2 on Easy, 3 on Hard) and one more may join. The rest fight whoever is closest, and turn on a rival who hits them. Shots at the player come at least `pace` seconds apart.
+- `World.odds` lets one world have its own crate odds. Practice sets `PRACTICE_ODDS`: rocket, machine gun, grenade and flamethrower 3 each, landmine 2, shield, bat and horn 1 each. Online crates keep equal odds. `Fighter.team` is gone, as nobody is on a side now.
+- Practice matches have two slots, by the owner's request: attack on Space, and defence (shield, bat, horn) on Q. `Fighter.guard` is the second slot, and `null` means one slot for everything. Only `Sparring` sets it, so free practice, drills and online play keep one slot, and the input byte sent online is unchanged. In free practice Q also works for a defence item. A crate only gives what the kart has room for, so a kart with an attack weapon always gets a defence item next.
+- Simulated against an unarmed player on a patrol (8 matches of 3 minutes per map and level): the player is knocked out 2.1 to 2.9 times a minute on Easy and 4.1 to 5.2 on Hard, and rivals 5.5 to 9.7 times between them.
 - `src/client/combat/practiceMatch.ts` holds the match rules, score, streaks, warnings of incoming shots and the result. It shares `MatchHud` with online play.
+- Reverse is now as fast as forward, 22 m/s, with the same acceleration (it was 8), by the owner's request. This is shared driving, so it applies online too, and `PROTOCOL` is now 4. Pull request 13 already uses 4 to 7, so whichever merges second needs a higher number. `HANDLING.thrownBack` keeps blasts, bats and horns from throwing a kart backwards faster than before, unless it is already reversing.
 - R does nothing during a match, because it would be a free repair. The item keys and buttons, T, G, N, C and V are refused.
-- Simulated against an unarmed player driving a fixed route, four runs of 90 seconds: 2.7 (Depot) and 1.2 (Bay) knockouts a minute on Easy, 3.3 and 3.2 on Hard.
 - Rivals do not drift, and do not steer around the player's mines.
 - Type check passes. **Not tested:** the match has not been seen in a browser, and the unit, network and browser suites have not been run since. No automated tests cover it: the owner asked for them to be removed.
 - Not settled: `e2e/maps.spec.ts:44` failed twice on this branch, and the horn tests at `e2e/specials.spec.ts:68` and `:81` failed once on an overloaded machine and were not rerun. None was compared with `main`.

@@ -1,9 +1,9 @@
 import type { CombatInput } from '../shared/combat/types';
 
-const BINDINGS: Record<string, 'up' | 'down' | 'left' | 'right' | 'slide' | 'fire' | 'boost'> = {
+const BINDINGS: Record<string, 'up' | 'down' | 'left' | 'right' | 'slide' | 'fire' | 'guard' | 'boost'> = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'slide', ShiftRight: 'slide', Space: 'fire', KeyE: 'boost',
+  ShiftLeft: 'slide', ShiftRight: 'slide', Space: 'fire', KeyQ: 'guard', KeyE: 'boost',
 };
 
 /** Sliders and tick boxes take no text, so Escape and driving still work with one focused. */
@@ -17,6 +17,8 @@ export class Keyboard {
   private held = new Set<string>();
   /** Fire was pressed since the last tick, even if it has already been let go. */
   private tapped = false;
+  /** The same for defence. */
+  private guarded = false;
   /** Keys were let go for the player since the last tick. */
   private dropped = false;
 
@@ -31,18 +33,18 @@ export class Keyboard {
     // With nothing held there is nothing to take away.
     this.dropped ||= this.held.size > 0;
     this.held.clear();
-    this.tapped = false;
+    this.tapped = this.guarded = false;
   }
 
   /** Call after each simulation tick has used the input. */
   ticked() {
-    this.tapped = this.dropped = false;
+    this.tapped = this.guarded = this.dropped = false;
   }
 
   read(): CombatInput {
-    const on = { up: false, down: false, left: false, right: false, slide: false, fire: this.tapped, boost: false };
+    const on = { up: false, down: false, left: false, right: false, slide: false, fire: this.tapped, guard: this.guarded, boost: false };
     for (const code of this.held) on[BINDINGS[code]] = true;
-    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost, ...(this.dropped && { dropped: true }) };
+    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost, ...(on.guard && { guard: true }), ...(this.dropped && { dropped: true }) };
   }
 
   private down = (e: KeyboardEvent) => {
@@ -63,6 +65,7 @@ export class Keyboard {
       if (e.repeat) return;
       this.held.add(e.code);
       if (BINDINGS[e.code] === 'fire') this.tapped = true;
+      if (BINDINGS[e.code] === 'guard') this.guarded = true;
     }
   };
 }

@@ -217,7 +217,7 @@ export class PracticeTools {
       this.showLevel();
       moved();
     }
-    this.say(level === 'off' ? 'Dummies are targets again' : `${LEVEL_NAME[level]}: they are all after you. First to ${PRACTICE_MATCH.target} KOs`);
+    this.say(level === 'off' ? 'Dummies are targets again' : `${LEVEL_NAME[level]}: first to ${PRACTICE_MATCH.target} KOs. Space attacks, Q defends`);
   }
 
   /** A dummy's controls for this tick. */
@@ -300,7 +300,7 @@ export class PracticeTools {
   /** Call once per drawn frame. */
   frame(dt: number) {
     const { player, dummies } = this.s;
-    for (const [id, b] of this.items) b.classList.toggle('on', player.weapon === id);
+    for (const [id, b] of this.items) b.classList.toggle('on', player.weapon === id || player.guard?.weapon === id);
     if (this.auto && (this.wait -= dt) <= 0) {
       this.wait = AUTO_EVERY;
       this.shoot('rocket');

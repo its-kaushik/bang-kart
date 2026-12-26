@@ -6,6 +6,18 @@ import type { WeaponId } from './config';
 export interface CombatInput extends KartInput {
   /** True while the fire control is held. */
   fire: boolean;
+  /** True while the defence control is held. Not sent online. */
+  guard?: boolean;
+}
+
+/** A second slot, for defence only. Its fields mean the same as the ones on Fighter. */
+export interface GuardSlot {
+  weapon: WeaponId | null;
+  ammo: number;
+  cooldown: number;
+  announced: boolean;
+  /** Defence was held on the previous tick. */
+  held: boolean;
 }
 
 export interface Fighter {
@@ -22,7 +34,10 @@ export interface Fighter {
   respawn: number;
   /** Ticks of spawn protection left. */
   protection: number;
+  /** The only slot, or the attack slot when there is a `guard` as well. */
   weapon: WeaponId | null;
+  /** The defence slot. Null for a kart with one slot for everything, as online. */
+  guard: GuardSlot | null;
   /** Rounds for counted weapons, ticks for the flamethrower and shield. */
   ammo: number;
   /** Ticks until the weapon can fire again. */
@@ -55,8 +70,6 @@ export interface Fighter {
   deaths: number;
   /** False for practice dummies, which leave crates to players. */
   collects: boolean;
-  /** Karts on the same side cannot hurt, burn or trip mines for each other. Only used in practice. */
-  team?: number;
   /** Fixed respawn point, or null to pick a clear one. */
   home: Spawn | null;
 }
@@ -186,6 +199,8 @@ export interface World {
   arena: Arena;
   tick: number;
   rng: number;
+  /** Crate odds for this world alone. Without them it uses the ones in PICKUPS. */
+  odds?: Readonly<Record<WeaponId, number>>;
   nextId: number;
   fighters: Fighter[];
   projectiles: Projectile[];

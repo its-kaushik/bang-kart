@@ -1,7 +1,7 @@
 import { floorAt, fallTo, hug, mineLift, sameLevel, slopeAt } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, ROCKET as R, ticks } from './config';
-import { allied, explode, fighterById } from './damage';
+import { explode, fighterById } from './damage';
 import { createHit, exposed, sweepCircle, sweepCover } from './sweep';
 import type { Arena, Fighter, Mine, Projectile, World } from './types';
 import { ROCKET_LIFE, ROCKET_SAFE } from './weapons/rocket';
@@ -162,7 +162,7 @@ export function stepMines(world: World) {
     }
     if (m.age >= ARMED) {
       for (const f of world.fighters) {
-        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft) || !sameLevel(f.kart.y, m.y) || allied(world, f, m.owner)) continue;
+        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft) || !sameLevel(f.kart.y, m.y)) continue;
         const { x, z, vx, vz } = f.kart;
         const [ex, ez] = [vx * SIM.dt, vz * SIM.dt];
         // Both may be moving.

@@ -4,15 +4,15 @@ import { clamp, wrapAngle } from '../math';
 import { meetsKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
 import { BAT, COMBAT, FLAMETHROWER, HORN, ROCKET, ticks } from './config';
-import { allied } from './damage';
+import { emptyGuard } from './damage';
 import type { Dummy } from './practice';
 import { exposed } from './sweep';
 import type { Arena, CombatInput, Fighter, World } from './types';
 import { chooseSpawn, NO_COMBAT_INPUT, spawnFighter } from './world';
 
 /**
- * Practice dummies that hunt the player as a squad. They only ever press the controls a player has, so every weapon
- * works the same for them. Being on one side, they cannot hurt each other.
+ * Practice dummies that fight a free-for-all, against each other and the player. They only ever press the controls a
+ * player has, so every weapon works the same for them.
  */
 export type SparLevel = 'easy' | 'hard';
 
@@ -31,20 +31,21 @@ interface Skill {
   lead: number;
   /** Swings the bat at incoming shots. */
   returns: boolean;
-  /** Shortest time between two of them opening fire, in seconds. All may aim at once, but they take turns. */
+  /** How many always go for the player, however busy the rest are. One more may join in. */
+  hunters: number;
+  /** Shortest time between two of them opening fire on the player, in seconds. Between themselves there is no limit. */
   pace: number;
 }
 
 export const SPARRING: Record<SparLevel, Skill> = {
-  easy: { speed: 17, boosts: false, reaction: 0.45, rest: 2, burst: 0.7, wander: 0.06, lead: 0.5, returns: false, pace: 1.6 },
-  hard: { speed: 22, boosts: true, reaction: 0.15, rest: 0.7, burst: 2, wander: 0.02, lead: 1, returns: true, pace: 0.6 },
+  easy: { speed: 17, boosts: false, reaction: 0.45, rest: 2, burst: 0.7, wander: 0.06, lead: 0.5, returns: false, hunters: 2, pace: 1.3 },
+  hard: { speed: 22, boosts: true, reaction: 0.15, rest: 0.7, burst: 2, wander: 0.02, lead: 1, returns: true, hunters: 3, pace: 0.5 },
 };
 
 // Finding the way
 
-const SQUAD = 1;
 const RIVALS = ['Bijli', 'Rocky', 'Chilli', 'Turbo', 'Nitro'];
-/** How far from the player they circle between attacks. */
+/** How far from their target they circle between attacks. */
 const ORBIT = 13;
 
 const CELL = 1.5;
@@ -222,8 +223,11 @@ export class Routes {
 // Fighting
 
 interface Mind {
-  /** Place in the squad, which sets the side it circles to. */
+  /** Sets the side of its target it circles to. */
   seat: number;
+  foe: Fighter | null;
+  /** Ticks until it may think again about whom to fight. */
+  loyal: number;
   /** Ticks until it looks for the way again. */
   replan: number;
   way: Spot[] | null;
@@ -235,10 +239,13 @@ interface Mind {
   rest: number;
   burst: number;
   carried: number;
+  /** Ticks for which there has been a reason to use the defence item, and until it may be used again. */
+  wary: number;
+  spared: number;
   stuck: number;
   reverse: number;
 }
-const fresh = (seat: number): Mind => ({ seat, replan: 0, way: null, crate: -1, sighted: 0, aimed: 0, rest: 0, burst: 0, carried: 0, stuck: 0, reverse: 0 });
+const fresh = (seat: number): Mind => ({ seat, foe: null, loyal: 0, replan: 0, way: null, crate: -1, sighted: 0, aimed: 0, rest: 0, burst: 0, carried: 0, wary: 0, spared: 0, stuck: 0, reverse: 0 });
 
 const away = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(b.x - a.x, b.z - a.z);
 
@@ -246,21 +253,23 @@ export class Sparring {
   private routes: Routes;
   private minds = new Map<Fighter, Mind>();
   private skill: Skill;
-  /** World tick from which someone may open fire again. */
+  /** World tick from which someone may open fire on the player again. */
   private turn = 0;
 
   /** Puts every dummy into the fight, at full health on a clear spot. `endDrill` takes them out again. */
   constructor(private world: World, private player: Fighter, dummies: readonly Dummy[], readonly level: SparLevel) {
     this.routes = new Routes(world.arena);
     this.skill = SPARRING[level];
+    // Everyone in a match has a slot for attack and one for defence.
+    player.guard = emptyGuard();
     dummies.forEach((d, seat) => {
       const { fighter } = d;
-      fighter.team = SQUAD;
       fighter.name = RIVALS[seat % RIVALS.length];
       fighter.kos = fighter.deaths = 0;
       d.order = null;
       fighter.home = null;
       fighter.collects = true;
+      fighter.guard = emptyGuard();
       spawnFighter(world, fighter, chooseSpawn(world, fighter), COMBAT.protection);
       this.minds.set(fighter, fresh(seat));
     });
@@ -268,7 +277,7 @@ export class Sparring {
 
   /** Whether this one has the player in its sights right now. */
   aiming(id: number): boolean {
-    for (const [f, mind] of this.minds) if (f.id === id) return f.alive && !!f.weapon && mind.aimed > 0;
+    for (const [f, mind] of this.minds) if (f.id === id) return f.alive && !!f.weapon && mind.foe === this.player && mind.aimed > 0;
     return false;
   }
 
@@ -282,12 +291,12 @@ export class Sparring {
     if (mind.rest > 0) mind.rest--;
     if (f.weapon) mind.carried++;
     else mind.carried = mind.sighted = mind.aimed = mind.burst = 0;
-    const { player } = this;
-    const foe = player.alive ? player : null;
+    this.choose(f, mind);
+    const { foe } = mind;
     const k = f.kart;
-    // Straight at the player to attack. In between, round to its own side of them, so they are never all in one place.
+    // Straight at the target to attack. In between, round to one side of it, so they are never all in one place.
     const ready = !!f.weapon && !!foe && mind.rest <= ticks(0.4);
-    const goal = !f.weapon ? this.crate(f, mind) : ready ? player.kart : this.side(mind.seat);
+    const goal = !f.weapon ? this.crate(f, mind) : ready ? foe.kart : this.side(mind.seat, foe ?? this.player);
 
     const seen = !!foe && sameLevel(k.y, foe.kart.y) && exposed(world.arena, k.x, k.y + COMBAT.bodyHeight, k.z, foe);
     const range = foe ? away(k, foe.kart) : Infinity;
@@ -298,10 +307,65 @@ export class Sparring {
     const bearing = foe ? wrapAngle(Math.atan2(foe.kart.x + foe.kart.vx * lead - k.x, foe.kart.z + foe.kart.vz * lead - k.z) - k.yaw) : 0;
     const fire = this.trigger(f, mind, seen, range, bearing + wander);
 
+    const guard = this.defend(f, mind, seen, range, bearing);
+
     const direct = ready && seen && range < 38 && this.routes.straight(this.here(k), this.here(foe!.kart));
     const to = direct ? { x: foe!.kart.x + foe!.kart.vx * lead, z: foe!.kart.z + foe!.kart.vz * lead } : this.follow(k, goal, mind);
     const error = wrapAngle(Math.atan2(to.x - k.x, to.z - k.z) - k.yaw + (direct ? wander : 0));
-    return { ...this.drive(k, error, away(k, to), direct && range < 9, mind), fire };
+    return { ...this.drive(k, error, away(k, to), direct && range < 9, mind), fire, guard };
+  }
+
+  /** How many others are after the player. */
+  private hunting(f: Fighter): number {
+    let n = 0;
+    for (const [o, m] of this.minds) if (o !== f && o.alive && m.foe === this.player) n++;
+    return n;
+  }
+
+  /**
+   * Whom to fight. The player always has their share of hunters, taken from whoever is nearest. The rest go for the
+   * closest target they can see, and turn on a rival who hits them.
+   */
+  private choose(f: Fighter, mind: Mind) {
+    const { world, player, skill } = this;
+    const others = this.hunting(f);
+    const needed = player.alive && others < skill.hunters;
+    if (mind.loyal > 0) mind.loyal--;
+    if (!mind.foe?.alive) {
+      mind.foe = null;
+      mind.loyal = 0;
+    }
+    const hit = world.events.find((e) => e.type === 'damage' && e.target === f.id && e.attacker !== f.id && !e.burn);
+    if (hit?.type === 'damage' && !(needed && mind.foe === player)) {
+      const by = world.fighters.find((o) => o.id === hit.attacker);
+      if (by?.alive && (by !== player || others <= skill.hunters)) {
+        mind.foe = by;
+        mind.loyal = ticks(4);
+        return;
+      }
+    }
+    if (mind.loyal > 0) return;
+    // Spread out, so they do not all change their minds on the same tick.
+    mind.loyal = ticks(2) + mind.seat * 7;
+    if (needed) {
+      const near = away(f.kart, player.kart);
+      let closer = 0;
+      for (const [o, m] of this.minds) if (o !== f && o.alive && m.foe !== player && away(o.kart, player.kart) < near) closer++;
+      if (closer < skill.hunters - others) {
+        mind.foe = player;
+        return;
+      }
+      // Someone nearer should take it, but look again soon in case they do not.
+      mind.loyal = ticks(0.5);
+    }
+    let least = Infinity;
+    mind.foe = null;
+    for (const o of world.fighters) {
+      if (o === f || !o.alive || (o === player && others > skill.hunters)) continue;
+      const d = away(f.kart, o.kart) + (sameLevel(f.kart.y, o.kart.y) ? 0 : 15)
+        + (exposed(world.arena, f.kart.x, f.kart.y + COMBAT.bodyHeight, f.kart.z, o) ? 0 : 12);
+      if (d < least) [mind.foe, least] = [o, d];
+    }
   }
 
   private here(k: KartState): Spot {
@@ -313,8 +377,8 @@ export class Sparring {
     const { pickups } = this.world;
     const worth = (id: number) => {
       const p = pickups[id];
-      // Near the player too, so arming up does not take it out of the fight.
-      let d = away(f.kart, p) + away(this.player.kart, p) * 0.35 + (p.wait / SIM.tickRate) * 10 + (sameLevel(f.kart.y, p.y) ? 0 : 20) - (id === mind.crate ? 6 : 0);
+      // Near its target too, so arming up does not take it out of the fight.
+      let d = away(f.kart, p) + away((mind.foe ?? this.player).kart, p) * 0.3 + (p.wait / SIM.tickRate) * 10 + (sameLevel(f.kart.y, p.y) ? 0 : 20) - (id === mind.crate ? 6 : 0);
       for (const [other, m] of this.minds) if (other !== f && other.alive && !other.weapon && m.crate === id) d += 25;
       return d;
     };
@@ -361,8 +425,8 @@ export class Sparring {
     const { skill } = this;
     const { weapon } = f;
     const off = Math.abs(bearing);
-    // A shot at a protected player, or into the back of a friend, is wasted.
-    const open = seen && !this.player.protection && !this.crowded(f, range);
+    // A shot at someone protected is wasted.
+    const open = seen && !mind.foe!.protection;
     let good = false;
     switch (weapon) {
       case null: break;
@@ -370,18 +434,13 @@ export class Sparring {
       case 'machineGun': good = open && range < 38 && off < 0.12; break;
       case 'grenade': good = open && range > 9 && range < 22 && off < 0.2; break;
       case 'flamethrower': good = open && range < FLAMETHROWER.range - 0.5 && off < 0.4; break;
-      case 'horn': good = open && range < HORN.range - 2 && off < 0.6; break;
       // For someone on its tail, or simply left behind on the way.
       case 'landmine': good = (seen && range < 11 && off > 2.2) || mind.carried > ticks(7); break;
-      case 'shield': good = this.incoming(f, 1) || (seen && range < 12 && f.hp < 70) || mind.carried > ticks(6); break;
-      case 'bat': good = open && range < BAT.reach && off < BAT.halfArc; break;
     }
-    const strikes = weapon !== 'shield' && weapon !== 'landmine';
+    const strikes = weapon !== 'landmine';
     mind.aimed = strikes && good ? ticks(0.25) : Math.max(0, mind.aimed - 1);
     // Nobody saves an item for ever: a rough shot after a while, and later any shot, to be free for the next crate.
     if (weapon && mind.carried > ticks(10)) good ||= (open && range < 38 && off < 0.5) || mind.carried > ticks(16);
-    // Saving itself does not wait for a careful aim.
-    if (weapon === 'bat' && skill.returns && this.incoming(f, 0.16)) return !f.fireHeld;
     // A moment out of line does not start the count again.
     mind.sighted = good ? mind.sighted + 1 : Math.max(0, mind.sighted - 2);
     const held = weapon === 'machineGun' || weapon === 'flamethrower';
@@ -395,39 +454,49 @@ export class Sparring {
       return true;
     }
     if (!good || mind.rest > 0 || mind.sighted < ticks(skill.reaction) || f.fireHeld || f.cooldown > 0) return false;
-    if (strikes && this.world.tick < this.turn) return false;
-    if (strikes) this.turn = this.world.tick + ticks(skill.pace);
+    const polite = strikes && mind.foe === this.player;
+    if (polite && this.world.tick < this.turn) return false;
+    if (polite) this.turn = this.world.tick + ticks(skill.pace);
     if (held) mind.burst = ticks(skill.burst);
     else mind.rest = ticks(skill.rest);
     return true;
   }
 
-  /** This one's place on a slowly turning ring around the player. */
-  private side(seat: number) {
-    const { x, y, z } = this.player.kart;
+  /** Whether to press the defence control. */
+  private defend(f: Fighter, mind: Mind, seen: boolean, range: number, bearing: number): boolean {
+    const { skill } = this;
+    const { guard } = f;
+    if (mind.spared > 0) mind.spared--;
+    if (!guard?.weapon || guard.held || guard.cooldown > 0) return false;
+    // Batting a shot back does not wait for a careful look.
+    if (guard.weapon === 'bat' && skill.returns && this.incoming(f, 0.16)) return true;
+    const off = Math.abs(bearing);
+    const open = seen && !mind.foe!.protection;
+    let good = false;
+    switch (guard.weapon) {
+      case 'shield': good = f.shield === 0 && (this.incoming(f, 1) || (seen && range < 12 && f.hp < 70)); break;
+      case 'horn': good = open && range < HORN.range - 2 && off < 0.6; break;
+      case 'bat': good = open && range < BAT.reach && off < BAT.halfArc; break;
+    }
+    mind.wary = good ? mind.wary + 1 : Math.max(0, mind.wary - 2);
+    if (!good || mind.spared > 0 || mind.wary < ticks(skill.reaction)) return false;
+    mind.spared = ticks(skill.rest);
+    return true;
+  }
+
+  /** This one's place on a slowly turning ring around its target. */
+  private side(seat: number, foe: Fighter) {
+    const { x, y, z } = foe.kart;
     const a = (seat / this.minds.size) * Math.PI * 2 + this.world.tick * 0.004;
     const at = { x: x + Math.sin(a) * ORBIT, y, z: z + Math.cos(a) * ORBIT };
-    return this.routes.fits(at.x, at.y, at.z) ? at : this.player.kart;
+    return this.routes.fits(at.x, at.y, at.z) ? at : foe.kart;
   }
 
-  /** Whether a friend is in the way of a shot at the player. */
-  private crowded(f: Fighter, range: number): boolean {
-    const { x, z } = f.kart;
-    const [ux, uz] = [(this.player.kart.x - x) / range, (this.player.kart.z - z) / range];
-    for (const o of this.minds.keys()) {
-      if (o === f || !o.alive) continue;
-      const [dx, dz] = [o.kart.x - x, o.kart.z - z];
-      const along = dx * ux + dz * uz;
-      if (along > 0 && along < range && Math.abs(dx * uz - dz * ux) < COMBAT.hitRadius + 0.4) return true;
-    }
-    return false;
-  }
-
-  /** Whether a shot that can hurt this kart will reach it within so many seconds. */
+  /** Whether someone else's shot will reach this kart within so many seconds. */
   private incoming(f: Fighter, seconds: number): boolean {
     const { x, y, z, vx, vz } = f.kart;
     return this.world.projectiles.some((p) => {
-      if (p.owner === f.id || allied(this.world, f, p.owner) || !sameLevel(p.y, y + COMBAT.bodyHeight)) return false;
+      if (p.owner === f.id || !sameLevel(p.y, y + COMBAT.bodyHeight)) return false;
       const [dx, dz, ux, uz] = [x - p.x, z - p.z, p.vx - vx, p.vz - vz];
       const speed = Math.hypot(ux, uz);
       const along = (dx * ux + dz * uz) / (speed || 1);

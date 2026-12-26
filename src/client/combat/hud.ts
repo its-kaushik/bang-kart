@@ -23,6 +23,8 @@ export class CombatHud {
   private shoutLeft = 0;
   private meter = new BoostMeter();
   private gauge = new DriftGauge();
+  private weaponBox: HTMLElement;
+  private guardBox: HTMLElement | null = null;
   /** Where the boost meter gets its numbers. Tests and previews may replace it. */
   boost: ReadBoost = readBoost;
 
@@ -37,6 +39,7 @@ export class CombatHud {
         <div class="weapon card"><div class="icon"></div><div><div class="name"></div><div class="count"></div><div class="fuel"><i></i></div></div></div>
         <div class="health card"><div class="track"><i class="lost"></i><i class="now"></i></div><b></b></div>
       </div>`;
+    this.weaponBox = this.find('.weapon');
     this.find('.gear').append(this.meter.root);
     this.root.append(this.gauge.root);
     this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
@@ -113,7 +116,7 @@ export class CombatHud {
       box.classList.toggle('mid', hp <= 60 && hp > 30);
       box.classList.toggle('low', hp <= 30);
     }
-    this.weapon(f.weapon, f.ammo);
+    this.slots(f);
     const boost = this.boost(f);
     if (!f.alive) drift = null;
     this.meter.update(boost && !f.alive ? { ...boost, power: 0, spent: false } : boost, drift, dt);
@@ -146,27 +149,42 @@ export class CombatHud {
     if (this.changed('feed', String(this.feedLeft > 0))) this.find('.feed').classList.toggle('on', this.feedLeft > 0);
   }
 
-  private weapon(id: WeaponId | null, ammo: number) {
+  /** The defence slot has its own box, for as long as the kart has that slot. */
+  private slots(f: Fighter) {
+    const gear = this.find('.gear');
+    if (f.guard && !this.guardBox) {
+      this.guardBox = this.weaponBox.cloneNode(true) as HTMLElement;
+      this.guardBox.classList.add('guard');
+      this.weaponBox.dataset.key = 'Space';
+      this.guardBox.dataset.key = 'Q';
+      this.weaponBox.after(this.guardBox);
+    }
+    if (this.changed('slots', String(!!f.guard))) gear.classList.toggle('two', !!f.guard);
+    this.weapon(this.weaponBox, 'weapon', 'Find a crate', f.weapon, f.ammo);
+    if (f.guard) this.weapon(this.guardBox!, 'guard', 'No defence', f.guard.weapon, f.guard.ammo);
+  }
+
+  private weapon(box: HTMLElement, slot: string, none: string, id: WeaponId | null, ammo: number) {
     const spec = id && WEAPONS[id];
-    const box = this.find('.weapon');
-    if (this.changed('weapon', id ?? '')) {
-      this.find('.icon').innerHTML = id ? ICONS[id] : NO_ICON;
-      this.find('.name').textContent = spec ? spec.name : 'Find a crate';
+    const part = (selector: string) => box.querySelector<HTMLElement>(selector)!;
+    if (this.changed(slot, id ?? '')) {
+      part('.icon').innerHTML = id ? ICONS[id] : NO_ICON;
+      part('.name').textContent = spec ? spec.name : none;
       box.classList.toggle('empty', !id);
       box.classList.toggle('shield', id === 'shield');
-      this.find('.fuel').hidden = spec?.unit !== 'ticks';
+      part('.fuel').hidden = spec?.unit !== 'ticks';
       if (id) this.replay(box, 'pop');
     }
     const count = !spec ? '' : spec.unit === 'rounds' ? String(ammo) : (ammo / SIM.tickRate).toFixed(1);
-    if (this.changed('count', id + count)) {
-      const el = this.find('.count');
+    if (this.changed(`${slot} count`, id + count)) {
+      const el = part('.count');
       el.textContent = count;
       if (spec) {
         const small = document.createElement('small');
         small.textContent = spec.unit === 'rounds' ? ` / ${spec.ammo}` : ' s left';
         el.append(small);
       }
-      if (spec?.unit === 'ticks') this.find('.fuel i').style.transform = `scaleX(${ammo / spec.ammo})`;
+      if (spec?.unit === 'ticks') part('.fuel i').style.transform = `scaleX(${ammo / spec.ammo})`;
     }
   }
 }

@@ -202,13 +202,16 @@ export class FighterView {
 
     this.swung += dt;
     this.arc.update(this.swung / BAT.active);
-    if (f.weapon !== this.shown) {
+    // With two slots there is one mount: the attack weapon, or the defence item without one. A bat comes out to swing.
+    const batting = !!f.guard && this.swung < BAT.active * 1.75;
+    const item = batting ? 'bat' : f.weapon ?? f.guard?.weapon ?? null;
+    if (item !== this.shown) {
       if (this.shown) this.weapons[this.shown].visible = false;
-      this.shown = f.weapon;
-      this.pop = 0;
+      this.pop = batting || (f.guard && this.shown === 'bat') ? 1 : 0;
+      this.shown = item;
       this.barrel = 0;
-      this.swung = 9;
-      if (f.weapon) this.weapons[f.weapon].visible = true;
+      if (!batting) this.swung = 9;
+      if (item) this.weapons[item].visible = true;
     }
     if (this.shown) {
       const mesh = this.weapons[this.shown];

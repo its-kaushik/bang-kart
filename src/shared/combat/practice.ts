@@ -19,6 +19,11 @@ export interface Dummy {
   order: { weapon: WeaponId; wait: number; at: Fighter | null } | null;
 }
 
+/** Practice crates favour weapons that attack: 14 in 17, against 5 in 8 online. */
+export const PRACTICE_ODDS: Readonly<Record<WeaponId, number>> = {
+  rocket: 3, machineGun: 3, grenade: 3, flamethrower: 3, landmine: 2, shield: 1, bat: 1, horn: 1,
+};
+
 /** How long a practice shot warns before it fires, and for how long before firing the aim is locked. */
 export const TELEGRAPH = 1.2;
 const LOCK = ticks(0.25);
@@ -162,12 +167,12 @@ export function startDrill(world: World, player: Fighter, dummies: Dummy[], dril
 
 /** Puts every dummy back to its usual spot and route. */
 export function endDrill(world: World, player: Fighter, dummies: Dummy[], plans = DEPOT_DUMMIES) {
-  player.home = null;
+  player.home = player.guard = null;
   dummies.forEach((d, i) => {
+    d.fighter.guard = null;
     const { route, speed } = plans[i];
     d.fighter.home = homeOf(plans[i]);
     d.fighter.collects = false;
-    d.fighter.team = undefined;
     d.fighter.name = plans[i].name;
     spawnFighter(world, d.fighter, d.fighter.home);
     Object.assign(d, { route: route ?? [], speed: speed ?? 0, next: 0, stuck: 0, reverse: 0, order: null });

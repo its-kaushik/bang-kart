@@ -13,11 +13,13 @@ export const SIM = {
 export const HANDLING = {
   // Straight line
   topSpeed: 22,
-  reverseSpeed: 8,
+  /** Backing up is as quick as driving forwards, and builds speed the same way. */
+  reverseSpeed: 22,
+  /** Fastest a blast, bat or horn can throw a kart backwards, unless it is reversing already. */
+  thrownBack: 8,
   /** Acceleration at standstill, fading linearly to accelAtTop. Gives ~1.8 s to top speed. */
   accelAtRest: 16,
   accelAtTop: 9,
-  reverseAccel: 14,
   /** 22 m/s to zero in 0.7 s. */
   brakeDecel: 31.5,
   coastDecel: 7,

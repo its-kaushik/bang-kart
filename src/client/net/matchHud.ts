@@ -18,7 +18,8 @@ const NAME_RANGE = 70;
 
 /** What this display needs to know about a player. */
 export type Racer = Pick<MemberView, 'id' | 'slot' | 'name' | 'connected' | 'fighter'>;
-interface Match { seconds: number; members: readonly Racer[] }
+/** `goal` takes the place of the clock in a match without a time limit. */
+type Match = ({ seconds: number; goal?: undefined } | { goal: string }) & { members: readonly Racer[] }
 
 /** What a match adds to the combat HUD: clock, score, knockout feed, names over karts and the scoreboard. */
 export class MatchHud {
@@ -68,7 +69,7 @@ export class MatchHud {
     this.boardAt = 0;
   }
 
-  knockout(room: Pick<Match, 'members'>, attacker: number, target: number, weapon: WeaponId, you: number) {
+  knockout(room: { members: readonly Racer[] }, attacker: number, target: number, weapon: WeaponId, you: number) {
     const who = (fighter: number) => {
       const m = room.members.find((o) => o.fighter === fighter);
       return h('b', { class: m?.id === you ? 'you' : '', style: m ? `--seat:${seatColour(m.slot)}` : undefined }, m?.name ?? 'Someone');
@@ -83,8 +84,8 @@ export class MatchHud {
 
   update(room: Match, world: Pick<World, 'tick' | 'fighters'>, you: number, pings: ReadonlyMap<number, number>, now: number) {
     const { tick } = world;
-    const left = Math.max(0, Math.ceil((endTick(room.seconds) - Math.max(tick, GO_TICK)) / SIM.tickRate));
-    const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    const left = room.goal === undefined ? Math.max(0, Math.ceil((endTick(room.seconds) - Math.max(tick, GO_TICK)) / SIM.tickRate)) : Infinity;
+    const time = room.goal ?? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     if (this.changed('clock', time)) {
       this.clock.textContent = time;
       this.clock.classList.toggle('late', left <= 10 && tick > GO_TICK);

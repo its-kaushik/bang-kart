@@ -124,10 +124,12 @@ function drive(k: KartState, input: KartInput, dt: number) {
   let fwd = k.vx * fx + k.vz * fz;
   let side = k.vx * fz - k.vz * fx;
   const limit = speedLimit(k);
+  // Only a knock takes the grip this low. The margin allows for the rounding of a number sent online.
+  const back = k.grip < H.handbrakeGrip - 0.1 && !input.brake ? H.thrownBack : H.reverseSpeed;
 
   if (input.brake) {
     if (fwd > H.reverseThreshold) fwd = Math.max(0, fwd - H.brakeDecel * dt);
-    else fwd = Math.max(-H.reverseSpeed, fwd - H.reverseAccel * dt);
+    else fwd = Math.max(-H.reverseSpeed, fwd - lerp(H.accelAtRest, H.accelAtTop, clamp(-fwd / H.reverseSpeed, 0, 1)) * dt);
   } else if (input.throttle) {
     // Cancel any backward roll, then spend the rest of the tick accelerating. Stopping at zero
     // instead would stall the kart whenever steering keeps feeding in a sliver of backward speed.
@@ -157,7 +159,7 @@ function drive(k: KartState, input: KartInput, dt: number) {
   const before = Math.hypot(fwd, side);
   side *= Math.exp(-k.grip * dt);
   fwd += Math.sign(fwd) * (before - Math.hypot(fwd, side)) * H.gripCarry;
-  fwd = clamp(fwd, -H.reverseSpeed, limit);
+  fwd = clamp(fwd, -back, limit);
 
   k.vx = fx * fwd + fz * side;
   k.vz = fz * fwd - fx * side;

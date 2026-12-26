@@ -633,7 +633,8 @@ export class CombatView {
   /** Floor marking for what the bat or horn in hand can reach. */
   private markReach() {
     const f = this.me;
-    const spec = f.weapon === 'bat' ? BAT_ZONE : f.weapon === 'horn' ? HORN_ZONE : null;
+    const item = f.guard ? f.guard.weapon : f.weapon;
+    const spec = item === 'bat' ? BAT_ZONE : item === 'horn' ? HORN_ZONE : null;
     this.zone.mesh.visible = f.alive && spec !== null;
     if (spec) this.zone.place(this.shown.get(f.id)!, spec.reach, spec.halfAngle, this.leans.get(f.id) ?? 0);
   }

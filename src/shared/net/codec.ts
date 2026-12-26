@@ -102,7 +102,7 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
 }
 
 const blankFighter = (id: number): Fighter => ({
-  id, name: '', kart: createKart(0, 0, 0), contact: createEvents(), hp: 0, alive: false, away: false, respawn: 0, protection: 0, weapon: null, ammo: 0,
+  id, name: '', kart: createKart(0, 0, 0), contact: createEvents(), hp: 0, alive: false, away: false, respawn: 0, protection: 0, weapon: null, guard: null, ammo: 0,
   cooldown: 0, shield: 0, flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false, burn: 0, burnFrom: 0,
   trailing: 0, scorched: false, fireHeld: false, kos: 0, deaths: 0, collects: true, home: null,
 });
