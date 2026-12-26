@@ -114,6 +114,8 @@ test('both drive at once, agree on where everyone is, and bump each other', asyn
   await expect.poll(async () => (await b.fighter()).kart.x).toBeGreaterThan(39);
   const idB = (await b.fighter()).id;
   await a.page.bringToFront();
+  // Drawn there on the other screen too, or being placed would count as a jump.
+  await expect.poll(async () => { const at = (await a.state()).shown[idB]; return Math.hypot(at.x - 40, at.z + 34); }).toBeLessThan(0.5);
   await a.page.keyboard.down('w');
   await b.hold({ throttle: true });
   const seen = await watch(a, idB, 1800);
