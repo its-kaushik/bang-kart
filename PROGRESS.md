@@ -23,7 +23,7 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3B, Build 05, flight, freestyle, stunt rewards and perfect dodge**: integrated on `feature/phase-3b-05-integration`, and released with Build 05.5. Tested as listed in the Build 05 section below. Owner playtest pending. Build 06 is not started.
 - **Phase 3B, Build 05.5, movement balance and collision geometry**: integrated on `feature/phase-3b-055-integration` and prepared for release to `main` and Railway with Builds 03 to 05. Tested as listed in the Build 05.5 section below. Owner playtest pending. Build 06 is not started.
 - **Practice match against the dummies**: merged to `main` in PR #14 and combined with Build 05.5. Owner playtest pending. See the section below.
-- **Bots in online rooms**: built on `feature/room-bots`, not merged or deployed. Owner playtest pending. See the section below.
+- **Bots in online rooms**: merged to `main` in PR #16. Owner playtest pending. See the section below.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
