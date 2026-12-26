@@ -183,7 +183,8 @@ test('heavy fighting reuses effects', async ({ page }) => {
   expect(second.geometries).toBeLessThanOrEqual(second.built + 2);
 });
 
-for (const [width, height] of [[640, 480], [1280, 720], [1920, 1080]]) {
+// Laptop screens, with and without the browser's own bars, and both sides of every height at which the help card changes.
+for (const [width, height] of [[640, 480], [1024, 699], [1024, 700], [1280, 720], [1536, 730], [1280, 755], [1280, 756], [1366, 768], [1440, 789], [1280, 800], [1536, 864], [1440, 880], [1440, 881], [1440, 900], [1920, 1080]]) {
   test(`HUD fits without overlap at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await setUp(page, 20);
