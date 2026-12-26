@@ -1,5 +1,4 @@
 import { lerp, wrapAngle } from '../../math';
-import { sameLevel } from '../../relief';
 import { SIM } from '../../tuning';
 import { COMBAT, FLAMETHROWER as F, ticks } from '../config';
 import { hurt } from '../damage';
@@ -29,11 +28,15 @@ export const flamethrower: Weapon = {
     const { x, y, z, yaw } = f.kart;
     const half = flameAngle(f);
     for (const other of world.fighters) {
-      if (other === f || !other.alive || !sameLevel(y, other.kart.y)) continue;
+      if (other === f || !other.alive) continue;
       const dx = other.kart.x - x;
       const dz = other.kart.z - z;
       const d = Math.hypot(dx, dz);
       if (d - COMBAT.hitRadius > F.range) continue;
+      // From the middle of the flames to the nearest part of the kart.
+      const flame = y + COMBAT.bodyHeight;
+      const gap = Math.max(other.kart.y - flame, flame - other.kart.y - COMBAT.kartHeight);
+      if (gap > F.thickness + F.rise * d) continue;
       // Widen the cone by the angle the kart itself covers.
       const cover = Math.asin(Math.min(1, COMBAT.hitRadius / Math.max(d, 1e-6)));
       if (Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw)) > half + cover) continue;

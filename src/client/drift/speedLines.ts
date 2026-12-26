@@ -4,11 +4,15 @@ import { LOOKS } from './driftFx';
 import type { DriftView } from './view';
 
 const MOST = [0, .3, .42, .55] as const;
+/** The faint lines of powered flight, and the flash of a dodge. */
+const RUSH = { most: .2, tint: 0xbfefff }, BURST = { power: .5, seconds: .22 };
 
 /** Drawn speed lines at the edges of the picture during a free boost. The middle, where you aim, stays clear. Off with reduced motion. */
 export class SpeedLines {
   readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   private power = 0;
+  private burstLeft = 0;
+  private burstTint = 0;
 
   constructor(private parent: Object3D) {
     this.mesh = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
@@ -47,20 +51,29 @@ export class SpeedLines {
     parent.add(this.mesh);
   }
 
-  /** Your own drift only, once per drawn frame. */
-  update(dt: number, drift: DriftView | null, calm: boolean) {
+  /** Your own kart only, once per drawn frame. `rush` is how hard you are flying, from 0 to 1. */
+  update(dt: number, drift: DriftView | null, calm: boolean, rush = 0) {
     const tier = drift?.firing ? drift.burst : 0;
-    if (tier) this.mesh.material.uniforms.tint.value.set(LOOKS[tier].colors[1]);
+    this.burstLeft = Math.max(0, this.burstLeft - dt);
+    if (this.burstLeft) this.mesh.material.uniforms.tint.value.set(this.burstTint);
+    else if (rush > 0 && !tier) this.mesh.material.uniforms.tint.value.set(RUSH.tint);
+    if (tier && !this.burstLeft) this.mesh.material.uniforms.tint.value.set(LOOKS[tier].colors[1]);
     // Eases out with the boost, so nothing snaps off.
-    const goal = calm || !drift ? 0 : MOST[tier] * Math.min(1, drift.left * 3);
+    const goal = calm ? 0 : Math.max(drift ? MOST[tier] * Math.min(1, drift.left * 3) : 0, RUSH.most * rush, this.burstLeft > 0 ? BURST.power : 0);
     this.power += (goal - this.power) * damp(goal > this.power ? 16 : 9, dt);
     this.mesh.visible = !calm && this.power > .02;
     this.mesh.material.uniforms.power.value = this.power;
     this.mesh.material.uniforms.time.value += dt;
   }
 
+  /** A flash of lines, for something that just missed you. */
+  burst(tint: number) {
+    this.burstLeft = BURST.seconds;
+    this.burstTint = tint;
+  }
+
   clear() {
-    this.power = 0;
+    this.power = this.burstLeft = 0;
     this.mesh.visible = false;
   }
 

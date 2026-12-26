@@ -3,22 +3,22 @@ import { addFighter, changeMap, createWorld, stepWorld } from '../../shared/comb
 import type { KartState } from '../../shared/kart';
 import type { ArenaMap } from '../../shared/map';
 import { DEFAULT_MAP, findMap } from '../../shared/maps';
-import { clamp } from '../../shared/math';
+import { clamp, wrapAngle } from '../../shared/math';
 import { decodeWorld } from '../../shared/net/codec';
 import { NET } from '../../shared/net/config';
 import { DROPPED, inputAt, STEER_BITS } from '../../shared/net/rules';
 import { SIM } from '../../shared/tuning';
 
-export interface Offset { x: number; y: number; z: number; yaw: number }
+export interface Offset { x: number; y: number; z: number; yaw: number; /** In radians, like `KartState.pitch` and `roll`. */ pitch: number; roll: number }
 
 /** How long a guessed event waits for the server to confirm it, in ms. */
 const CLAIM = 1500;
 /** Ticks without a snapshot before the clock stops and waits. */
 const STALL = SIM.tickRate;
 /** Shown on a guess, and then not again when the server confirms it. */
-const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'batHit', 'hornPush']);
+const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram']);
 /** A correction can make the same moment come round a second time. These happen once, whatever the replay says. */
-const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'batHit', 'hornPush']);
+const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram']);
 const REPLAY = 500;
 
 /** Whether two reports are of the same moment, allowing for a slightly different place. */
@@ -26,6 +26,12 @@ function same(a: CombatEvent, b: CombatEvent) {
   if (a.type !== b.type) return false;
   if (a.type === 'pickup') return a.pickup === (b as typeof a).pickup && a.fighter === (b as typeof a).fighter;
   if (a.type === 'padTaken') return a.pad === (b as typeof a).pad;
+  if (a.type === 'ram') {
+    // The guess and the server may disagree about who was faster in a mutual one.
+    const o = b as typeof a;
+    return (a.attacker === o.attacker && a.target === o.target) || (a.attacker === o.target && a.target === o.attacker);
+  }
+  if (a.type === 'jump') return a.second === (b as typeof a).second;
   if ('weapon' in a && a.weapon !== (b as typeof a).weapon) return false;
   if (a.type === 'batHit' || a.type === 'hornPush') if (a.target !== (b as typeof a).target) return false;
   if (a.type !== 'explosion' && a.type !== 'batHit' && a.type !== 'hornPush') return true;
@@ -73,8 +79,8 @@ export class Predictor {
   private incoming: CombatEvent[] = [];
   private claims: { e: CombatEvent; at: number; met: boolean }[] = [];
   private burning = new Set<number>();
-  /** Each kart's boost and drift in the newest snapshot. */
-  private told = new Map<number, Pick<KartState, 'boosting' | 'drift' | 'burst'>>();
+  /** Each kart's boost, heat and drift in the newest snapshot. */
+  private told = new Map<number, Pick<KartState, 'boosting' | 'drift' | 'burst' | 'heat' | 'overheat'>>();
 
   constructor() {
     this.me = addFighter(this.world, { name: 'You', at: this.world.arena.spawns[0] });
@@ -121,11 +127,11 @@ export class Predictor {
   /** `rtt` in ms. `waiting` and `missed` are the server's view of our inputs. */
   receive(data: ArrayBuffer, waiting: number, missed: number, firstEvent: number, events: readonly CombatEvent[], rtt: number, now: number) {
     const { world, stats } = this;
-    const before = new Map(world.fighters.map((f) => [f.id, { x: f.kart.x, y: f.kart.y, z: f.kart.z, yaw: f.kart.yaw, alive: f.alive }]));
+    const before = new Map(world.fighters.map((f) => [f.id, { x: f.kart.x, y: f.kart.y, z: f.kart.z, yaw: f.kart.yaw, pitch: f.kart.pitch, roll: f.kart.roll, alive: f.alive }]));
     let goal = world.tick;
     decodeWorld(data, world, this.bits, (id) => (id === this.me.id ? this.me : { ...structuredClone(this.me), id }));
     this.serverTick = world.tick;
-    this.told = new Map(world.fighters.map(({ id, kart: { boosting, drift, burst } }) => [id, { boosting, drift, burst }]));
+    this.told = new Map(world.fighters.map(({ id, kart: { boosting, drift, burst, heat, overheat } }) => [id, { boosting, drift, burst, heat, overheat }]));
     stats.snapshots++;
     stats.missed += missed;
     for (const tick of this.mine.keys()) if (tick <= world.tick) this.mine.delete(tick);
@@ -151,10 +157,11 @@ export class Predictor {
       if (!old) continue;
       const [dx, dy, dz, dyaw] = [f.kart.x - old.x, f.kart.y - old.y, f.kart.z - old.z, f.kart.yaw - old.yaw];
       const size = Math.hypot(dx, dy, dz);
-      const o = this.offsets.get(f.id) ?? { x: 0, y: 0, z: 0, yaw: 0 };
+      const o = this.offsets.get(f.id) ?? { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+      const [dpitch, droll] = [wrapAngle(f.kart.pitch - old.pitch), wrapAngle(f.kart.roll - old.roll)];
       this.onShift(f, dx, dy, dz, dyaw);
       if (!wasStarted || !old.alive || !f.alive || size > (f === this.me ? NET.snapDistance : NET.otherSnapDistance) || Math.abs(dyaw) > 2) this.offsets.delete(f.id);
-      else this.offsets.set(f.id, { x: o.x - dx, y: o.y - dy, z: o.z - dz, yaw: o.yaw - dyaw });
+      else this.offsets.set(f.id, { x: o.x - dx, y: o.y - dy, z: o.z - dz, yaw: o.yaw - dyaw, pitch: wrapAngle(o.pitch - dpitch), roll: wrapAngle(o.roll - droll) });
       if (f === this.me && f.alive && old.alive && wasStarted && size > NET.noticeable) {
         stats.corrections++;
         stats.largest = Math.max(stats.largest, size);
@@ -253,8 +260,12 @@ export class Predictor {
     const shown = world.events.filter((e) => {
       switch (e.type) {
         case 'bounce': case 'bump': return true;
-        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'batHit': case 'hornPush':
+        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'jump': case 'flip': case 'land': case 'batHit': case 'hornPush':
           if (e.fighter !== me.id) return false;
+          break;
+        // Only your own attack. Whether a rival was boosting into you is for the server to say.
+        case 'ram':
+          if (e.attacker !== me.id && !(e.mutual && e.target === me.id)) return false;
           break;
         // The bang is shown at once. Who it hurt is for the server to say.
         case 'explosion': break;
@@ -300,7 +311,9 @@ export class Predictor {
       o.y *= keep;
       o.z *= keep;
       o.yaw *= keep;
-      if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) + Math.abs(o.yaw) < 1e-4) this.offsets.delete(id);
+      o.pitch *= keep;
+      o.roll *= keep;
+      if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) + Math.abs(o.yaw) + Math.abs(o.pitch) + Math.abs(o.roll) < 1e-4) this.offsets.delete(id);
     }
   }
 }

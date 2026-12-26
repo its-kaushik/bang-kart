@@ -183,14 +183,15 @@ test('heavy fighting reuses effects', async ({ page }) => {
   expect(second.geometries).toBeLessThanOrEqual(second.built + 2);
 });
 
-for (const [width, height] of [[640, 480], [1280, 720], [1920, 1080]]) {
+// Laptop screens, with and without the browser's own bars, and both sides of every height at which the help card changes.
+for (const [width, height] of [[640, 480], [1024, 699], [1024, 700], [1280, 720], [1536, 730], [1280, 755], [1280, 756], [1366, 768], [1440, 789], [1280, 800], [1536, 864], [1440, 880], [1440, 881], [1440, 900], [1920, 1080]]) {
   test(`HUD fits without overlap at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await setUp(page, 20);
     await page.keyboard.press('5');
     await page.evaluate(() => kartDev.hurt(1, 45, 0, 31));
     await expect(hud(page, '.health b')).toHaveText('55');
-    const boxes = await Promise.all(['#hint', '#hud .gear', '#hud .kos', '#debug'].map((s) => page.locator(s).boundingBox()));
+    const boxes = await Promise.all(['#hint', '#practice', '#hud .gear', '#hud .kos', '#debug'].map((s) => page.locator(s).boundingBox()));
     boxes.forEach((a, i) => {
       expect(a!.x >= 0 && a!.y >= 0 && a!.x + a!.width <= width && a!.y + a!.height <= height).toBe(true);
       for (const b of boxes.slice(i + 1)) {

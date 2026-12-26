@@ -415,7 +415,8 @@ describe('practice drills', () => {
     expect(pushed).toContain('kart');
     expect(pushed).toContain('mine');
     expect(pushed).toHaveLength(2);
-    expect(hidden.kart).toEqual(before);
+    // Its first tick after being placed also lets go of Q.
+    expect(hidden.kart).toEqual({ ...before, jumpHeld: 0 });
     expect(open.kart).not.toEqual(DRILLS.cover.dummies[0].at);
   });
   it('the fire drill lights the second kart from the first one\'s trail', () => {

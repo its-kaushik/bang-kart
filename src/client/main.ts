@@ -22,6 +22,7 @@ import type { Notice, RoomView } from '../shared/net/protocol';
 import { SIM } from '../shared/tuning';
 import { CombatAudio } from './audio/combatAudio';
 import { GameAudio } from './audio/gameAudio';
+import { buildLevelSetting } from './air/levelSetting';
 import { bindMenuSounds } from './audio/menuSounds';
 import { ENGINES } from './audio/engines';
 import { Fanfare } from './audio/flairSounds';
@@ -245,6 +246,10 @@ async function start() {
     },
     notice: (n, name) => screens.say(NOTICE[n](name ?? '')),
     snapshot: (...args) => online?.receive(...args),
+  });
+  buildLevelSetting(document.getElementById('menu-sound')!, (on) => {
+    player.kart.autoLevel = Number(on);
+    connection.setAutoLevel(on);
   });
   let phase: RoomView['phase'] | null = null;
   let playedMatch = 0;
@@ -577,7 +582,7 @@ async function start() {
       state: () => ({ ...kart, ticks, speed: forwardSpeed(kart), camera: chase.camera.position.toArray(), menu: ui.menuOpen }),
       input: () => keyboard.read(),
       place: (x: number, z: number, yaw: number, y = 0) => {
-        Object.assign(kart, createKart(x, z, yaw, y));
+        Object.assign(kart, createKart(x, z, yaw, y), { autoLevel: kart.autoLevel });
         combat.snap(player);
         loop.reset();
         chase.snap(kart);

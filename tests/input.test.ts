@@ -15,7 +15,7 @@ const key = (type: string, code: string, repeat = false) => page.dispatchEvent(O
 it('E boosts while held, alongside driving, sliding and firing', () => {
   const k = new Keyboard({ reset: vi.fn(), menu: vi.fn() });
   for (const code of ['KeyW', 'KeyD', 'ShiftLeft', 'Space', 'KeyE']) key('keydown', code);
-  expect(k.read()).toEqual({ throttle: true, brake: false, steer: 1, handbrake: true, fire: true, boost: true });
+  expect(k.read()).toEqual({ throttle: true, brake: false, steer: 1, handbrake: true, fire: true, boost: true, jump: false });
   key('keyup', 'KeyE');
   expect(k.read()).toMatchObject({ throttle: true, fire: true, boost: false });
 });

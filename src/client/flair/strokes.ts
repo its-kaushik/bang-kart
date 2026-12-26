@@ -5,11 +5,13 @@ export interface Stroke {
   x: number; y: number; z: number; vx: number; vz: number;
   /** Direction of the stroke on the floor, and how far it banks up from it. */
   yaw: number; bank: number;
+  /** Climb, for strokes that leave the ground: upward speed, and the pitch they lie at. */
+  vy?: number; pitch?: number;
   length: number; width: number; life: number;
   /** 0 is a brush stroke, 1 a splat. */
   kind: 0 | 1;
 }
-interface Slot extends Stroke { age: number; seed: number; owner: Owner | null }
+interface Slot extends Stroke { vy: number; pitch: number; age: number; seed: number; owner: Owner | null }
 
 const m = new Matrix4(), q = new Quaternion(), p = new Vector3(), s = new Vector3(), e = new Euler();
 
@@ -83,7 +85,7 @@ export class Strokes {
     this.mesh.count = 0;
     parent.add(this.mesh);
     this.slots = Array.from({ length: count }, () => ({
-      x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, bank: 0, length: 1, width: 1, life: 1, kind: 0, age: 0, seed: 0, owner: null,
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, bank: 0, pitch: 0, length: 1, width: 1, life: 1, kind: 0, age: 0, seed: 0, owner: null,
     }));
   }
 
@@ -93,7 +95,7 @@ export class Strokes {
     const slot = this.slots[this.next];
     this.next = (this.next + 1) % this.slots.length;
     if (slot.owner === null) this.live++;
-    Object.assign(slot, o);
+    Object.assign(slot, { vy: 0, pitch: 0 }, o);
     slot.y += owner.floor ?? 0;
     slot.age = 0;
     slot.seed = this.random();
@@ -107,9 +109,9 @@ export class Strokes {
       t.age += dt;
       if (t.age >= t.life) { t.owner = null; this.live--; continue; }
       const slow = Math.exp(-3 * dt);
-      t.vx *= slow; t.vz *= slow;
-      t.x += t.vx * dt; t.z += t.vz * dt;
-      m.compose(p.set(t.x, t.y, t.z), q.setFromEuler(e.set(0, t.yaw, t.bank, 'YXZ')), s.set(t.width, 1, t.length));
+      t.vx *= slow; t.vy *= slow; t.vz *= slow;
+      t.x += t.vx * dt; t.y += t.vy * dt; t.z += t.vz * dt;
+      m.compose(p.set(t.x, t.y, t.z), q.setFromEuler(e.set(t.pitch, t.yaw, t.bank, 'YXZ')), s.set(t.width, 1, t.length));
       m.toArray(this.mesh.instanceMatrix.array, n * 16);
       this.mark.setXYZ(n, t.age / t.life, t.seed, t.kind);
       n++;

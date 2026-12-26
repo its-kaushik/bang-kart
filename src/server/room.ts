@@ -9,8 +9,10 @@ import { encodeWorld } from '../shared/net/codec';
 import type { Look } from '../shared/net/looks';
 import { uniqueName } from '../shared/net/names';
 import type { DevCommand, LeftReason, MemberView, Notice, Phase, ResultRow, RoomView, ServerToClient } from '../shared/net/protocol';
-import { DROPPED, endTick, FIRE_BIT, held, inputAt, rank, wasDropped } from '../shared/net/rules';
+import { DROPPED, endTick, FIRE_BIT, FORWARD_BIT, held, inputAt, JUMP_BIT, rank, wasDropped, WAY_BITS } from '../shared/net/rules';
+import { restBoost } from '../shared/boost';
 import { cancelDrift } from '../shared/drift';
+import { endFlip } from '../shared/jump';
 import { createKart } from '../shared/kart';
 import { SIM } from '../shared/tuning';
 
@@ -24,6 +26,8 @@ export interface Member {
   slot: number;
   name: string;
   look: Look;
+  /** Their choice of flying: 1 levels itself, 0 is manual. */
+  autoLevel: number;
   token: string;
   link: Link | null;
   droppedAt: number;
@@ -42,6 +46,13 @@ export interface Member {
   quiet: number;
   /** Fire was tapped on a tick that arrived too late. It counts on the next one. */
   tap: boolean;
+  /** The controls of a press of Q that arrived too late, or 0. It also counts on the next tick, once, with the direction it was pressed with. */
+  leap: number;
+  /** The same for a press of W, which aims a front flip only while it is fresh. */
+  lean: boolean;
+  /** The last controls received, and the last used, to tell a press from a key held down. */
+  heard: number;
+  used: number;
   missed: number;
 }
 
@@ -111,8 +122,8 @@ export class Room {
     let slot = 0;
     while (slots.has(slot)) slot++;
     const m: Member = {
-      id: this.nextMember++, slot, name: uniqueName(name, this.members.map((o) => o.name)), look, token: randomBytes(24).toString('base64url'),
-      link, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, bits: 0, quiet: 0, tap: false, missed: 0,
+      id: this.nextMember++, slot, name: uniqueName(name, this.members.map((o) => o.name)), look, autoLevel: 1, token: randomBytes(24).toString('base64url'),
+      link, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, bits: 0, quiet: 0, tap: false, leap: 0, lean: false, heard: 0, used: 0, missed: 0,
     };
     this.members.push(m);
     if (!this.members.some((o) => o.id === this.host)) this.host = m.id;
@@ -169,6 +180,13 @@ export class Room {
     this.share();
   }
 
+  /** Changes nothing but who levels the kart, so it may change at any time. */
+  setAutoLevel(m: Member, on: boolean) {
+    m.autoLevel = Number(on);
+    const f = this.fighterOf(m);
+    if (f) f.kart.autoLevel = m.autoLevel;
+  }
+
   /** The host's choice. Locked while a match runs, so everyone in it is always on the same ground. */
   setMap(m: Member, id: unknown) {
     if (m.id !== this.host || this.phase === 'playing' || !isMap(id) || id === this.map.id) return;
@@ -204,6 +222,7 @@ export class Room {
     this.members.forEach((m, i) => {
       const f = addFighter(this.world!, { name: m.name, at: spawns[i] });
       m.fighter = f.id;
+      f.kart.autoLevel = m.autoLevel;
       m.played = false;
       this.freshInputs(m);
       if (m.link) return;
@@ -248,6 +267,7 @@ export class Room {
     if (!world) return;
     const f = addFighter(world, { name: m.name, at: this.map.spawns[0] });
     m.fighter = f.id;
+    f.kart.autoLevel = m.autoLevel;
     m.played = false;
     spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
   }
@@ -259,6 +279,9 @@ export class Room {
     f.away = true;
     f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.burst = 0;
     cancelDrift(f.kart);
+    endFlip(f.kart);
+    // A flight goes on when they return, with the thrust it had left. Its tricks do not.
+    f.kart.spoilt = f.kart.air;
   }
 
   /** Back where it was, no better off than if it had stayed. Timers have run on with the match, but a burn still has to be sat out. */
@@ -271,6 +294,7 @@ export class Room {
       return;
     }
     f.alive = true;
+    restBoost(f.kart, gone);
     f.protection = Math.max(0, f.protection - gone);
     f.cooldown = Math.max(0, f.cooldown - gone);
     if (f.shield > gone) {
@@ -287,6 +311,10 @@ export class Room {
     // Losing the line is not letting go of Shift.
     m.bits = DROPPED;
     m.tap = false;
+    m.leap = m.used = 0;
+    m.lean = false;
+    // A key still held down from before is not a new press.
+    m.heard = JUMP_BIT | FORWARD_BIT;
   }
 
   /** `first` is the tick the first byte is for. The caller has checked the types. */
@@ -299,13 +327,21 @@ export class Room {
       if (tick <= world.tick) {
         // Too late to steer with, but a tap of the fire button is never lost.
         if (b & FIRE_BIT && !(m.bits & FIRE_BIT)) m.tap = true;
+        // Nor is a press of Q. It must not count twice either, when the rest of the same press arrives in time.
+        if (b & JUMP_BIT & ~m.heard && !wasDropped(b)) m.leap = b;
+        if (b & FORWARD_BIT & ~m.heard && !wasDropped(b)) m.lean = true;
+        m.bits = (m.bits & ~JUMP_BIT) | (b & JUMP_BIT);
+        m.heard = b;
         // Nor may a menu that opened then pass for letting go of Shift now.
         const f = wasDropped(b) && this.fighterOf(m);
         if (f) cancelDrift(f.kart);
         return;
       }
       // The first answer for a tick stands.
-      if (!m.inputs.has(tick)) m.inputs.set(tick, b);
+      if (!m.inputs.has(tick)) {
+        m.inputs.set(tick, b);
+        m.heard = b;
+      }
       m.newest = Math.max(m.newest, tick);
     });
   }
@@ -321,9 +357,21 @@ export class Room {
       m.quiet = 0;
       m.bits = b;
     }
-    if (!m.tap) return m.bits;
+    let used = m.bits;
+    if (m.tap) used |= FIRE_BIT;
     m.tap = false;
-    return m.bits | FIRE_BIT;
+    // Seen up for a tick first when it was down already, or two quick presses would pass for one long one.
+    if (m.leap && m.used & JUMP_BIT) used &= ~JUMP_BIT;
+    else if (m.leap) {
+      used = (used & ~WAY_BITS) | (m.leap & WAY_BITS) | JUMP_BIT;
+      m.leap = 0;
+    }
+    // With the late Q it came with, if that is still waiting.
+    if (m.lean && !m.leap) {
+      if (!wasDropped(used)) used |= FORWARD_BIT;
+      m.lean = false;
+    }
+    return m.used = used;
   }
 
   // Time
@@ -422,7 +470,7 @@ export class Room {
       if (c.do === 'equip') equip(f, c.weapon);
       else if (c.do === 'hp') f.hp = c.hp;
       else {
-        Object.assign(f.kart, createKart(c.x, c.z, c.yaw, c.y));
+        Object.assign(f.kart, createKart(c.x, c.z, c.yaw, c.y), { autoLevel: m.autoLevel });
         f.protection = 0;
       }
     }

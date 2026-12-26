@@ -54,7 +54,7 @@ for (const [rtt, jitter, loss] of [[50, 0, 0], [100, 0, 0], [150, 0, 0], [200, 0
     await a.page.waitForTimeout(rtt + 300);
     for (const c of [a, b]) {
       expect(await c.fighter(await b.you())).toMatchObject({ kos: 1 });
-      await expect(c.page.locator('.m-feed li')).toHaveCount(1);
+      await expect(c.page.locator('#match .m-feed li')).toHaveCount(1);
     }
     expect(fb).not.toBe(fa);
     await finish([a, b]);

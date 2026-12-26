@@ -176,14 +176,14 @@ test('settings: mute, volume and streamer mode work and survive a refresh', asyn
   const menu = page.getByRole('dialog', { name: 'Paused' });
   await menu.getByRole('button', { name: 'Mute meme voices' }).click();
   await menu.getByRole('slider', { name: 'Effects' }).fill('60');
-  await menu.getByRole('checkbox').check();
+  await menu.getByRole('checkbox', { name: 'Streamer mode' }).check();
   await page.screenshot({ path: 'test-results/audio-menu.png' });
   await page.reload();
   await open(page);
   await page.keyboard.press('Escape');
   await expect(menu.getByRole('button', { name: 'Mute meme voices' })).toHaveAttribute('aria-pressed', 'true');
   await expect(menu.getByRole('slider', { name: 'Effects' })).toHaveValue('60');
-  await expect(menu.getByRole('checkbox')).toBeChecked();
+  await expect(menu.getByRole('checkbox', { name: 'Streamer mode' })).toBeChecked();
   // Escape still closes the menu from a slider.
   await menu.getByRole('slider', { name: 'Master' }).focus();
   await page.keyboard.press('Escape');

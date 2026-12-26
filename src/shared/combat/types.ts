@@ -1,5 +1,7 @@
 import type { KartEvents, KartInput, KartState } from '../kart';
-import type { PadKind, PadPoint, PickupPoint, Solid, Spawn } from '../map';
+import type { Trick } from '../flight';
+import type { FlipKind } from '../jump';
+import type { Dome, PadKind, PadPoint, PickupPoint, Solid, Spawn } from '../map';
 import type { Relief } from '../relief';
 import type { WeaponId } from './config';
 
@@ -66,12 +68,27 @@ export interface Fighter {
   scorched: boolean;
   /** Fire was held on the previous tick. Single shots need a fresh press. */
   fireHeld: boolean;
+  /** Who last rammed this kart in this life, and on which tick. Zero for nobody. Only the server's copy counts. */
+  rammedBy: number;
+  rammedAt: number;
+  /** Tricks landed lately, and what they paid. Only the server's copy counts, and it is never sent. */
+  stunts: StuntLog;
   kos: number;
   deaths: number;
   /** False for practice dummies, which leave crates to players. */
   collects: boolean;
   /** Fixed respawn point, or null to pick a clear one. */
   home: Spawn | null;
+}
+
+export interface StuntLog {
+  /** The last kind of trick landed, and how many times in a row. */
+  kind: string;
+  run: number;
+  /** Ticks driven since without leaving the ground. */
+  calm: number;
+  /** Stunt fuel added, and the world tick it was added on. Only what still counts towards the limit. */
+  paid: { tick: number; fuel: number }[];
 }
 
 export interface Projectile {
@@ -150,6 +167,36 @@ export interface PendingDamage {
   burn: boolean;
 }
 
+/** Why fuel was paid out. */
+export type RewardReason = 'ko' | 'deflect' | 'ram';
+export type PendingReward =
+  | { fighter: number; reason: RewardReason; /** A knockout scored while off the ground. */ air?: true }
+  | { fighter: number; reason: 'stunt'; trick: Trick; clean: boolean; x: number; y: number; z: number }
+  | { fighter: number; reason: 'dodge'; rocket: number; x: number; y: number; z: number };
+
+/** A rocket that would have hit a kart if it had not jumped or flipped. Kept only where damage is settled, and never sent. */
+export interface Dodge {
+  rocket: number;
+  fighter: number;
+  /** Whose it was and which way it flew, to tell a rocket that was turned round. */
+  owner: number;
+  vx: number;
+  vz: number;
+  /** Closest it has come to the hit volume, in metres. */
+  near: number;
+  passed: boolean;
+  /** Paid, or no longer worth anything. */
+  over: boolean;
+}
+
+/** Two karts that have rammed and not yet kept apart for long enough to do it again. `a` is the lower id. */
+export interface RamPair {
+  a: number;
+  b: number;
+  /** Ticks apart still to go. */
+  wait: number;
+}
+
 /** What happened during one tick, for effects and the HUD. Never feeds back into the simulation. */
 export type CombatEvent =
   | { type: 'pickup'; pickup: number; fighter: number; weapon: WeaponId }
@@ -159,6 +206,12 @@ export type CombatEvent =
   | { type: 'padReady'; pad: number }
   /** Shift was let go after a drift. Exactly one per drift that earned a tier, from 1 to 3. */
   | { type: 'driftBoost'; fighter: number; tier: number }
+  /** Q was pressed: off the ground, or a `second` jump in the air. The place is where the wheels were. */
+  | { type: 'jump'; fighter: number; second: boolean; x: number; y: number; z: number }
+  /** Q was pressed in the air with a direction. The direction is relative to the nose. */
+  | { type: 'flip'; fighter: number; flip: FlipKind; x: number; y: number; z: number }
+  /** Wheels down on the floor, a deck or a roof, after a jump or a fall. `speed` is how fast it met the ground, in m/s. */
+  | { type: 'land'; fighter: number; speed: number; x: number; y: number; z: number }
   | { type: 'fire'; fighter: number; weapon: WeaponId }
   /** One machine-gun round, from the muzzle to where it stopped. */
   | { type: 'shot'; fighter: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: 'kart' | 'solid' | 'none' }
@@ -181,6 +234,23 @@ export type CombatEvent =
   | { type: 'flameStop'; fighter: number }
   | { type: 'ignite'; target: number; attacker: number; source: 'flame' | 'trail' }
   | { type: 'weaponEmpty'; fighter: number; weapon: WeaponId }
+  /**
+   * A boosting kart drove into another. Comes on top of the `bump` for the same contact, once per incident.
+   * `side` is the part of the target that was hit. (nx, nz) points from attacker to target. `speed` is how fast they closed,
+   * and `knock` the speed added to the target beyond the bump. `mutual` means both rammed and both recoil, with the faster
+   * as attacker. `over` means the attacker was in emergency thrust.
+   */
+  | { type: 'ram'; attacker: number; target: number; side: 'rear' | 'side' | 'front'; mutual: boolean; over: boolean; speed: number; knock: number; x: number; y: number; z: number; nx: number; nz: number }
+  /** `fuel` is what it added, which is 0 on a full tank. Only the server pays. */
+  | { type: 'boostReward'; fighter: number; reason: RewardReason; fuel: number; /** Only on a `ko` scored while off the ground. */ air?: true }
+  /**
+   * One landing's tricks, paid together. `fuel` is all of it, and 0 on a full tank. Only the server pays, so it comes once.
+   * `share` is what is left of the reward for a trick done again and again, from 1 to 0. `capped` means the limit on stunt
+   * fuel held some of it back. Either can make `fuel` 0 while the tank is not full. The place is where it landed.
+   */
+  | { type: 'stunt'; fighter: number; trick: Trick; clean: boolean; fuel: number; share: number; capped: boolean; x: number; y: number; z: number }
+  /** A perfect dodge, once the rocket is gone. `fuel` as above, `rocket` is the id it had, and the place is the kart's. Only from the server. */
+  | { type: 'dodge'; fighter: number; rocket: number; fuel: number; x: number; y: number; z: number }
   | { type: 'bump'; a: number; b: number; x: number; y: number; z: number; speed: number };
 
 export interface Arena {
@@ -192,6 +262,10 @@ export interface Arena {
   pickups: readonly PickupPoint[];
   pads: readonly PadPoint[];
   relief?: Relief;
+  /** What only karts in the air can touch. See ArenaMap. */
+  overhead?: readonly Solid[];
+  airspace?: readonly Solid[];
+  domes?: readonly Dome[];
 }
 
 /** Whole combat state. Everything except `arena` is plain data that can be cloned or sent. */
@@ -210,5 +284,9 @@ export interface World {
   pads: Pad[];
   /** Damage found this tick. Settled together, so order never decides who survives. */
   pending: PendingDamage[];
+  /** Fuel earned this tick. Paid by the server alone, so a replay cannot pay twice. */
+  rewards: PendingReward[];
+  rams: RamPair[];
+  dodges: Dodge[];
   events: CombatEvent[];
 }

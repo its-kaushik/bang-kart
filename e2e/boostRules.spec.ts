@@ -55,11 +55,11 @@ for (const map of ['depot-07', 'bellshot-bay']) {
     await begin([a, b]);
     const you = await a.you();
     await a.dev(map === 'depot-07' ? { do: 'place', member: you, x: -44, z: 34, yaw: Math.PI / 2 } : { do: 'place', member: you, x: -58, z: 0, yaw: Math.PI / 2 });
-    // Starts are shuffled, so keep the friend off the road.
-    await a.dev({ do: 'place', member: await b.you(), x: 40, z: -34, yaw: 0 });
-    const x = map === 'depot-07' ? -44 : -58;
+    // Starts are shuffled, so keep the friend off the road, on open ground.
+    const [x, aside] = map === 'depot-07' ? [-44, { x: 40, z: -34 }] : [-58, { x: 30, z: 38 }];
+    await a.dev({ do: 'place', member: await b.you(), ...aside, yaw: 0 });
     await expect.poll(async () => Math.abs((await b.fighter(you)).kart.x - x)).toBeLessThan(0.5);
-    await expect.poll(async () => Math.abs((await a.fighter(await b.you())).kart.x - 40)).toBeLessThan(0.5);
+    await expect.poll(async () => Math.abs((await a.fighter(await b.you())).kart.x - aside.x)).toBeLessThan(0.5);
 
     const id = (await a.fighter()).id;
     const watching = b.page.evaluate((f) => new Promise<{ starts: number; top: number }>((done) => {

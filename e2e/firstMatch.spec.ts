@@ -78,7 +78,7 @@ test('Escape closes an invitation', async ({ browser }) => {
 test('host and guest see the controls in the lobby, the countdown and the rematch', async ({ browser }) => {
   const { all: [a, b] } = await gather(browser, ['Ravi', 'Mia']);
   for (const c of [a, b]) {
-    for (const text of ['WASD', 'Arrows', 'Drive', 'Shift', 'Drift (hold in a turn)', 'Boost (hold)', 'Let go of Shift for a free boost', 'Blue', 'Orange', 'Purple', 'Energy pads refill E.', 'Space', 'Use weapon', 'Find a crate. Most KOs wins. Fewer deaths breaks a tie.']) {
+    for (const text of ['WASD', 'Arrows', 'Drive', 'Shift', 'Drift (hold in a turn)', 'Boost (hold)', 'Let go of Shift for a free boost', 'Blue', 'Orange', 'Purple', 'Energy pads refill E.', 'Hold E past empty to overboost. Overheat, and you lose all boost for 5 seconds.', 'Earn fuel: ram rivals while boosting, land flips and rolls upright, or jump clear of a rocket.', 'Space', 'Use weapon', 'Find a crate. Most KOs wins. Fewer deaths breaks a tie.']) {
       await expect(c.page.locator('.s-help')).toContainText(text);
     }
     await clear(c.page, '.s-help', ['.s-members', '.s-lobby footer', '.s-labels > span']);
@@ -87,8 +87,8 @@ test('host and guest see the controls in the lobby, the countdown and the rematc
   await a.page.getByRole('button', { name: 'Start match' }).click();
   for (const c of [a, b]) {
     await expect(help(c)).toBeVisible();
-    await expect(c.page.locator('.m-count')).toHaveText(/[123]/);
-    await clear(c.page, '.m-help', ['.m-count', '.m-clock', '.m-standings', '#hud .weapon', '#hud .health']);
+    await expect(c.page.locator('#match .m-count')).toHaveText(/[123]/);
+    await clear(c.page, '.m-help', ['#match .m-count', '#match .m-clock', '#match .m-standings', '#hud .weapon', '#hud .health']);
   }
   await Promise.all([a.playing(240), b.playing(240)]);
   for (const c of [a, b]) await expect(help(c)).toBeHidden();
@@ -107,7 +107,7 @@ test('a late guest gets help that never takes the wheel or the trigger, and it s
   await c.join(code);
   await c.playing();
   await expect(help(c)).toBeVisible();
-  await clear(c.page, '.m-help', ['.m-clock', '.m-standings', '#hud .weapon', '#hud .health']);
+  await clear(c.page, '.m-help', ['#match .m-clock', '#match .m-standings', '#hud .weapon', '#hud .health']);
 
   await c.page.bringToFront();
   await a.dev({ do: 'place', member: await c.you(), x: -40, z: 34, yaw: Math.PI / 2 });

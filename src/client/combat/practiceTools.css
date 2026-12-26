@@ -7,7 +7,6 @@
   display: flex; align-items: center; gap: 5px; padding: 3px 5px 2px; border-radius: 6px; background: #1d273314;
   font-size: 12px; line-height: 1.1; font-weight: 700; text-align: left;
 }
-#practice .spar { grid-template-columns: 1fr; }
 #practice div button:hover { background: #1d27332b; }
 #practice div button.on { background: var(--yellow); }
 #practice b { flex: none; width: 16px; height: 16px; border-radius: 4px; background: #1d2733; color: #fff; font-size: 11px; line-height: 17px; text-align: center; }

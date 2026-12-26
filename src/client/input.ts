@@ -1,9 +1,9 @@
 import type { CombatInput } from '../shared/combat/types';
 
-const BINDINGS: Record<string, 'up' | 'down' | 'left' | 'right' | 'slide' | 'fire' | 'guard' | 'boost'> = {
+const BINDINGS: Record<string, 'up' | 'down' | 'left' | 'right' | 'slide' | 'fire' | 'guard' | 'boost' | 'jump'> = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'slide', ShiftRight: 'slide', Space: 'fire', KeyQ: 'guard', KeyE: 'boost',
+  ShiftLeft: 'slide', ShiftRight: 'slide', Space: 'fire', KeyE: 'boost', KeyQ: 'jump', KeyF: 'guard',
 };
 
 /** Sliders and tick boxes take no text, so Escape and driving still work with one focused. */
@@ -15,10 +15,8 @@ export class Keyboard {
   /** While false, driving keys are left to the page (menus). */
   enabled = true;
   private held = new Set<string>();
-  /** Fire was pressed since the last tick, even if it has already been let go. */
-  private tapped = false;
-  /** The same for defence. */
-  private guarded = false;
+  /** Fire, defence or jump was pressed since the last tick, even if it has already been let go. */
+  private tapped = { fire: false, guard: false, jump: false };
   /** Keys were let go for the player since the last tick. */
   private dropped = false;
 
@@ -33,18 +31,19 @@ export class Keyboard {
     // With nothing held there is nothing to take away.
     this.dropped ||= this.held.size > 0;
     this.held.clear();
-    this.tapped = this.guarded = false;
+    this.tapped = { fire: false, guard: false, jump: false };
   }
 
   /** Call after each simulation tick has used the input. */
   ticked() {
-    this.tapped = this.guarded = this.dropped = false;
+    this.tapped = { fire: false, guard: false, jump: false };
+    this.dropped = false;
   }
 
   read(): CombatInput {
-    const on = { up: false, down: false, left: false, right: false, slide: false, fire: this.tapped, guard: this.guarded, boost: false };
+    const on = { up: false, down: false, left: false, right: false, slide: false, boost: false, ...this.tapped };
     for (const code of this.held) on[BINDINGS[code]] = true;
-    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost, ...(on.guard && { guard: true }), ...(this.dropped && { dropped: true }) };
+    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost, jump: on.jump, ...(on.guard && { guard: true }), ...(this.dropped && { dropped: true }) };
   }
 
   private down = (e: KeyboardEvent) => {
@@ -64,8 +63,8 @@ export class Keyboard {
       // A repeat without a fresh press means the key was cleared on blur or menu entry.
       if (e.repeat) return;
       this.held.add(e.code);
-      if (BINDINGS[e.code] === 'fire') this.tapped = true;
-      if (BINDINGS[e.code] === 'guard') this.guarded = true;
+      const action = BINDINGS[e.code];
+      if (action === 'fire' || action === 'guard' || action === 'jump') this.tapped[action] = true;
     }
   };
 }

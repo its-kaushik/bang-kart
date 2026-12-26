@@ -252,6 +252,6 @@ test('rapid switching and repeated visits leave nothing behind', async ({ page }
   await page.keyboard.down('ArrowUp');
   await page.keyboard.press('Space');
   await expect(page.locator('#garage')).toBeHidden();
-  expect(await page.evaluate(() => kartDev.input())).toEqual({ throttle: false, brake: false, steer: 0, handbrake: false, fire: false, boost: false });
+  expect(await page.evaluate(() => kartDev.input())).toEqual({ throttle: false, brake: false, steer: 0, handbrake: false, fire: false, boost: false, jump: false });
   await page.keyboard.up('ArrowUp');
 });

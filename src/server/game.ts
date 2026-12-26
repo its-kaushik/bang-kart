@@ -160,6 +160,7 @@ export function attachGame(http: HttpServer, { dev = false }: GameOptions = {}) 
 
     socket.on('leave', depart);
     socket.on('look', (look) => seated((r, m) => r.setLook(m, cleanLook(look))));
+    socket.on('autoLevel', (on) => seated((r, m) => { if (typeof on === 'boolean') r.setAutoLevel(m, on); }));
     socket.on('map', (id) => seated((r, m) => r.setMap(m, id)));
     socket.on('start', () => seated((r, m) => { if (r.canStart(m)) r.start(performance.now()); }));
     socket.on('lobby', () => seated((r, m) => {

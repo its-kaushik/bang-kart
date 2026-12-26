@@ -30,7 +30,13 @@ const listen = (page: Page) => page.evaluate(() => {
   if (w.listening) return;
   w.listening = true;
   const { audio } = kartDev, effect = audio.effect, live = new Set<string>();
-  audio.effect = function (key: string, at: any, shape: any) { w.log.push({ key, rate: shape?.rate ?? 1, far: !!at, t: performance.now() }); return effect.apply(this, [key, at, shape]); };
+  audio.effect = function (key: string, at: any, shape: any) {
+    // Whose it was, by where it came from. A grenade really thrown has the same sound as a release, but no range of its own.
+    const s = at && kartDev.online.state(), gap = (f: any) => Math.hypot(f.kart.x - at.x, f.kart.z - at.z);
+    const by = s ? s.fighters.filter((f: any) => f.id !== s.me.id).sort((a: any, b: any) => gap(a) - gap(b))[0]?.id : null;
+    w.log.push({ key, rate: shape?.rate ?? 1, far: !!at, t: performance.now(), by, thrown: key === 'grenade_throw' && shape?.range === undefined });
+    return effect.apply(this, [key, at, shape]);
+  };
   const look = () => {
     for (const [id, s] of audio.streams) if (id.endsWith('.trail') && !live.has(id)) { live.add(id); w.trails.push([id, s.key]); }
     for (const id of live) if (!audio.streams.has(id)) live.delete(id);
@@ -38,8 +44,8 @@ const listen = (page: Page) => page.evaluate(() => {
   };
   look();
 });
-const log = (page: Page): Promise<{ key: string; rate: number; far: boolean; t: number }[]> => page.evaluate(() => (window as any).log);
-const moments = async (page: Page, far: boolean) => (await log(page)).filter((h) => h.far === far)
+const log = (page: Page): Promise<{ key: string; rate: number; far: boolean; t: number; by: number | null; thrown: boolean }[]> => page.evaluate(() => (window as any).log);
+const moments = async (page: Page, far: boolean, by?: number) => (await log(page)).filter((h) => h.far === far && !h.thrown && (by === undefined || h.by === by))
   .map((h) => CUES.find(([, key, rate]) => key === h.key && Math.abs(h.rate - rate) < 0.05)?.[0]).filter(Boolean);
 const wear = (page: Page, look: Partial<Look>) => page.addInitScript((l) => localStorage.setItem('kart-arena.loadout', JSON.stringify({ v: 1, look: l })), { ...DEFAULT_LOOK, ...look });
 const seen = async (c: Client, id: number) => (await c.state()).fighters.find((f: any) => f.id === id);
@@ -236,8 +242,10 @@ for (const map of ['depot-07', 'bellshot-bay'] as const) test(`eight karts drift
   const heard = await moments(c.page, true);
   console.log(map, JSON.stringify({ paid, releasesHeard: heard.filter((m) => m!.startsWith('go')).length, corrections: stats.corrections - before.corrections, resyncs: stats.resyncs - before.resyncs, largest: stats.largest, kos: fighters.reduce((n: number, f: any) => n + f.kos, 0) }));
   expect(paid.reduce((a, b) => a + b)).toBeGreaterThan(4);
-  // Only the ones close enough are worth a sound, so never more than there were.
-  expect(heard.filter((m) => m!.startsWith('go')).length).toBeLessThanOrEqual(paid.reduce((a, b) => a + b));
+  // Asked for once each, rival by rival. How far they carry is up to the speakers. Karts knocked out on the way may find a
+  // grenade in a crate, and throwing that is not a release.
+  const released = await Promise.all(bots.map(async (b) => (await moments(c.page, true, b.me.id)).filter((m) => m!.startsWith('go')).length));
+  expect(released).toEqual(paid);
   expect(stats.resyncs - before.resyncs).toBe(0);
   for (const b of bots) {
     for (const p of pads) expect(Math.abs(b.world.tick + b.world.pads[p.id].wait - tick - p.wait) < 40 || !p.wait || !b.world.pads[p.id].wait).toBe(true);
