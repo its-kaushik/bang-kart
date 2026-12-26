@@ -328,6 +328,8 @@ describe('two real pages', () => {
     expect(rolled).toBeGreaterThan(1);
     expect(fired).toBeGreaterThan(5);
     expect(a.predictor.stats.resyncs).toBe(resyncs);
+    // The pilot's page runs ahead of the other, so the places only compare once the kart has rolled to a stop on both.
+    await until('stopped on both', () => [a, b].every((p) => { const { vx, vz } = p.other(a.me.id).kart; return Math.hypot(vx, vz) < 0.05; }), 10_000);
     expect(b.other(a.me.id).kart.fuel).toBeCloseTo(a.me.kart.fuel, 0);
     for (const axis of ['x', 'z'] as const) expect(b.other(a.me.id).kart[axis]).toBeCloseTo(a.me.kart[axis], 0);
     for (const p of [a, b]) p.stop();
