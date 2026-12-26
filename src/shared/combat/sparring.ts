@@ -4,6 +4,7 @@ import { clamp, wrapAngle } from '../math';
 import { meetsKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
 import { BAT, COMBAT, FLAMETHROWER, HORN, ROCKET, ticks } from './config';
+import { allied } from './damage';
 import type { Dummy } from './practice';
 import { exposed } from './sweep';
 import type { Arena, CombatInput, Fighter, World } from './types';
@@ -229,13 +230,15 @@ interface Mind {
   crate: number;
   /** Ticks the target has been in the sights, until the next attack, of the current burst, and since the item was collected. */
   sighted: number;
+  /** Ticks for which it still counts as aiming at the player, so the warning does not flicker. */
+  aimed: number;
   rest: number;
   burst: number;
   carried: number;
   stuck: number;
   reverse: number;
 }
-const fresh = (seat: number): Mind => ({ seat, replan: 0, way: null, crate: -1, sighted: 0, rest: 0, burst: 0, carried: 0, stuck: 0, reverse: 0 });
+const fresh = (seat: number): Mind => ({ seat, replan: 0, way: null, crate: -1, sighted: 0, aimed: 0, rest: 0, burst: 0, carried: 0, stuck: 0, reverse: 0 });
 
 const away = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(b.x - a.x, b.z - a.z);
 
@@ -265,7 +268,7 @@ export class Sparring {
 
   /** Whether this one has the player in its sights right now. */
   aiming(id: number): boolean {
-    for (const [f, mind] of this.minds) if (f.id === id) return f.alive && !!f.weapon && mind.sighted > 0;
+    for (const [f, mind] of this.minds) if (f.id === id) return f.alive && !!f.weapon && mind.aimed > 0;
     return false;
   }
 
@@ -278,7 +281,7 @@ export class Sparring {
     }
     if (mind.rest > 0) mind.rest--;
     if (f.weapon) mind.carried++;
-    else mind.carried = mind.sighted = mind.burst = 0;
+    else mind.carried = mind.sighted = mind.aimed = mind.burst = 0;
     const { player } = this;
     const foe = player.alive ? player : null;
     const k = f.kart;
@@ -373,6 +376,8 @@ export class Sparring {
       case 'shield': good = this.incoming(f, 1) || (seen && range < 12 && f.hp < 70) || mind.carried > ticks(6); break;
       case 'bat': good = open && range < BAT.reach && off < BAT.halfArc; break;
     }
+    const strikes = weapon !== 'shield' && weapon !== 'landmine';
+    mind.aimed = strikes && good ? ticks(0.25) : Math.max(0, mind.aimed - 1);
     // Nobody saves an item for ever: a rough shot after a while, and later any shot, to be free for the next crate.
     if (weapon && mind.carried > ticks(10)) good ||= (open && range < 38 && off < 0.5) || mind.carried > ticks(16);
     // Saving itself does not wait for a careful aim.
@@ -390,7 +395,6 @@ export class Sparring {
       return true;
     }
     if (!good || mind.rest > 0 || mind.sighted < ticks(skill.reaction) || f.fireHeld || f.cooldown > 0) return false;
-    const strikes = weapon !== 'shield' && weapon !== 'landmine';
     if (strikes && this.world.tick < this.turn) return false;
     if (strikes) this.turn = this.world.tick + ticks(skill.pace);
     if (held) mind.burst = ticks(skill.burst);
@@ -419,11 +423,11 @@ export class Sparring {
     return false;
   }
 
-  /** Whether a rival's shot will reach this kart within so many seconds. */
+  /** Whether a shot that can hurt this kart will reach it within so many seconds. */
   private incoming(f: Fighter, seconds: number): boolean {
     const { x, y, z, vx, vz } = f.kart;
     return this.world.projectiles.some((p) => {
-      if (p.owner === f.id || !sameLevel(p.y, y + COMBAT.bodyHeight)) return false;
+      if (p.owner === f.id || allied(this.world, f, p.owner) || !sameLevel(p.y, y + COMBAT.bodyHeight)) return false;
       const [dx, dz, ux, uz] = [x - p.x, z - p.z, p.vx - vx, p.vz - vz];
       const speed = Math.hypot(ux, uz);
       const along = (dx * ux + dz * uz) / (speed || 1);

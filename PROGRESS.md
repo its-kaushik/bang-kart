@@ -46,7 +46,7 @@ The owner asked for practice to feel like a real match, with every dummy after t
 - `src/shared/combat/sparring.ts` holds the drivers, the route finder and the `SPARRING` numbers. All five hunt the player. They circle to different sides between attacks and take turns opening fire, at least `pace` seconds apart.
 - `Fighter.team` is new and used only here: karts on one side cannot hurt or burn each other or trip each other's mines. Online play never sets it.
 - `src/client/combat/practiceMatch.ts` holds the match rules, score, streaks, warnings of incoming shots and the result. It shares `MatchHud` with online play.
-- R does nothing during a match, because it would be a free repair. T, G, N, C and V are refused.
+- R does nothing during a match, because it would be a free repair. The item keys and buttons, T, G, N, C and V are refused.
 - Simulated against an unarmed player driving a fixed route, four runs of 90 seconds: 2.7 (Depot) and 1.2 (Bay) knockouts a minute on Easy, 3.3 and 3.2 on Hard.
 - Rivals do not drift, and do not steer around the player's mines.
 - Type check passes. **Not tested:** the match has not been seen in a browser, and the unit, network and browser suites have not been run since. No automated tests cover it: the owner asked for them to be removed.

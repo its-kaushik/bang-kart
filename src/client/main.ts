@@ -562,7 +562,7 @@ async function start() {
     const n = /^Digit([0-8])$/.exec(event.code)?.[1];
     if (!n || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.target instanceof HTMLInputElement || ui.menuOpen || mode !== 'practice' || !player.alive) return;
-    equip(player, n === '0' ? null : ITEM_IDS[Number(n) - 1]);
+    practice.take(n === '0' ? null : ITEM_IDS[Number(n) - 1]);
   });
   /** Every distinct geometry in the scene, seen yet or not. Constant unless something leaks. */
   const builtGeometries = () => {

@@ -72,7 +72,7 @@ export class PracticeTools {
     ITEM_IDS.forEach((id, i) => {
       const { name, power } = WEAPONS[id];
       // Number keys are handled with the rest of the development keys in main.ts.
-      const b = this.button(String(i + 1), name, () => { if (s.player.alive) equip(s.player, id); }, false);
+      const b = this.button(String(i + 1), name, () => this.take(id), false);
       if (power) b.className = 'special';
       this.items.set(id, b);
       items.append(b);
@@ -103,7 +103,8 @@ export class PracticeTools {
 
     addEventListener('keydown', (e) => {
       if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || s.busy() || e.target instanceof HTMLInputElement) return;
-      if (e.code === 'Enter' && this.match.finished) {
+      // A focused button on the result screen keeps its own Enter.
+      if (e.code === 'Enter' && this.match.finished && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.again();
       } else this.keys.get(e.code)?.();
@@ -166,9 +167,9 @@ export class PracticeTools {
     return this.sparring?.level ?? 'off';
   }
 
-  /** Off, Easy, Hard and round again. The choice is kept for the next visit. */
+  /** Off, Easy, Hard and round again. On the result screen, only between Easy and Hard. The choice is kept for the next visit. */
   private nextLevel() {
-    const next = LEVELS[(LEVELS.indexOf(this.level) + 1) % LEVELS.length];
+    const next = this.match.finished ? (this.level === 'hard' ? 'easy' : 'hard') : LEVELS[(LEVELS.indexOf(this.level) + 1) % LEVELS.length];
     try { localStorage.setItem(LEVEL_KEY, next); } catch { /* storage blocked: the choice lasts until the page closes */ }
     this.spar(next);
   }
@@ -230,6 +231,11 @@ export class PracticeTools {
     if (!b) return;
     b.lastChild!.textContent = ` Match: ${LEVEL_NAME[this.level]}`;
     b.classList.toggle('on', this.level !== 'off');
+  }
+
+  /** Hands the player an item, or empties the slot. In a match, weapons come only from crates. */
+  take(weapon: WeaponId | null) {
+    if (this.s.player.alive && !this.refused()) equip(this.s.player, weapon);
   }
 
   /** Orders and sparring do not mix: a dummy has one set of controls. */
