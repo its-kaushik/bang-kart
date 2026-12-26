@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest';
+import { Bot } from '../src/shared/bots/bot';
+import { navOf } from '../src/shared/bots/nav';
+import { botLook, botName } from '../src/shared/bots/people';
+import { BOT_LEVELS, SKILLS, type BotLevel } from '../src/shared/bots/skills';
+import { Squad } from '../src/shared/bots/squad';
+import { ROCKET, ticks, type WeaponId } from '../src/shared/combat/config';
+import { clearLine } from '../src/shared/combat/sweep';
+import type { CombatInput, World } from '../src/shared/combat/types';
+import { addFighter, createWorld, equip, NO_COMBAT_INPUT, stepWorld } from '../src/shared/combat/world';
+import { DEPOT_07 } from '../src/shared/map';
+import { MAPS } from '../src/shared/maps';
+import { cleanLook } from '../src/shared/net/looks';
+import { cleanName } from '../src/shared/net/names';
+import { unpackInput } from '../src/shared/net/rules';
+import { random } from './random';
+
+const drive = (w: World, squad: Squad, others: Map<number, CombatInput> = new Map()) => {
+  const inputs = new Map(others);
+  for (const f of w.fighters) if (!others.has(f.id)) inputs.set(f.id, unpackInput(squad.bits(f.id, w)));
+  stepWorld(w, inputs);
+};
+
+describe.each(MAPS.map((m) => [m.name, m] as const))('bots on %s', (_, map) => {
+  it('know a way from every start to every crate and pad', () => {
+    const nav = navOf(map);
+    for (const p of [...map.pickups, ...map.pads]) {
+      const route = nav.route(p.x, p.y ?? 0, p.z);
+      for (const s of map.spawns) expect(route[nav.near(s.x, s.y ?? 0, s.z)], `${p.x},${p.z} from ${s.x},${s.z}`).toBeLessThan(400);
+    }
+  });
+
+  it('fight a lively match: all collect, most score, nobody gets stuck', () => {
+    const w = createWorld(map, 5);
+    const squad = new Squad(map, random(5));
+    const levels: BotLevel[] = ['easy', 'medium', 'hard', 'easy', 'medium', 'hard', 'medium', 'hard'];
+    levels.forEach((l, i) => squad.add(addFighter(w, { name: `${l} ${i}`, at: map.spawns[i] }).id, l));
+    const still = new Map<number, number>();
+    let longest = 0;
+    let own = 0;
+    const armed = new Set<number>();
+    for (let t = 0; t < 120 * 60; t++) {
+      drive(w, squad);
+      for (const f of w.fighters) {
+        const n = f.alive && Math.hypot(f.kart.vx, f.kart.vz) < 1.5 ? (still.get(f.id) ?? 0) + 1 : 0;
+        still.set(f.id, n);
+        longest = Math.max(longest, n);
+      }
+      for (const e of w.events) {
+        if (e.type === 'pickup') armed.add(e.fighter);
+        if (e.type === 'ko' && e.attacker === e.target) own++;
+      }
+    }
+    const kos = w.fighters.map((f) => f.kos);
+    const total = kos.reduce((a, b) => a + b, 0);
+    expect(armed.size).toBe(8);
+    expect(total).toBeGreaterThan(12);
+    expect(kos.filter((k) => k > 0).length).toBeGreaterThanOrEqual(6);
+    expect(own / (total + own)).toBeLessThan(0.2);
+    expect(longest / 60).toBeLessThan(3);
+  });
+});
+
+it.each(MAPS.map((m) => [m.name, m] as const))('two bots on %s never circle a crate without reaching it', (_, map) => {
+  let longest = 0;
+  for (let seed = 0; seed < 3; seed++) {
+    const w = createWorld(map, seed);
+    const squad = new Squad(map, random(seed));
+    for (let i = 0; i < 2; i++) squad.add(addFighter(w, { name: `${i}`, at: map.spawns[i] }).id, 'medium');
+    let empty = 0;
+    for (let t = 0; t < 180 * 60; t++) {
+      drive(w, squad);
+      empty = w.fighters.some((f) => f.weapon) ? 0 : empty + 1;
+      longest = Math.max(longest, empty);
+    }
+  }
+  expect(longest / 60).toBeLessThan(15);
+});
+
+describe('difficulty', () => {
+  /** Rockets fired straight at a bot from 40 m, and how many it survived. */
+  const survived = (level: BotLevel, weapon: WeaponId | null, tries = 24) => {
+    let alive = 0;
+    let returned = 0;
+    for (let n = 0; n < tries; n++) {
+      const w = createWorld(DEPOT_07, n);
+      const squad = new Squad(DEPOT_07, random(n));
+      const foe = addFighter(w, { name: 'Shooter', at: { x: 20 - (n % 10), z: 33, yaw: -Math.PI / 2 } });
+      const bot = addFighter(w, { name: 'Bot', at: { x: -20, z: 33, yaw: Math.PI / 2 }, collects: false });
+      squad.add(bot.id, level);
+      if (weapon) equip(bot, weapon);
+      for (let t = 0; t < 120; t++) {
+        if (t === 25) {
+          equip(foe, 'rocket');
+          foe.kart.yaw = Math.atan2(bot.kart.x - foe.kart.x, bot.kart.z - foe.kart.z);
+        }
+        drive(w, squad, new Map([[foe.id, { ...NO_COMBAT_INPUT, fire: t === 26 }]]));
+        if (w.events.some((e) => e.type === 'batHit' && e.target === 'rocket')) returned++;
+      }
+      if (!bot.deaths) alive++;
+    }
+    return { alive: alive / tries, returned: returned / tries };
+  };
+  it('better bots dodge more rockets', () => {
+    const [easy, medium, hard] = (['easy', 'medium', 'hard'] as const).map((l) => survived(l, null).alive);
+    expect(easy).toBeLessThan(0.4);
+    expect(medium).toBeGreaterThan(easy);
+    expect(hard).toBeGreaterThan(0.7);
+  });
+  it('better bots bat more of them back', () => {
+    const [easy, hard] = (['easy', 'hard'] as const).map((l) => survived(l, 'bat').returned);
+    expect(easy).toBeLessThan(0.25);
+    expect(hard).toBeGreaterThan(0.6);
+  });
+});
+
+it('a shield goes up for the nearest rocket, whichever was fired first', () => {
+  const shields = (seconds: number[]) => {
+    const w = createWorld(DEPOT_07, 1);
+    const foe = addFighter(w, { name: 'Shooter', at: { x: 40, z: 33, yaw: 0 }, collects: false });
+    const me = addFighter(w, { name: 'Bot', at: { x: -20, z: 33, yaw: Math.PI / 2 }, collects: false });
+    equip(me, 'shield');
+    seconds.forEach((s, i) => w.projectiles.push({
+      id: i + 1, kind: 'rocket', owner: foe.id, x: -20 + s * ROCKET.speed, y: 1, z: 33, vx: -ROCKET.speed, vy: 0, vz: 0, age: 60, launch: ROCKET.speed,
+    }));
+    return new Bot(me.id, navOf(DEPOT_07), SKILLS.hard, { hunting: new Map(), searchedAt: -1 }, () => 0.5).step(w).fire;
+  };
+  expect(shields([0.8])).toBe(false);
+  expect(shields([0.3, 0.8])).toBe(true);
+  expect(shields([0.8, 0.3])).toBe(true);
+});
+
+describe('fairness', () => {
+  it('a rival behind a container is not shot at or followed', () => {
+    const w = createWorld(DEPOT_07, 1);
+    const squad = new Squad(DEPOT_07, random(1));
+    // Either side of the container stacks.
+    const hidden = addFighter(w, { name: 'Hidden', at: { x: -22, z: 0, yaw: 0 } });
+    const bot = addFighter(w, { name: 'Bot', at: { x: -22, z: -14, yaw: 0 }, collects: false });
+    hidden.collects = false;
+    squad.add(bot.id, 'hard');
+    equip(bot, 'rocket');
+    let shots = 0;
+    for (let t = 0; t < 40; t++) {
+      drive(w, squad, new Map([[hidden.id, NO_COMBAT_INPUT]]));
+      shots += w.events.filter((e) => e.type === 'fire').length;
+    }
+    expect(shots).toBe(0);
+  });
+  it.each(['machineGun', 'flamethrower', 'horn', 'bat', 'grenade', 'rocket'] as const)('hears a rival behind a container, but does not use a %s on it', (weapon) => {
+    let wasted = 0;
+    for (let seed = 0; seed < 5; seed++) {
+      const w = createWorld(DEPOT_07, seed);
+      const squad = new Squad(DEPOT_07, random(seed));
+      const hidden = addFighter(w, { name: 'Hidden', at: { x: -22, z: 0, yaw: 0 }, collects: false });
+      const bot = addFighter(w, { name: 'Bot', at: { x: -22, z: -11, yaw: 0 }, collects: false });
+      squad.add(bot.id, 'medium');
+      equip(bot, weapon);
+      let blocked = 0;
+      for (let t = 0; t < 120; t++) {
+        const open = clearLine(w.arena, bot.kart.x, bot.kart.y + 1, bot.kart.z, hidden.kart.x, hidden.kart.y + 1, hidden.kart.z);
+        blocked = open ? 0 : blocked + 1;
+        const input = unpackInput(squad.bits(bot.id, w));
+        // It looks a few times a second, so a shot just after losing sight is fair.
+        if (input.fire && bot.weapon && blocked > ticks(SKILLS.medium.think)) wasted++;
+        stepWorld(w, new Map([[bot.id, input], [hidden.id, NO_COMBAT_INPUT]]));
+      }
+    }
+    expect(wasted).toBe(0);
+  });
+
+  /** A bot with a machine gun pointed at a rival that is moved out of sight and back. */
+  const peekaboo = (level: BotLevel) => {
+    const w = createWorld(DEPOT_07, 1);
+    const rival = addFighter(w, { name: 'Rival', at: { x: 0, z: 33, yaw: 0 }, collects: false });
+    const me = addFighter(w, { name: 'Bot', at: { x: -20, z: 33, yaw: Math.PI / 2 }, collects: false });
+    equip(me, 'machineGun');
+    // Always the middle of the range, so it aims without error.
+    const bot = new Bot(me.id, navOf(DEPOT_07), SKILLS[level], { hunting: new Map(), searchedAt: -1 }, () => 0.5);
+    const tick = (seconds: number, each: (fire: boolean, t: number) => void = () => undefined) => {
+      for (let t = 0; t < ticks(seconds); t++) {
+        each(bot.step(w).fire, t);
+        w.tick++;
+      }
+    };
+    const show = (on: boolean) => { [rival.kart.x, rival.kart.z] = on ? [0, 33] : [22, -33]; };
+    return { bot, rival, tick, show };
+  };
+  it.each(BOT_LEVELS)('%s takes its full reaction time to shoot at a rival that comes back into view', (level) => {
+    const { tick, show } = peekaboo(level);
+    tick(2);
+    show(false);
+    tick(1);
+    show(true);
+    let first = -1;
+    tick(2, (fire, t) => { if (fire && first < 0) first = t; });
+    const { react, think } = SKILLS[level];
+    expect(first).toBeGreaterThanOrEqual(ticks(react));
+    expect(first).toBeLessThanOrEqual(ticks(react) + ticks(think) + 3);
+  });
+  it.each(BOT_LEVELS)('%s keeps its target when it comes back into view', (level) => {
+    const { bot, rival, tick, show } = peekaboo(level);
+    tick(2);
+    expect(bot['target']).toBe(rival.id);
+    show(false);
+    tick(0.5);
+    show(true);
+    tick(1, () => expect(bot['target']).toBe(rival.id));
+  });
+
+  it('the same match plays out the same way twice', () => {
+    const play = () => {
+      const w = createWorld(DEPOT_07, 9);
+      const squad = new Squad(DEPOT_07, random(9));
+      for (let i = 0; i < 4; i++) squad.add(addFighter(w, { name: `${i}`, at: DEPOT_07.spawns[i] }).id, 'medium');
+      for (let t = 0; t < 1200; t++) drive(w, squad);
+      return w.fighters.map((f) => [f.kart.x, f.kart.z, f.kos, f.hp]);
+    };
+    expect(play()).toEqual(play());
+  });
+});
+
+it('bots have names and looks a player could have, and no two share a name', () => {
+  const names: string[] = [];
+  for (let i = 0; i < 7; i++) names.push(botName(names));
+  expect(new Set(names).size).toBe(7);
+  for (const n of names) expect(cleanName(n)).toBe(n);
+  const look = botLook();
+  expect(cleanLook(look)).toEqual(look);
+});

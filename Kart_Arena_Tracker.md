@@ -212,7 +212,7 @@ Expand an area for its feature list and evidence. Source paths refer to the audi
 | Ping and connection warnings | VERIFIED | Seen in play · `src/client/net/matchHud.ts` | — |
 | Public website with working multiplayer | PARTIAL | Railway answers. The repository's homepage link, on Vercel, had no server at audit time · `DEPLOYMENT.md` | Closed by team update. Railway is official. |
 | Public matchmaking | MISSING | Not found | — |
-| Computer-driven opponents | MISSING | Practice targets only | — |
+| Computer-driven opponents | VERIFIED | Easy, Medium and Hard in rooms · `src/shared/bots/`. Practice has its own rivals · `src/shared/combat/sparring.ts` | `feature/room-bots` |
 | Spectating | MISSING | Not found | — |
 
 </details>

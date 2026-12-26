@@ -102,6 +102,14 @@
 .s-members li > div { min-width: 0; font-size: 14px; line-height: 1.2; font-weight: 600; }
 .s-members li b { display: flex; align-items: center; gap: 7px; font-size: 20px; line-height: 1.15; font-weight: 800; }
 .s-members li b > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Bots: in the lobby list, and the host's controls under it. */
+#screens .s-bot, .m-board .s-bot { background: #6a37d8; }
+.s-members li:has(.s-level) { grid-template-columns: 14px 1fr auto auto; gap: 7px; }
+.s-bots { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; }
+.s-panel .s-levels button { min-height: 0; padding-block: 7px 3px; font-size: 17px; }
+.s-panel .s-bots button { min-height: 36px; padding: 6px 7px 2px; font-size: 15px; }
+.s-panel .s-bots .s-levels { gap: 4px; }
+.s-panel .s-levels { grid-template-columns: repeat(3, 1fr); }
 .s-crown { position: relative; flex: none; display: block; width: 23px; height: 21px; }
 .s-crown svg { display: block; width: 100%; }
 #screens small, .m-board small { flex: none; padding: 2px 7px 0; border-radius: 7px; background: var(--ink); color: #fff6e3; font-size: 13px; line-height: 1.3; }

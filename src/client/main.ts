@@ -404,6 +404,8 @@ async function start() {
     create: (name) => connection.create(name, garage.equipped),
     join: (code, name) => connection.join(code, name, garage.equipped),
     practice: () => goPractice(),
+    addBots: (count, level) => connection.send('addBots', count, level),
+    botLevel: (id, level) => connection.send('botLevel', id, level),
     garage: () => garage.enter(EQUIP),
     leave: () => {
       connection.leave();

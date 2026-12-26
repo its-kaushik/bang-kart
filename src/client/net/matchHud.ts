@@ -17,7 +17,7 @@ const FEED = 5000;
 const NAME_RANGE = 70;
 
 /** What this display needs to know about a player. */
-export type Racer = Pick<MemberView, 'id' | 'slot' | 'name' | 'connected' | 'fighter'>;
+export type Racer = Pick<MemberView, 'id' | 'slot' | 'name' | 'connected' | 'fighter'> & Partial<Pick<MemberView, 'bot'>>;
 interface Match { seconds: number; members: readonly Racer[] }
 
 /** What a match adds to the combat HUD: clock, score, knockout feed, names over karts and the scoreboard. */
@@ -124,7 +124,7 @@ export class MatchHud {
   private rows(room: Match, world: Pick<World, 'fighters'>, pings: ReadonlyMap<number, number>) {
     return rank(room.members.flatMap((m) => {
       const f = world.fighters.find((o) => o.id === m.fighter);
-      return f ? [{ id: m.id, slot: m.slot, name: m.name, kos: f.kos, deaths: f.deaths, ping: pings.get(m.id) ?? 0, away: !m.connected }] : [];
+      return f ? [{ id: m.id, slot: m.slot, name: m.name, kos: f.kos, deaths: f.deaths, bot: m.bot, ping: pings.get(m.id) ?? 0, away: !m.connected }] : [];
     }));
   }
 
