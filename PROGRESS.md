@@ -18,13 +18,15 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3A, friends' night** (the sprint in `PHASE_3A.md`): the reconnect, results and online help fixes are merged and live. **The playtest with real people is still to do, and closes the phase.**
 - **Phase 3B, Build 01, manual rocket boost**: integrated, tested and merged to `main` in PR #11. Its Railway deploy failed, and the fix is in Build 02's integration. Owner playtest pending.
 - **Phase 3B, Build 02, drift boost and pads**: integrated on `feature/phase-3b-02-integration` and tested as listed in the Build 02 section below. Owner playtest pending. Since merged to `main` in PR #12.
-- **Phase 3B, Build 03, boost ramming, adrenaline and overboost**: integrated and committed on `feature/phase-3b-03-integration`, not merged or deployed. Tested as listed in the Build 03 section below. Owner playtest pending. This is the last build of 3B.1.
-- **Phase 3B, Build 04, jump, double jump and flips**: integrated and committed on `feature/phase-3b-04-integration`, not merged or deployed. Tested as listed in the Build 04 section below. Owner playtest pending. The full regression run waits until after Build 06.
-- **Phase 3B, Build 05, flight, freestyle, stunt rewards and perfect dodge**: integrated and committed on `feature/phase-3b-05-integration`, not merged or deployed. Tested as listed in the Build 05 section below. Owner playtest pending. Build 06 is not started.
-- **Phase 3B, Build 05.5, movement balancing and refinement**: prepared, nothing implemented. Two branches start from the Build 05 commit: `feature/phase-3b-055-balance` (port 5187) and `feature/phase-3b-055-geometry` (port 5188). Build 05 stays on port 5186 for comparison. The starting points are "Balance, measured but not changed" and "Invisible walls" in the Build 05 section.
+- **Phase 3B, Build 03, boost ramming, adrenaline and overboost**: integrated on `feature/phase-3b-03-integration`, and released with Build 05.5. Tested as listed in the Build 03 section below. Owner playtest pending. This is the last build of 3B.1.
+- **Phase 3B, Build 04, jump, double jump and flips**: integrated on `feature/phase-3b-04-integration`, and released with Build 05.5. Tested as listed in the Build 04 section below. Owner playtest pending. The full regression run was done for Build 05.5.
+- **Phase 3B, Build 05, flight, freestyle, stunt rewards and perfect dodge**: integrated on `feature/phase-3b-05-integration`, and released with Build 05.5. Tested as listed in the Build 05 section below. Owner playtest pending. Build 06 is not started.
+- **Phase 3B, Build 05.5, movement balance and collision geometry**: integrated on `feature/phase-3b-055-integration` and prepared for release to `main` and Railway with Builds 03 to 05. Tested as listed in the Build 05.5 section below. Owner playtest pending. Build 06 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
+
+Playtest Build 05.5 with a friend. Judge whether 1.5 seconds of thrust is enough, whether a fourth repeat paying nothing reads as a rule or a bug, whether people hide in the palm fort, and whether landing on the double containers feels right. Do not start Build 06 before the owner asks.
 
 Playtest Build 05 with a friend: tap **Q**, hold **E**, lift the nose with **S**, and roll with **Shift + A/D**. Judge whether flying everywhere beats driving, whether everyone hops for fuel, the 0.08 second dodge, and the invisible walls above double containers. Do not start Build 06 before the owner asks.
 
@@ -47,6 +49,57 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3B · Build 05.5 · Balance and collision geometry (2026-12-26)
+
+Both agents' uncommitted work, combined on `aff12c8`. `origin/main` had nothing newer than that. `relief.ts`, `combat/world.ts` and `tests/flight.test.ts` were changed by both, in different places, and merged without conflicts. Details are in the [balance](phase-3b55/BALANCE-HANDOFF.md) and [geometry](phase-3b55/GEOMETRY-HANDOFF.md) handoffs. `PROTOCOL` is now 7 and both maps are at revision 3, so deploy client and server together.
+
+### Values in force
+
+All in `src/shared/balance.ts`. `KART_BALANCE=build05` plays the old ones, on a dev server only.
+
+| | Build 05 | Build 05.5 |
+| --- | --- | --- |
+| Fuel for thrust in the air | 37.5 a second | 45 a second |
+| Full thrust allowance | 2 s | 1.5 s |
+| Allowance comes back | All at once on landing | Evenly over 1.5 s on the ground |
+| Same trick in a row | Always 100% | 100, 50, 25, then 0% |
+| Stunt fuel | No limit | 25 within any 5 s |
+| Perfect dodge: rocket was due to hit within | 0.25 s | 0.34 s, still +15 |
+
+Front flips and backflips are different tricks. Left and right rolls are the same one.
+
+### Changed in integration
+
+- **The stunt card gives the real reason for no fuel**: "Tank full", "Repeated trick" or "Stunt reward limit reached", from the server's event. The trick is celebrated either way. `capped` in that event is now true only when the limit, and not a full tank, held the fuel back. What is paid did not change.
+- **The AIR gauge stays after a landing** while the allowance comes back, says "Recharging", and leaves when it is full. On the ground it shows only that bar, because E is the ordinary boost there and the tank has its own meter.
+- **Browser tests could not load `balance.ts`**, because `import.meta.env` does not exist outside Vite. Fixed.
+- **`tests/net/ramLines.test.ts`** drove a circle that brushed the lighthouse rocks. Their edge moved by about 0.3 m, so the kart now passes over an energy pad while its player is away. The test takes that pad into account, and still fails if coming back itself gives fuel.
+
+### Tests
+
+| Check | State |
+| --- | --- |
+| Type check, production build, and a build from only the committed files Docker receives | Pass |
+| 1,537 unit and 138 network tests | Pass on GitHub |
+| Browser suite, 207 tests, headless Chrome, one worker, production build | All pass, but not in one run. The first run of 195 had 26 failures and the laptop slept through part of it. The 16 files with a failure, or that ran near the sleep, were then run again: 145 of 145 |
+| What those failures were | One real bug, the HUD overlap below. Five tests that had not kept up with Builds 04 to 05.5, one that mistook grenades for drift releases, two stopped by the port chosen for the test server, and the rest timeouts from the sleep |
+| A real Build 05 page against this server | Refused, and told to refresh |
+| Eight karts boosting at once, on this Mac | 60 FPS. Server tick 0.08 ms median, 0.25 ms p99 |
+
+- **Help card and practice panel overlapped** on laptop screens, by up to 78 px at 1440 by 789, since the card grew in Builds 04 and 05. Its smaller versions now start sooner. Checked at 17 window sizes, and the test covers 15 instead of 3.
+- **Drift releases heard are releases made.** One run heard 13 where 11 were paid. Kart by kart, over seven runs on Builds 05 and 05.5, every release matched the server's events. The other two were grenades from a crate, which share the sound. Nothing was played twice, and no prediction or replay was involved: rivals' drifts are read only from snapshots. The test now tells the two apart and wants the exact number for each rival.
+
+### Known
+
+- Sloping roofs and rocks are flat steps, up to about 0.8 m off. The reefs are about 1.5 m too tall at the rim. Gaps narrower than a kart between props are filled.
+- A double jump from a stacked roof meets the flight ceiling 1.9 m up and is cut short.
+- The camera can pass through the bell, its beam and the gantry brace.
+- Rewards of 7.5 or 3.75 are rounded on the card, so 15 + 8 + 3 can show for 25.
+- A nonstop flyer is still in the air for about 80% of the time, and few weapons reach it.
+- The outer walls look 1 m tall and hold at every height, with nothing to show it.
+- Dedicated recordings are still missing for most jump, flight and stunt sounds. Existing ones stand in.
+- Build 06 needs a second control byte for F, and so another `PROTOCOL`.
 
 ## Phase 3B · Build 05 · Flight, stunts and perfect dodge (2026-12-25)
 
@@ -71,7 +124,7 @@ Added in integration: `e2e/flightMatch.spec.ts`, a `demo` scene in `phase-3b5/fi
 
 Not run: the full suites, by instruction. Not judged by a person: feel and sound. Not tested on a real network.
 
-### Balance, measured but not changed
+### Balance, measured but not changed (since addressed in Build 05.5)
 
 Simulated with simple scripted pilots on open ground, so these show direction rather than exact numbers.
 
@@ -80,7 +133,7 @@ Simulated with simple scripted pilots on open ground, so these show direction ra
 - **Few weapons reach a flying kart.** From the ground, rocket, machine gun and flamethrower hit karts up to about 1 m, and the grenade up to about 2.5 m. That script was above 1.7 m for about half the time.
 - **Perfect dodge is narrow at every range.** It pays for about 5 ticks (0.08 s), 10 to 14 ticks before impact, from 15 to 60 m. Closer than 15 m it is all but impossible. Delay does not shrink it, because the page runs ahead of the server, but it shortens the warning: a rocket from 30 m is seen about 34 ticks ahead at 0 ms, 27 at 100 ms and 21 at 200 ms. Expect it to be mostly luck. `DODGE.window` makes it wider.
 
-### Invisible walls
+### Invisible walls (since fixed in Build 05.5, apart from the outer walls)
 
 - **Depot 07**: the eight double containers stop a kart up to the 7.1 m ceiling, 1.9 m above their visible top. This is the one players will notice. Suggested: make their roofs `land`.
 - **Bellshot Bay**: the lighthouse, palm fort, fish market and dry dock do the same for 2.7 m above their 7.7 m collision height. Their models may be taller in places.
