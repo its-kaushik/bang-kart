@@ -147,25 +147,25 @@ test('a rocket knockout scores once, on both screens, and the target comes back'
   await arm(a, a, 'rocket');
   await a.page.bringToFront();
   await a.page.keyboard.press('Space');
-  for (const c of [a, b]) await expect(c.page.locator('.m-feed li')).toHaveCount(1);
-  await expect(a.page.locator('.m-feed li')).toContainText('Ravi');
-  await expect(a.page.locator('.m-feed li')).toContainText('Mia');
-  await expect(a.page.locator('.m-score')).toContainText('1');
+  for (const c of [a, b]) await expect(c.page.locator('#match .m-feed li')).toHaveCount(1);
+  await expect(a.page.locator('#match .m-feed li')).toContainText('Ravi');
+  await expect(a.page.locator('#match .m-feed li')).toContainText('Mia');
+  await expect(a.page.locator('#match .m-score')).toContainText('1');
   await expect.poll(async () => (await b.fighter()).alive, { timeout: 6000 }).toBe(true);
   for (const c of [a, b]) {
     expect(await c.fighter(await a.you())).toMatchObject({ kos: 1, deaths: 0, hp: 100 });
     expect(await c.fighter(await b.you())).toMatchObject({ kos: 0, deaths: 1, hp: 100 });
   }
   // Everyone's knockouts are always on screen.
-  for (const c of [a, b]) await expect(c.page.locator('.m-standings li')).toHaveText(['1Ravi1', '2Mia0']);
+  for (const c of [a, b]) await expect(c.page.locator('#match .m-standings li')).toHaveText(['1Ravi1', '2Mia0']);
   // Scoreboard on Tab, for as long as it is held.
   await b.page.bringToFront();
   await b.page.keyboard.down('Tab');
-  await expect(b.page.locator('.m-board')).toBeVisible();
-  await expect(b.page.locator('.m-board tbody tr')).toContainText(['Ravi', 'Mia']);
-  await expect(b.page.locator('.m-board tr.you')).toContainText('Mia');
+  await expect(b.page.locator('#match .m-board')).toBeVisible();
+  await expect(b.page.locator('#match .m-board tbody tr')).toContainText(['Ravi', 'Mia']);
+  await expect(b.page.locator('#match .m-board tr.you')).toContainText('Mia');
   await b.page.keyboard.up('Tab');
-  await expect(b.page.locator('.m-board')).toBeHidden();
+  await expect(b.page.locator('#match .m-board')).toBeHidden();
   await finish([a, b]);
 });
 
@@ -257,7 +257,7 @@ test('two rooms run side by side without touching', async ({ browser }) => {
     const s = await c.state();
     expect(s.fighters.map((f: any) => f.name).sort()).toEqual(['Kabir', 'Zoya']);
     expect(s.fighters.every((f: any) => f.hp === 100 && !f.deaths && !f.kos)).toBe(true);
-    await expect(c.page.locator('.m-feed li')).toHaveCount(0);
+    await expect(c.page.locator('#match .m-feed li')).toHaveCount(0);
   }
   await finish([...one.all, ...two.all]);
 });
@@ -321,7 +321,7 @@ test('a whole match: countdown, timer, winner, clean rematch, back to the lobby'
   // Nobody moves before the countdown is over.
   await a.hold({ throttle: true });
   await a.playing(60);
-  await expect(a.page.locator('.m-count')).toHaveText(/[123]/);
+  await expect(a.page.locator('#match .m-count')).toHaveText(/[123]/);
   const early = await a.fighter();
   expect(Math.hypot(early.kart.vx, early.kart.vz)).toBe(0);
   await Promise.all([a.playing(), b.playing()]);
@@ -330,7 +330,7 @@ test('a whole match: countdown, timer, winner, clean rematch, back to the lobby'
   await arm(a, a, 'rocket');
   await a.tap();
   await expect.poll(async () => (await b.fighter()).deaths).toBe(1);
-  await expect(b.page.locator('.m-clock.late')).toBeVisible();
+  await expect(b.page.locator('#match .m-clock.late')).toBeVisible();
 
   await expect(a.page.getByRole('heading', { name: 'You win!' })).toBeVisible({ timeout: 14_000 });
   await expect(b.page.getByRole('heading', { name: 'Ravi wins' })).toBeVisible();
@@ -346,7 +346,7 @@ test('a whole match: countdown, timer, winner, clean rematch, back to the lobby'
     expect(s.tick).toBeLessThan(180);
     for (const f of s.fighters) expect(f).toMatchObject({ kos: 0, deaths: 0, hp: 100, weapon: null, alive: true });
     expect([s.projectiles, s.mines, s.fires]).toEqual([[], [], []]);
-    await expect(c.page.locator('.m-feed li')).toHaveCount(0);
+    await expect(c.page.locator('#match .m-feed li')).toHaveCount(0);
   }
   await a.page.keyboard.press('Escape');
   await a.page.getByRole('button', { name: 'All to lobby' }).click();
