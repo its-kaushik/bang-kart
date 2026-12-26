@@ -20,8 +20,8 @@ export const horn: Weapon = {
       const [dx, dz] = [tx - x, tz - z];
       const d = Math.hypot(dx, dz);
       if (d - size > H.range) return null;
-      // The wave spreads as far up and down as it does sideways. On a flat map everything is within it.
-      if (world.arena.relief && Math.abs(ty - mouth) > Math.max(2, d * Math.tan(H.halfAngle))) return null;
+      // The wave spreads as far up and down as it does sideways.
+      if (Math.abs(ty - mouth) > Math.max(2, d * Math.tan(H.halfAngle))) return null;
       if (d < 1e-6) return { dx: Math.sin(yaw), dz: Math.cos(yaw), d };
       const cover = Math.asin(Math.min(1, size / d));
       if (Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw)) > H.halfAngle + cover) return null;

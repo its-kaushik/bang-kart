@@ -1,8 +1,9 @@
-import { floorAt, fallTo, hug, mineLift, sameLevel, slopeAt } from '../relief';
+import type { KartState } from '../kart';
+import { floorAt, fallTo, hug, mineLift, slopeAt } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, ROCKET as R, ticks } from './config';
 import { allied, explode, fighterById } from './damage';
-import { createHit, exposed, sweepCircle, sweepCover } from './sweep';
+import { createHit, exposed, inBody, sweepCircle, sweepCover } from './sweep';
 import type { Arena, Fighter, Mine, Projectile, World } from './types';
 import { ROCKET_LIFE, ROCKET_SAFE } from './weapons/rocket';
 import { throwGrenade } from './weapons/grenade';
@@ -12,19 +13,21 @@ const FUSE = ticks(G.fuse);
 const ARMED = ticks(L.armTime);
 const MINE_LIFE = ticks(L.life);
 
+/** When a shot meets a kart's hit volume this tick, from 0 to 1, or -1. Karts have already moved, so step them back to where they started it. */
+export function meetsBody(p: Projectile, k: KartState, radius: number): number {
+  const { dt } = SIM;
+  const t = sweepCircle(p.x - (k.x - k.vx * dt), p.z - (k.z - k.vz * dt), (p.vx - k.vx) * dt, (p.vz - k.vz) * dt, radius);
+  return t >= 0 && inBody(p.y + p.vy * dt * t, k.y - k.vy * dt * (1 - t)) ? t : -1;
+}
+
 /** Earliest kart met this tick, allowing for the kart's own movement. Returns its time or -1. */
 function sweepKarts(world: World, p: Projectile, radius: number, limit: number, found: { fighter: Fighter | null }) {
-  const { dt } = SIM;
   let best = -1;
   found.fighter = null;
   for (const f of world.fighters) {
     if (!f.alive || f.id === p.owner) continue;
-    const k = f.kart;
-    // Karts have already moved this tick, so step them back to where they started it.
-    const t = sweepCircle(p.x - (k.x - k.vx * dt), p.z - (k.z - k.vz * dt), (p.vx - k.vx) * dt, (p.vz - k.vz) * dt, radius);
+    const t = meetsBody(p, f.kart, radius);
     if (t < 0 || t > limit || (best >= 0 && t >= best)) continue;
-    const above = p.y + p.vy * dt * t - k.y;
-    if (above > COMBAT.kartHeight || above < -0.3) continue;
     best = t;
     found.fighter = f;
   }
@@ -32,17 +35,24 @@ function sweepKarts(world: World, p: Projectile, radius: number, limit: number, 
 }
 const found: { fighter: Fighter | null } = { fighter: null };
 
-/** Returns false once the rocket is gone. */
-function stepRocket(world: World, p: Projectile): boolean {
+/** What cover does to a rocket this tick: how far it gets, from 0 to 1, and `go` to move it that far or less. */
+export function flyRocket(arena: Arena, p: Projectile) {
   const { dt } = SIM;
   // Rockets skim whatever they were fired along, so they climb and descend ramps. Off an edge they fly level.
-  p.y = hug(world.arena, p.x, p.y, p.z, R.height);
-  const blocked = sweepCover(world.arena, p.x, p.y, p.z, p.vx * dt, 0, p.vz * dt, R.radius, hit);
-  const wall = hit.t;
-  const t = sweepKarts(world, p, COMBAT.hitRadius, wall, found);
-  const end = t >= 0 ? t : wall;
-  p.x += p.vx * dt * end;
-  p.z += p.vz * dt * end;
+  p.y = hug(arena, p.x, p.y, p.z, R.height);
+  const blocked = sweepCover(arena, p.x, p.y, p.z, p.vx * dt, 0, p.vz * dt, R.radius, hit);
+  const go = (share: number) => {
+    p.x += p.vx * dt * share;
+    p.z += p.vz * dt * share;
+  };
+  return { blocked, end: hit.t, go };
+}
+
+/** Returns false once the rocket is gone. */
+function stepRocket(world: World, p: Projectile): boolean {
+  const { blocked, end, go } = flyRocket(world.arena, p);
+  const t = sweepKarts(world, p, COMBAT.hitRadius, end, found);
+  go(t >= 0 ? t : end);
   p.age++;
   if (t < 0 && !blocked && p.age < ROCKET_LIFE) return true;
   explode(world, p.x, p.y, p.z, {
@@ -143,7 +153,7 @@ function slideMine(world: World, m: Mine) {
   const speed = Math.hypot(m.vx, m.vz);
   if (speed === 0) return;
   const { dt } = SIM;
-  const blocked = sweepCover(world.arena, m.x, m.y + mineLift(world.arena), m.z, m.vx * dt, 0, m.vz * dt, 0.35, hit);
+  const blocked = sweepCover(world.arena, m.x, m.y + mineLift(world.arena, m.y), m.z, m.vx * dt, 0, m.vz * dt, 0.35, hit);
   m.x += m.vx * dt * hit.t;
   m.z += m.vz * dt * hit.t;
   const keep = blocked ? 0 : Math.max(0, 1 - (MINE_DRAG * dt) / speed);
@@ -162,7 +172,9 @@ export function stepMines(world: World) {
     }
     if (m.age >= ARMED) {
       for (const f of world.fighters) {
-        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft) || !sameLevel(f.kart.y, m.y) || allied(world, f, m.owner)) continue;
+        if (!f.alive || f.protection > 0 || (f.id === m.owner && !m.ownerLeft) || allied(world, f, m.owner)) continue;
+        const above = f.kart.y - m.y;
+        if (above > L.triggerHeight || above < -COMBAT.kartHeight) continue;
         const { x, z, vx, vz } = f.kart;
         const [ex, ez] = [vx * SIM.dt, vz * SIM.dt];
         // Both may be moving.

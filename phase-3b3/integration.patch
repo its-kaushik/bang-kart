@@ -1,0 +1,368 @@
+diff --git b/e2e/ramView.spec.ts b/e2e/ramView.spec.ts
+new file mode 100644
+index 0000000..9f573c9
+--- /dev/null
++++ b/e2e/ramView.spec.ts
+@@ -0,0 +1,104 @@
++import { expect, test, type Page } from '@playwright/test';
++import { begin, finish, gather } from './online';
++
++/* eslint-disable @typescript-eslint/no-explicit-any */
++declare const kartDev: any;
++test.setTimeout(75_000);
++
++/** Notes every one-shot sound, and everything the meter, the gauge and the reward notices said. */
++const listen = (page: Page) => page.evaluate(() => {
++  const w = window as any;
++  w.heard = []; w.said = [];
++  const { audio } = kartDev, effect = audio.effect;
++  audio.effect = function (key: string, at: any, shape: any) { w.heard.push({ key, far: !!at }); return effect.apply(this, [key, at, shape]); };
++  const look = () => {
++    const seen = (s: string) => [...document.querySelectorAll<HTMLElement>(`#hud ${s}`)].filter((e) => e.offsetParent).map((e) => e.textContent!.trim());
++    for (const s of [...seen('.heat.on'), ...seen('.rewards .on'), ...seen('.boost .wait').map((n) => n && `locked ${n}`)]) if (s && !w.said.includes(s)) w.said.push(s);
++    requestAnimationFrame(look);
++  };
++  look();
++});
++const told = (page: Page): Promise<{ heard: { key: string; far: boolean }[]; said: string[] }> => page.evaluate(() => ({ heard: (window as any).heard, said: (window as any).said }));
++const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/ram-${name}.png` });
++
++test.describe('practice', () => {
++  const problems: string[] = [];
++  test.beforeEach(async ({ page }) => {
++    problems.length = 0;
++    page.on('pageerror', (e) => problems.push(e.message));
++    page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
++    await page.goto('/?practice&map=depot-07');
++    await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
++    await listen(page);
++  });
++  test.afterEach(() => expect(problems).toEqual([]));
++
++  test('a held E goes into overboost, overheats, counts down and comes back', async ({ page }) => {
++    await page.evaluate(() => { kartDev.place(-44, 34, Math.PI / 2); kartDev.script((t: number) => ({ throttle: true, brake: false, steer: t > 90 ? 0.6 : 0, handbrake: false, boost: t < 480 })); });
++    await page.waitForFunction(() => kartDev.state().boosting === 3 && kartDev.state().heat > 60, null, { timeout: 10_000 });
++    await shot(page, 'overboost');
++    await page.waitForFunction(() => kartDev.state().overheat > 0 && kartDev.state().overheat < 260);
++    await shot(page, 'overheated');
++    await page.waitForFunction(() => kartDev.state().overheat === 0, null, { timeout: 8000 });
++    await page.waitForTimeout(500);
++    await shot(page, 'ready');
++    const { said } = await told(page);
++    console.log('practice heat:', JSON.stringify(said));
++    expect(said).toContain('Overheated 5');
++    for (const n of [5, 4, 3, 2, 1]) expect(said).toContain(`locked ${n}`);
++    expect(said.some((s) => /ready/i.test(s))).toBe(true);
++  });
++
++  test('ramming a dummy shows one hit and pays once', async ({ page }) => {
++    await page.evaluate(() => { kartDev.pose(0, -8, 31, 0); kartDev.place(-30, 31, Math.PI / 2); kartDev.script((t: number) => ({ throttle: t < 130, brake: false, steer: 0, handbrake: false, boost: t < 130 })); });
++    await page.waitForFunction(() => (window as any).said.some((s: string) => /RAM/i.test(s)), null, { timeout: 6000 });
++    await shot(page, 'hit');
++    await page.waitForTimeout(1200);
++    const { said, heard } = await told(page);
++    console.log('practice ram:', JSON.stringify({ said, heard: heard.map((h) => h.key) }));
++    expect(said.filter((s) => /RAM/i.test(s))).toEqual([expect.stringMatching(/^\+15\s*RAM$/i)]);
++  });
++});
++
++test('online: both sides see a ram once, and only the attacker is told of the fuel', async ({ browser }) => {
++  const { all: [a, b] } = await gather(browser, ['Ravi', 'Mia']);
++  await begin([a, b]);
++  await a.dev({ do: 'place', member: await a.you(), x: -36, z: 31, yaw: Math.PI / 2 });
++  await a.dev({ do: 'place', member: await b.you(), x: -12, z: 31, yaw: 0 });
++  await expect.poll(async () => Math.abs((await b.fighter()).kart.x + 12)).toBeLessThan(0.5);
++  await expect.poll(async () => Math.abs((await a.fighter()).kart.x + 36)).toBeLessThan(0.5);
++  await listen(a.page);
++  await listen(b.page);
++  await a.page.evaluate(() => { let from = 0; kartDev.online.script((t: number) => { from ||= t; return { throttle: t - from < 100, boost: t - from < 100 }; }); });
++  await a.page.waitForFunction(() => (window as any).said.some((s: string) => /RAM/i.test(s)), null, { timeout: 8000 });
++  await a.page.waitForTimeout(1200);
++  await a.hold(null);
++  const [mine, theirs] = [await told(a.page), await told(b.page)];
++  console.log('online ram:', JSON.stringify({ mine: mine.said, theirs: theirs.said, heardA: mine.heard.map((h) => h.key), heardB: theirs.heard.map((h) => h.key) }));
++  expect(mine.said.filter((s) => /RAM/i.test(s))).toHaveLength(1);
++  expect(theirs.said).toEqual([]);
++  for (const { heard } of [mine, theirs]) expect(heard.filter((h) => h.key === 'bump')).toHaveLength(1);
++  await finish([a, b]);
++});
++
++test('online: a rival sees and hears an overboost, without the personal notices', async ({ browser }) => {
++  const { all: [a, b] } = await gather(browser, ['Ravi', 'Mia']);
++  await begin([a, b]);
++  await a.dev({ do: 'place', member: await a.you(), x: -44, z: 34, yaw: Math.PI / 2 });
++  await a.dev({ do: 'place', member: await b.you(), x: -30, z: 26, yaw: 0 });
++  await listen(a.page);
++  await listen(b.page);
++  await a.page.evaluate(() => { let from = 0; kartDev.online.script((t: number) => { from ||= t; const n = t - from; return { throttle: true, boost: n < 480, steer: n > 60 ? 1 : 0 }; }); });
++  await expect.poll(async () => (await b.state()).fighters.some((f: any) => f.kart.boosting === 3), { timeout: 12_000, intervals: [50] }).toBe(true);
++  await shot(b.page, 'rival-overboost');
++  await expect.poll(async () => (await a.fighter()).kart.overheat, { timeout: 8000, intervals: [50] }).toBeGreaterThan(0);
++  await expect.poll(async () => (await a.fighter()).kart.overheat, { timeout: 8000, intervals: [50] }).toBe(0);
++  await a.page.waitForTimeout(500);
++  const [mine, theirs] = [await told(a.page), await told(b.page)];
++  console.log('online heat:', JSON.stringify({ mine: mine.said, theirs: theirs.said, heardB: theirs.heard.map((h) => h.key) }));
++  expect(mine.said).toContain('Overheated 5');
++  // Which of them depends on whether any fuel came back.
++  expect(mine.said.some((s) => /^(Boost ready!|Cooled\. No fuel)$/.test(s))).toBe(true);
++  expect(theirs.said).toEqual([]);
++  await finish([a, b]);
++});
+diff --git a/src/client/audio/gameAudio.ts b/src/client/audio/gameAudio.ts
+index fa60e87..bfc7c08 100644
+--- a/src/client/audio/gameAudio.ts
++++ b/src/client/audio/gameAudio.ts
+@@ -136,6 +136,8 @@ export class GameAudio {
+ 
+   /** Call once after each tick. */
+   tick() {
++    // First, because a ram stands in for the bump of the same contact.
++    for (const e of this.world.events) if (e.type === 'ram') this.ram(e);
+     for (const e of this.world.events) this.hear(e);
+     for (const f of this.world.fighters) {
+       const r = this.rig(f);
+@@ -161,6 +163,7 @@ export class GameAudio {
+     switch (e.type) {
+       case 'pickup': this.play('crate_pickup', this.at(e.fighter), { range: 18 }); break;
+       case 'padTaken': this.padTaken(this.world.pads[e.pad].kind, e.fighter); break;
++      case 'boostReward': if (e.fighter === me) this.rewarded(e.reason, e.fuel); break;
+       case 'padReady': this.padReady(this.world.pads[e.pad].kind, this.world.pads[e.pad]); break;
+       case 'pickupReady': {
+         const p = this.world.pickups.find((o) => o.id === e.pickup);
+diff --git a/src/client/combat/combatView.ts b/src/client/combat/combatView.ts
+index 1123b23..95dd164 100644
+--- a/src/client/combat/combatView.ts
++++ b/src/client/combat/combatView.ts
+@@ -18,8 +18,12 @@ import type { ChaseCamera } from '../chaseCamera';
+ import { DriftFx } from '../drift/driftFx';
+ import { SpeedLines } from '../drift/speedLines';
+ import { Drifts } from '../drift/view';
++import { HeatFx, rattleOf } from '../heat/heatFx';
++import { readHeat, type HeatView } from '../heat/view';
+ import { BoostPads } from '../pads/pads';
+ import { readPads } from '../pads/view';
++import { RamFx } from '../ram/ramFx';
++import { severityOf, shakeOf } from '../ram/view';
+ import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
+ import { layFlat } from '../geometry';
+ import { KartView } from '../kartView';
+@@ -109,6 +113,8 @@ export class CombatView {
+   private drift: DriftFx;
+   private lines: SpeedLines;
+   private pads: BoostPads;
++  private rams: RamFx;
++  private heat: HeatFx;
+   /** Trails and knockout effects for every kart here. */
+   readonly flair: FlairKit;
+   private trails = new Map<number, Trail>();
+@@ -126,6 +132,8 @@ export class CombatView {
+     this.drift = new DriftFx(scene, this.flair);
+     this.lines = new SpeedLines(scene);
+     this.pads = new BoostPads(scene, this.flair, (x, y, z) => slopeAt(world.arena, x, y, z));
++    this.rams = new RamFx(this.flair);
++    this.heat = new HeatFx(this.flair);
+     this.sync();
+     this.crates = new Crates(scene, world.pickups, graphics);
+     const mesh = (make: () => Mesh) => () => {
+@@ -203,6 +211,8 @@ export class CombatView {
+     this.crates.place(this.world.pickups);
+     this.pads.clear();
+     this.drift.clear();
++    this.rams.clear();
++    this.heat.clear();
+     this.leans.clear();
+   }
+ 
+@@ -223,8 +233,12 @@ export class CombatView {
+ 
+   /** What the sounds need to know. Someone who has just left has nothing equipped. */
+   flairOf(f: Fighter) {
+-    const kart = this.views.get(f.id)?.kart, drift = this.drifts.of(f.id);
+-    return { trail: kart?.flair.trail ?? 'none', elimination: kart?.flair.elimination ?? 'standard', boost: kart && f.alive ? clamp(this.boost(f) || 0, 0, 1) : 0, drift };
++    const kart = this.views.get(f.id)?.kart, drift = this.drifts.of(f.id), heat = this.heatOf(f);
++    return { trail: kart?.flair.trail ?? 'none', elimination: kart?.flair.elimination ?? 'standard', boost: kart && f.alive ? clamp(this.boost(f) || 0, 0, 1) : 0, drift, heat };
++  }
++
++  private heatOf(f: Fighter): HeatView | null {
++    return f.alive ? readHeat(this.driving(f)) : null;
+   }
+ 
+   /** Builds the shaders of these effects before play, so the first one does not stall. Building a new one ends any that are running. */
+@@ -244,6 +258,8 @@ export class CombatView {
+     this.shows.delete(id);
+     this.drift.drop(id);
+     this.drifts.drop(id);
++    this.rams.drop(id);
++    this.heat.drop(id);
+   }
+ 
+   /** The trail this kart should have, refitted after a change of look. */
+@@ -308,6 +324,8 @@ export class CombatView {
+     this.shows.clear();
+     this.drift.clear();
+     this.drifts.clear();
++    this.rams.clear();
++    this.heat.clear();
+     this.lines.clear();
+     this.pads.clear();
+     this.flair.clear();
+@@ -403,7 +421,7 @@ export class CombatView {
+     const view = (id: number) => this.views.get(id)!;
+     const fighter = (id: number) => fighterById(world, id)!;
+     // Someone may have left while their last events were on the way.
+-    const about = 'fighter' in e ? [e.fighter] : 'target' in e ? [e.target] : e.type === 'bump' ? [e.a, e.b] : [];
++    const about = 'fighter' in e ? [e.fighter] : e.type === 'ram' ? [e.attacker, e.target] : 'target' in e ? [e.target] : e.type === 'bump' ? [e.a, e.b] : [];
+     if (about.some((id) => !this.views.has(id as number))) return;
+     switch (e.type) {
+       case 'pickup': {
+@@ -555,6 +573,17 @@ export class CombatView {
+           for (const id of [e.a, e.b]) view(id).kart.hit(e.speed);
+         }
+         break;
++      case 'ram': {
++        const mine = e.attacker === me.id || e.target === me.id, strength = severityOf(e);
++        if (!this.rams.play(e, mine, fighter(e.attacker).kart)) break;
++        view(e.target).kart.jolt(e.nx, e.nz, strength);
++        view(e.attacker).kart.jolt(-e.nx, -e.nz, strength * (e.mutual ? 1 : 0.45));
++        this.shake.add(shakeOf(e, me.id, Math.hypot(e.x - me.kart.x, e.z - me.kart.z)));
++        break;
++      }
++      case 'boostReward':
++        if (e.fighter === me.id) this.hud.rewarded(e.reason, e.fuel / BOOST.tank);
++        break;
+       case 'weaponEmpty':
+         break;
+     }
+@@ -578,13 +607,18 @@ export class CombatView {
+       }
+       const view = this.views.get(f.id)!;
+       view.kart.calm = this.calm.matches;
++      const heat = this.heatOf(f);
++      view.kart.rattle = rattleOf(heat);
+       const was = this.leans.get(f.id) ?? 0;
+       const slope = was + (this.slopeOf(shown) - was) * damp(14, dt);
+       this.leans.set(f.id, slope);
+       view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time, { floor: this.floor, slope });
+       const drift = this.drifts.update(f.id, this.driving(f), f.alive);
+       this.trailOf(f, view.kart).update(dt, shown, this.flairOf(f).boost);
+-      if (f.alive) this.drift.update(dt, f.id, shown, view.kart.bodyId, drift, f === this.me, slope);
++      if (!f.alive) continue;
++      this.drift.update(dt, f.id, shown, view.kart.bodyId, drift, f === this.me, slope);
++      this.rams.update(dt, f.id, shown, view.kart.bodyId, f === this.me, slope);
++      this.heat.update(dt, f.id, shown, view.kart.bodyId, heat, f === this.me, slope);
+     }
+     const mine = this.drifts.of(this.me.id);
+     this.chase.boost = this.flairOf(this.me).boost;
+@@ -593,6 +627,7 @@ export class CombatView {
+     this.pads.update(readPads(world), dt, this.chase.camera.position);
+     this.flair.update(dt, this.chase.camera.position);
+     this.drift.frame(dt);
++    this.rams.frame(dt);
+     this.crates.update(world.pickups, dt, time);
+ 
+     const back = (1 - alpha) * SIM.dt;
+@@ -657,7 +692,7 @@ export class CombatView {
+     const { camera } = this.chase;
+     const e = camera.matrixWorld.elements;
+     this.shake.apply(camera, dt);
+-    this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt, this.drifts.of(this.me.id));
++    this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt, this.drifts.of(this.me.id), this.heatOf(this.me), !!this.inputs.get(this.me.id)?.boost);
+   }
+ }
+ 
+diff --git a/src/client/drift/view.ts b/src/client/drift/view.ts
+index b87f712..2e8a25d 100644
+--- a/src/client/drift/view.ts
++++ b/src/client/drift/view.ts
+@@ -29,7 +29,8 @@ const LENGTHS = DRIFT.tiers.map((t) => Math.round(t.boost * SIM.tickRate));
+ export const readDrift: ReadDrift = (k, was) => {
+   // The shortest boost that could still have this long to go, or the one already showing.
+   const fits = k.burst ? LENGTHS.findIndex((n) => k.burst <= n) + 1 || LENGTHS.length : 0;
+-  const burst = (k.burst ? Math.max(was, fits) : 0) as Tier;
++  // While overheated its clock runs without any thrust, so there is nothing to show unless it outlasts the lock.
++  const burst = (k.burst && !k.overheat ? Math.max(was, fits) : 0) as Tier;
+   return {
+     sliding: isDrifting(k), tier: driftTier(k) as Tier, toNext: driftProgress(k),
+     burst, firing: k.boosting === 2, left: burst ? Math.min(1, k.burst / LENGTHS[burst - 1]) : 0,
+diff --git a/src/client/heat/view.ts b/src/client/heat/view.ts
+index 358c364..0e0ca1f 100644
+--- a/src/client/heat/view.ts
++++ b/src/client/heat/view.ts
+@@ -1,5 +1,8 @@
++import { heatShare, lockoutLeft } from '../../shared/boost';
++import { quickRecovery } from '../../shared/combat/rewards';
+ import type { Fighter } from '../../shared/combat/types';
+ import type { KartState } from '../../shared/kart';
++import { OVERBOOST } from '../../shared/tuning';
+ 
+ /** What the screen and the speakers need to know about one kart's heat. They only read it. */
+ export interface HeatView {
+@@ -15,10 +18,10 @@ export interface HeatView {
+ export type ReadHeat = (k: KartState) => HeatView | null;
+ 
+ /**
+- * The only link between the heat rules and everything heat looks and sounds like. Null means the rules have no
+- * heat, and then nothing shows. Filled in when the rules arrive: see phase-3b3/HANDOFF.md.
++ * The only link between the heat rules and everything heat looks and sounds like. Null hides all of it, for a kart
++ * that is knocked out: its heat stands still until it is back.
+  */
+-export const readHeat: ReadHeat = () => null;
++export const readHeat: ReadHeat = (k) => ({ heat: heatShare(k), over: k.boosting === 3, lock: lockoutLeft(k), lockFor: OVERBOOST.lockout });
+ 
+ /** Whether low health is making this kart's fuel come back faster just now. */
+-export const readQuick: (f: Fighter) => boolean = () => false;
++export const readQuick: (f: Fighter) => boolean = quickRecovery;
+diff --git b/tests/heatLink.test.ts b/tests/heatLink.test.ts
+new file mode 100644
+index 0000000..59c420c
+--- /dev/null
++++ b/tests/heatLink.test.ts
+@@ -0,0 +1,48 @@
++import { describe, expect, it } from 'vitest';
++import { readDrift } from '../src/client/drift/view';
++import { DriftWatch } from '../src/client/drift/watch';
++import { readHeat, readQuick } from '../src/client/heat/view';
++import { HeatWatch } from '../src/client/heat/watch';
++import { stepBoost } from '../src/shared/boost';
++import { addFighter, createWorld } from '../src/shared/combat/world';
++import { createKart, NO_INPUT } from '../src/shared/kart';
++import { DEPOT_07 } from '../src/shared/map';
++import { OVERBOOST, SIM } from '../src/shared/tuning';
++
++describe('the link between the heat rules and what is shown', () => {
++  it('reports every stage of a real overboost once, and holds to the end of the lockout', () => {
++    const k = Object.assign(createKart(0, 0, 0), { fuel: 1, vz: 20 }), watch = new HeatWatch(), said: string[] = [];
++    let locked = 0;
++    watch.step(SIM.dt, readHeat(k));
++    for (let i = 0; i < 9 * SIM.tickRate; i++) {
++      stepBoost(k, { ...NO_INPUT, throttle: true, boost: true }, true);
++      const v = readHeat(k)!, cue = watch.step(SIM.dt, v);
++      expect(v.heat).toBeGreaterThanOrEqual(0);
++      expect(v.heat).toBeLessThanOrEqual(1);
++      if (v.lock > 0) locked++;
++      if (cue) said.push(cue.kind + ('level' in cue ? cue.level : ''));
++    }
++    expect(said).toEqual(['over', 'warn1', 'warn2', 'warn3', 'overheat', 'ready']);
++    expect(locked / SIM.tickRate).toBeCloseTo(OVERBOOST.lockout, 1);
++  });
++  it('shows no free boost for a drift let go while overheated, until it really pushes', () => {
++    const k = Object.assign(createKart(0, 0, 0), { vz: 20, overheat: 60, burst: 90 }), watch = new DriftWatch(), at: number[] = [];
++    watch.step(SIM.dt, readDrift({ ...k, burst: 0 }, 0));
++    for (let i = 0; i < 100; i++) {
++      stepBoost(k, { ...NO_INPUT, throttle: true }, true);
++      const v = readDrift(k, 0)!;
++      if (v.burst) expect(k.overheat).toBe(0);
++      if (watch.step(SIM.dt, v)?.kind === 'release') at.push(i);
++    }
++    expect(at).toHaveLength(1);
++    expect(at[0]).toBeGreaterThanOrEqual(59);
++  });
++  it('marks faster recovery at low health only, and never for a knocked out kart', () => {
++    const f = addFighter(createWorld(DEPOT_07, 1), { name: 'a', at: DEPOT_07.spawns[0] });
++    expect(readQuick(f)).toBe(false);
++    f.hp = 20;
++    expect(readQuick(f)).toBe(true);
++    f.alive = false;
++    expect(readQuick(f)).toBe(false);
++  });
++});

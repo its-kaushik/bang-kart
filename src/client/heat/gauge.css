@@ -1,0 +1,58 @@
+#hud .heat { display: flex; align-items: center; gap: 8px; height: 30px; opacity: 0; transition: opacity .14s; }
+#hud .heat.on { opacity: 1; transition: none; }
+#hud .heat svg { width: 24px; height: 30px; overflow: visible; }
+#hud .heat path, #hud .heat circle { fill: #fff6e3; stroke: #14172e; stroke-width: 2.5; }
+#hud .heat circle { fill: #ff4a16; stroke: none; }
+#hud .heat .rise { fill: none; stroke: #ff4a16; stroke-width: 3; stroke-linecap: round; }
+#hud .heat .bar { position: relative; width: 132px; height: 17px; overflow: hidden; background: #2b2f48; border: 2.5px solid #14172e; border-radius: 5px; transform: skewX(-16deg); }
+#hud .heat .bar i { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; background: linear-gradient(#ffb638 50%, #ff8a1c 50%); }
+/* The end of the bar is striped, so the limit shows before it is reached. */
+#hud .heat .bar::after { content: ''; position: absolute; inset: 0 0 0 auto; width: 24%; border-left: 2.5px solid #14172e; background: repeating-linear-gradient(115deg, #14172e99 0 4px, transparent 4px 9px); }
+#hud .heat span { font-size: 21px; line-height: 1; padding-top: 3px; color: #fff; white-space: nowrap; -webkit-text-stroke: 5px #14172e; paint-order: stroke fill; }
+
+#hud .heat[data-mode='hot'] .bar i, #hud .heat[data-mode='locked'] .bar i { background: linear-gradient(#ff5b2e 50%, #dc2c18 50%); }
+#hud .heat[data-mode='hot'] .bar { border-color: #fff; outline: 2.5px solid #14172e; }
+#hud .heat[data-mode='hot'] span { color: #ffd23a; animation: heat-warn .3s steps(2) infinite; }
+#hud .heat[data-mode='locked'] span { font-size: 25px; color: #ff8a6a; font-variant-numeric: tabular-nums; }
+#hud .heat[data-mode='locked'] .bar::after, #hud .heat[data-mode='ready'] :is(svg, .bar) { display: none; }
+#hud .heat[data-mode='ready'] span { font-size: 25px; color: #7fe9ff; }
+#hud .heat.on[data-mode='ready'] span { animation: hud-pop .28s; }
+#hud .heat.no { animation: heat-no .28s; }
+@keyframes heat-warn { from { transform: translateY(-1px); } to { transform: translateY(2px) scale(1.05); } }
+@keyframes heat-no { 25% { transform: translateX(-9px); } 60% { transform: translateX(8px); } 85% { transform: translateX(-4px); } }
+
+/* The boost meter: a heat strip along its bottom edge, and the lock. */
+#hud .boost .hot { position: absolute; left: 9px; right: 9px; bottom: -3px; height: 7px; border: 2px solid #14172e; border-radius: 4px; background: #2b2f48; overflow: hidden; opacity: 0; transition: opacity .2s; }
+#hud .boost.warm .hot { opacity: 1; }
+#hud .boost .hot i { position: absolute; inset: 0; transform-origin: left; background: #ff5b2e; }
+#hud .boost .wait { display: none; width: 22px; text-align: center; font-size: 23px; line-height: 1; padding-top: 3px; color: #dc2c18; font-variant-numeric: tabular-nums; }
+#hud .boost[data-state='over'] { border-color: #dc2c18; }
+#hud .boost[data-state='over'] kbd { transform: translateY(1px); box-shadow: 0 0 0 #14172e; background: #ff5b2e; }
+#hud .boost[data-state='over'] .tank { background: repeating-linear-gradient(115deg, #6d1a16 0 8px, #93271a 8px 16px); }
+#hud .boost[data-state='over'] svg { transform: scale(1.18); animation: boost-lick .16s steps(2) infinite; }
+#hud .boost[data-state='over'] svg .out { fill: #ff2c14; stroke: #14172e; stroke-width: 2.5; }
+#hud .boost[data-state='over'] svg .in { fill: #ffb01c; }
+#hud .boost[data-state='overheated'] { background: #ffd9cc; border-color: #dc2c18; }
+#hud .boost[data-state='overheated'] svg { display: none; }
+#hud .boost[data-state='overheated'] .wait { display: block; }
+#hud .boost[data-state='overheated'] kbd { position: relative; background: #c9ccd8; color: #5b617c; }
+#hud .boost[data-state='overheated'] kbd::after { content: ''; position: absolute; left: 1px; right: 1px; top: 45%; height: 4px; background: #dc2c18; transform: rotate(-32deg); }
+/* Fuel can still come in while it is locked, so the level stays, greyed out. */
+#hud .boost[data-state='overheated'] .tank i { background: linear-gradient(#8f96b4 50%, #737a9a 50%); }
+#hud .boost[data-state='overheated'] > span { font-size: 14px; }
+#hud .boost[data-state='back'] { border-color: #1f9fe6; }
+#hud .boost[data-state='back'] kbd { animation: hud-pop .35s; }
+
+/* Low health: chevrons run up the tank as fuel comes back faster. */
+#hud .boost .quick { position: absolute; inset: 0; display: none; background: linear-gradient(115deg, transparent 38%, #ffffff8c 38% 62%, transparent 62%) 0 0 / 20px 100%; opacity: .55; animation: boost-quick .7s linear infinite; }
+#hud .boost.quick-on .quick { display: block; }
+@keyframes boost-quick { from { background-position-x: 0; } to { background-position-x: 20px; } }
+
+@media (max-width: 760px), (max-height: 520px) {
+  #hud .heat { gap: 6px; height: 24px; }
+  #hud .heat .bar { width: 96px; height: 14px; }
+  #hud .heat svg { width: 19px; height: 24px; }
+  #hud .heat span, #hud .heat[data-mode] span { font-size: 17px; }
+  #hud .boost .hot { height: 6px; }
+  #hud .boost[data-state='overheated'] > span { font-size: 11px; }
+}

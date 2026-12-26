@@ -1,0 +1,29 @@
+/* Over the sky: under the feed, above the shout and well above where you aim. */
+#hud .stunt {
+  position: absolute; left: 50%; top: 23.5%; display: flex; align-items: center; gap: 9px; white-space: nowrap; line-height: 1;
+  opacity: 0; transform: translate(-50%, -50%) rotate(-2deg) scale(.86); transition: opacity .14s, transform .14s ease-in;
+}
+#hud .stunt.on { opacity: 1; transform: translate(-50%, -50%) rotate(-2deg); transition: none; animation: stunt-in .24s; }
+#hud .stunt b { font-size: 30px; padding-top: 5px; color: #fff; -webkit-text-stroke: 7px #14172e; paint-order: stroke fill; }
+#hud .stunt :is(em, span):empty { display: none; }
+#hud .stunt em { padding: 5px 9px 2px; font-style: normal; font-size: 16px; color: #14172e; background: #3df0b0; border: 2.5px solid #14172e; border-radius: 8px; }
+#hud .stunt span { padding: 5px 9px 2px; font-size: 19px; color: #fff; background: #0f6fc4; border: 2.5px solid #14172e; border-radius: 8px; }
+/* An attempt: words only, smaller, no card and no fuel. */
+#hud .stunt.try b { font-size: 23px; -webkit-text-stroke-width: 5px; }
+/* Confirmed: a printed card. */
+#hud .stunt:is(.dodge, .ko, .paid) { padding: 4px 10px 4px 13px; border: 3px solid #14172e; border-radius: 13px; box-shadow: 0 4px 0 #14172e; background: #fccb1a; }
+#hud .stunt.dodge { background: #7fe9ff; }
+#hud .stunt.ko { background: #ff6a3c; }
+@keyframes stunt-in {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(5deg) scale(.45); }
+  60% { opacity: 1; transform: translate(-50%, -50%) rotate(-4deg) scale(1.12); }
+  100% { transform: translate(-50%, -50%) rotate(-2deg); }
+}
+@media (max-width: 760px), (max-height: 520px) {
+  #hud .stunt { gap: 6px; }
+  #hud .stunt b { font-size: 21px; -webkit-text-stroke-width: 5px; }
+  #hud .stunt.try b { font-size: 18px; }
+  #hud .stunt em { font-size: 12px; padding: 4px 6px 1px; }
+  #hud .stunt span { font-size: 14px; padding: 4px 6px 1px; }
+  #hud .stunt:is(.dodge, .ko, .paid) { padding: 3px 7px 3px 9px; }
+}

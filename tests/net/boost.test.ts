@@ -31,8 +31,11 @@ function match(names: string[], seconds = 300) {
     }
   };
   const kart = (m: Member): Fighter => room.world!.fighters.find((f) => f.id === m.fighter)!;
-  /** Room to drive straight for a few seconds. */
-  const place = (m: Member, z = 34) => room.command({ do: 'place', member: m.id, x: -40, z, yaw: Math.PI / 2 });
+  /** Room to drive straight for a few seconds. Starts are shuffled, so anyone waiting on that road is moved off it. */
+  const place = (m: Member, z = 34) => {
+    members.forEach((o, i) => { if (o !== m && Math.abs(kart(o).kart.z - z) < 3) room.command({ do: 'place', member: o.id, x: 40 - 4 * i, z: -34, yaw: 0 }); });
+    room.command({ do: 'place', member: m.id, x: -40, z, yaw: Math.PI / 2 });
+  };
   return { room, members, hold, run, kart, place, snapshots, link, drop: (m: Member) => room.drop(m, now), start: () => room.start(now) };
 }
 

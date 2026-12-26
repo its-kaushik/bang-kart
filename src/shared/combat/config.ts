@@ -29,6 +29,10 @@ export const COMBAT = {
   kartHeight: 1.7,
   /** Height on the kart that cover must hide for it to be safe from fire and blasts. */
   bodyHeight: 0.7,
+  /** Shots this little below the wheels still count, so ramps do not make them miss. */
+  underbody: 0.3,
+  /** How fast two karts are eased apart when one comes down on the other, in m/s. */
+  roofSlip: 9,
   /** Grip left right after a knock, so the shove is felt. It recovers with HANDLING.gripRecovery. */
   knockGrip: 1.5,
   /** Bounciness of kart-to-kart contact. */
@@ -49,6 +53,24 @@ export const PADS: Record<PadKind, { radius: number; fuel: number; cooldown: num
   small: { radius: 1.8, fuel: 20, cooldown: 4 },
   large: { radius: 2.4, fuel: BOOST.tank, cooldown: 10 },
 };
+
+/** Fuel paid for aggressive driving, and help for the badly hurt. */
+export const ADRENALINE = {
+  /** Fuel for a weapon knockout, a perfect bat return and a boost ram. */
+  reward: { ko: 30, deflect: 20, ram: 15 },
+  /** For a weapon knockout scored while off the ground. Paid instead of `ko`, never on top. */
+  airKo: 30,
+  /** Tricks, paid on landing. `double` is for two whole turns or more, and replaces the others. `clean` comes on top of any. */
+  stunt: { front: 5, back: 10, roll: 10, double: 20, clean: 5 },
+  /** Jumping or flipping out of the way of a rocket. See DODGE. */
+  dodge: 15,
+  /** At this health or less, fuel comes back at `recover` a second instead of BOOST.recover. */
+  lowHp: 25,
+  recover: 7,
+} as const;
+
+/** A perfect dodge. The rocket has to have been going to hit within `BALANCE.dodge.window` seconds, and then miss the hit volume by `clearance` metres at most. */
+export const DODGE = { clearance: 0.5 } as const;
 
 export const ROCKET = {
   ammo: 1,
@@ -99,6 +121,8 @@ export const LANDMINE = {
   armTime: 0.8,
   life: 15,
   triggerRadius: 2,
+  /** A kart with its wheels this far above a mine does not set it off. Half a jump. */
+  triggerHeight: 0.75,
   /** The oldest mine is retired beyond this many per kart. */
   maxPerKart: 6,
   blast: { damage: 100, inner: 2.4, radius: 4.5, knockback: 13 } as Blast,
@@ -109,6 +133,9 @@ export const FLAMETHROWER = {
   fuel: 5,
   damagePerSecond: 40,
   range: 8,
+  /** Half the height of the flames: at the nozzle, and how much is added per metre. */
+  thickness: 0.5,
+  rise: 0.05,
   /** Half of the cone's opening angle: at first, and after `widenTime` seconds of unbroken fire. */
   halfAngle: 0.3,
   wideHalfAngle: 0.52,
@@ -119,7 +146,7 @@ export const FLAMETHROWER = {
   burnTime: 2,
   burnPerSecond: 5,
   /** Fire left behind by a kart that was lit directly. */
-  trail: { life: 1.5, spacing: 1.2, radius: 1.5, max: 24 },
+  trail: { life: 1.5, spacing: 1.2, radius: 1.5, /** How far above it wheels still catch fire. */ height: 0.75, max: 24 },
 } as const;
 
 export const SHIELD = {

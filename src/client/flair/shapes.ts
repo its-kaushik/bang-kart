@@ -39,6 +39,23 @@ export const cloud = lazy('cloud', () => {
 });
 /** Uneven star, for the hot spot where a wheel meets the road. */
 export const flare = lazy('flare', () => one(plate(starPoints(7, .5, .2, ragged), .02, 0)));
+/** Sharp printed star for a ram, taller points than the hot spot of a drift. */
+export const pow = lazy('pow', () => one(plate(starPoints(9, .5, .27, ragged), .02, 0)));
+/** A wavy stroke, as comics draw rising heat. A metre tall, facing +Z. */
+export const waft = lazy('waft', () => {
+  const at = (i: number) => i / 12, bend = (t: number) => .11 * Math.sin(t * Math.PI * 2.6), thick = (t: number) => .012 + .05 * Math.sin(Math.PI * t);
+  const up = Array.from({ length: 13 }, (_, i): Point => [bend(at(i)) + thick(at(i)), at(i) - .5]);
+  const down = Array.from({ length: 13 }, (_, i): Point => [bend(at(12 - i)) - thick(at(12 - i)), .5 - at(i)]);
+  return one(plate([...up, ...down], .02, 0));
+});
+/** A curved stroke of wind round the origin, a metre out, facing +Z. It thickens the way it turns, anticlockwise from the front. */
+export const gust = lazy('gust', () => {
+  const n = 14, at = (i: number, out: number): Point => {
+    const t = i / n, a = t * 1.75, r = 1 + out * .085 * Math.sin(Math.PI * t ** 1.8);
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  };
+  return one(plate([...Array.from({ length: n + 1 }, (_, i) => at(i, 1)), ...Array.from({ length: n - 1 }, (_, i) => at(n - 1 - i, -1))], .03, 0));
+});
 /** Thin ring facing +Z. */
 export const hoop = lazy('hoop', () => one(new TorusGeometry(.5, .035, 4, 32)));
 export const flame = lazy('flame', () => one(new LatheGeometry(

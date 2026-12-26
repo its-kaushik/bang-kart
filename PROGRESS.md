@@ -17,13 +17,25 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Bellshot Bay, the second map**: in the game for practice and online rooms, built and tested on `feature/bellshot-bay`. The main menu was redesigned at the same time. Owner playtest pending. Details are in `bellshot-bay/HANDOFF.md`. Deploy client and server together.
 - **Phase 3A, friends' night** (the sprint in `PHASE_3A.md`): the reconnect, results and online help fixes are merged and live. **The playtest with real people is still to do, and closes the phase.**
 - **Phase 3B, Build 01, manual rocket boost**: integrated, tested and merged to `main` in PR #11. Its Railway deploy failed, and the fix is in Build 02's integration. Owner playtest pending.
-- **Phase 3B, Build 02, drift boost and pads**: integrated on `feature/phase-3b-02-integration`, not merged or deployed, and tested as listed in the Build 02 section below. Owner playtest pending. Build 03 is not started.
-- **Practice match against the dummies**: built on branch `aayush`, not merged or deployed. Owner playtest pending. See the section below.
+- **Phase 3B, Build 02, drift boost and pads**: integrated on `feature/phase-3b-02-integration` and tested as listed in the Build 02 section below. Owner playtest pending. Since merged to `main` in PR #12.
+- **Phase 3B, Build 03, boost ramming, adrenaline and overboost**: integrated on `feature/phase-3b-03-integration`, and released with Build 05.5. Tested as listed in the Build 03 section below. Owner playtest pending. This is the last build of 3B.1.
+- **Phase 3B, Build 04, jump, double jump and flips**: integrated on `feature/phase-3b-04-integration`, and released with Build 05.5. Tested as listed in the Build 04 section below. Owner playtest pending. The full regression run was done for Build 05.5.
+- **Phase 3B, Build 05, flight, freestyle, stunt rewards and perfect dodge**: integrated on `feature/phase-3b-05-integration`, and released with Build 05.5. Tested as listed in the Build 05 section below. Owner playtest pending. Build 06 is not started.
+- **Phase 3B, Build 05.5, movement balance and collision geometry**: integrated on `feature/phase-3b-055-integration` and prepared for release to `main` and Railway with Builds 03 to 05. Tested as listed in the Build 05.5 section below. Owner playtest pending. Build 06 is not started.
+- **Practice match against the dummies**: merged to `main` in PR #14 and combined with Build 05.5. Owner playtest pending. See the section below.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
 
-Playtest the Build 02 drift: hold **Shift** in a turn, let go for the boost, and drive over the pads, in practice and online. Judge whether the boost is worth the speed a drift costs. Do not start Build 03 before the owner asks.
+Playtest Build 05.5 with a friend. Judge whether 1.5 seconds of thrust is enough, whether a fourth repeat paying nothing reads as a rule or a bug, whether people hide in the palm fort, and whether landing on the double containers feels right. Do not start Build 06 before the owner asks.
+
+Playtest Build 05 with a friend: tap **Q**, hold **E**, lift the nose with **S**, and roll with **Shift + A/D**. Judge whether flying everywhere beats driving, whether everyone hops for fuel, the 0.08 second dodge, and the invisible walls above double containers. Do not start Build 06 before the owner asks.
+
+Playtest Build 04 with a friend: **Q**, then **Q** again with W held, then a tap of **W** just before the second **Q**. Judge the 0.2 second window for the front flip, the high jumps off the ship's ramps, and the lower camera at the ends of the underpass.
+
+Playtest Build 03 with a friend: ram someone from behind, from the side and head-on while boosting, then hold **W + E** past an empty tank and let go before full heat. Judge the 5 second lockout and whether pads give too much fuel.
+
+Playtest the Build 02 drift: hold **Shift** in a turn, let go for the boost, and drive over the pads, in practice and online. Judge whether the boost is worth the speed a drift costs.
 
 Playtest the Build 01 boost with a friend: hold **W + E**, in practice and online. Listen to the trails, and judge the 5 degrees of extra view and the steering at 33 m/s.
 
@@ -49,8 +61,193 @@ The owner asked for practice to feel like a real match, with every dummy after t
 - R does nothing during a match, because it would be a free repair. The item keys and buttons, T, G, N, C and V are refused.
 - Simulated against an unarmed player driving a fixed route, four runs of 90 seconds: 2.7 (Depot) and 1.2 (Bay) knockouts a minute on Easy, 3.3 and 3.2 on Hard.
 - Rivals do not drift, and do not steer around the player's mines.
-- Type check passes. **Not tested:** the match has not been seen in a browser, and the unit, network and browser suites have not been run since. No automated tests cover it: the owner asked for them to be removed.
+- **Combined with Build 05.5.** Played by a script in a browser on both maps: countdown, rivals hunting, result, rematch and the way back to free practice all work, with no console problems and nothing overlapping at 7 window sizes. Rivals drive up the ship's ramp, but do not jump or fly. A mine now needs both rules: it reaches by height, and never goes off for an ally. No automated tests cover the match: the owner asked for them to be removed. Not judged by a person.
+- **The Match button sits in the free cell at the end of the practice panel.** A row of its own pushed the panel into the help card at four laptop sizes.
 - Not settled: `e2e/maps.spec.ts:44` failed twice on this branch, and the horn tests at `e2e/specials.spec.ts:68` and `:81` failed once on an overloaded machine and were not rerun. None was compared with `main`.
+
+## Phase 3B · Build 05.5 · Balance and collision geometry (2026-12-26)
+
+Both agents' uncommitted work, combined on `aff12c8`. The practice match from PR #14 was merged in afterwards. `relief.ts`, `combat/world.ts` and `tests/flight.test.ts` were changed by both, in different places, and merged without conflicts. Details are in the [balance](phase-3b55/BALANCE-HANDOFF.md) and [geometry](phase-3b55/GEOMETRY-HANDOFF.md) handoffs. `PROTOCOL` is now 7 and both maps are at revision 3, so deploy client and server together.
+
+### Values in force
+
+All in `src/shared/balance.ts`. `KART_BALANCE=build05` plays the old ones, on a dev server only.
+
+| | Build 05 | Build 05.5 |
+| --- | --- | --- |
+| Fuel for thrust in the air | 37.5 a second | 45 a second |
+| Full thrust allowance | 2 s | 1.5 s |
+| Allowance comes back | All at once on landing | Evenly over 1.5 s on the ground |
+| Same trick in a row | Always 100% | 100, 50, 25, then 0% |
+| Stunt fuel | No limit | 25 within any 5 s |
+| Perfect dodge: rocket was due to hit within | 0.25 s | 0.34 s, still +15 |
+
+Front flips and backflips are different tricks. Left and right rolls are the same one.
+
+### Changed in integration
+
+- **The stunt card gives the real reason for no fuel**: "Tank full", "Repeated trick" or "Stunt reward limit reached", from the server's event. The trick is celebrated either way. `capped` in that event is now true only when the limit, and not a full tank, held the fuel back. What is paid did not change.
+- **The AIR gauge stays after a landing** while the allowance comes back, says "Recharging", and leaves when it is full. On the ground it shows only that bar, because E is the ordinary boost there and the tank has its own meter.
+- **Browser tests could not load `balance.ts`**, because `import.meta.env` does not exist outside Vite. Fixed.
+- **`tests/net/ramLines.test.ts`** drove a circle that brushed the lighthouse rocks. Their edge moved by about 0.3 m, so the kart now passes over an energy pad while its player is away. The test takes that pad into account, and still fails if coming back itself gives fuel.
+
+### Tests
+
+| Check | State |
+| --- | --- |
+| Type check, production build, and a build from only the committed files Docker receives | Pass |
+| 1,537 unit and 138 network tests | Pass on GitHub |
+| Browser suite, 207 tests, before the practice match was merged in, headless Chrome, one worker, production build | All pass, but not in one run. The first run of 195 had 26 failures and the laptop slept through part of it. The 16 files with a failure, or that ran near the sleep, were then run again: 145 of 145 |
+| What those failures were | One real bug, the HUD overlap below. Five tests that had not kept up with Builds 04 to 05.5, one that mistook grenades for drift releases, two stopped by the port chosen for the test server, and the rest timeouts from the sleep |
+| After merging the practice match | Unit and network tests on GitHub, and the browser tests it could affect. Results are in PR #13. The other browser tests were not rerun |
+| A real Build 05 page against this server | Refused, and told to refresh |
+| Eight karts boosting at once, on this Mac | 60 FPS. Server tick 0.08 ms median, 0.25 ms p99 |
+
+- **Help card and practice panel overlapped** on laptop screens, by up to 78 px at 1440 by 789, since the card grew in Builds 04 and 05. Its smaller versions now start sooner. Checked at 17 window sizes, and the test covers 15 instead of 3.
+- **Drift releases heard are releases made.** One run heard 13 where 11 were paid. Kart by kart, over seven runs on Builds 05 and 05.5, every release matched the server's events. The other two were grenades from a crate, which share the sound. Nothing was played twice, and no prediction or replay was involved: rivals' drifts are read only from snapshots. The test now tells the two apart and wants the exact number for each rival.
+
+### Known
+
+- Sloping roofs and rocks are flat steps, up to about 0.8 m off. The reefs are about 1.5 m too tall at the rim. Gaps narrower than a kart between props are filled.
+- A double jump from a stacked roof meets the flight ceiling 1.9 m up and is cut short.
+- The camera can pass through the bell, its beam and the gantry brace.
+- Rewards of 7.5 or 3.75 are rounded on the card, so 15 + 8 + 3 can show for 25.
+- A nonstop flyer is still in the air for about 80% of the time, and few weapons reach it.
+- The outer walls look 1 m tall and hold at every height, with nothing to show it.
+- Dedicated recordings are still missing for most jump, flight and stunt sounds. Existing ones stand in.
+- Build 06 needs a second control byte for F, and so another `PROTOCOL`.
+
+## Phase 3B · Build 05 · Flight, stunts and perfect dodge (2026-12-25)
+
+Both agents' uncommitted work, combined on `62383ff`. No file was changed by both. The wiring patch, `connect.patch`, applied cleanly and **is already in**. It, the filming script `film.mjs` and the recordings are not committed, and exist only in the `kart-3b05-integration` checkout. Details are in the [rules](phase-3b5/RULES-HANDOFF.md) and [presentation](phase-3b5/HANDOFF.md) handoffs. `PROTOCOL` is now 6, so deploy client and server together. No game code or tuning value was changed in integration.
+
+Added in integration: `e2e/flightMatch.spec.ts`, a `demo` scene in `phase-3b5/film.mjs`, recordings in `phase-3b5/integrated/`, and the flight controls in the README.
+
+### Tests
+
+| Check | State |
+| --- | --- |
+| Type check and production build | Pass |
+| Focused unit tests, 18 files, 371 tests | Pass |
+| Focused network tests, 5 files, 67 tests, up to 200 ms | Pass |
+| Browser: `airView`, `flightView`, `jumpOnline`, 13 tests, up to 150 ms with jitter | Pass |
+| Browser: airborne KO on both maps, at 0 and 150 ms | Pass: paid 30 once, only the scorer is told |
+| Browser: four flying at once, one shooting, one losing the line in the air, a fifth joining | Pass: same state on every page, no landing paid twice |
+| A real Build 04 page against this server | Refused, and told to refresh |
+| Six bodies with six trails, in flight, rolling and landed | Looked at: nothing detached, exhaust against the thrust |
+| Flight sounds after landing, reset, knockout, respawn and pause | Silent |
+| Frame rate | 60 FPS in practice with each body, and about 60 on each of four pages flying at once, on this laptop |
+
+Not run: the full suites, by instruction. Not judged by a person: feel and sound. Not tested on a real network.
+
+### Balance, measured but not changed (since addressed in Build 05.5)
+
+Simulated with simple scripted pilots on open ground, so these show direction rather than exact numbers.
+
+- **Stunt farming pays.** Hopping with a barrel roll nonstop earns about 12 fuel a second at full driving speed. Ordinary recovery is 5. If this spoils play, lower `ADRENALINE.stunt` or pay less for repeats.
+- **Flying beats driving.** Fly, roll, land and repeat averaged 32 m/s, against 24 for boosting on the ground, and was in the air 79% of the time. The roll rewards pay most of the fuel.
+- **Few weapons reach a flying kart.** From the ground, rocket, machine gun and flamethrower hit karts up to about 1 m, and the grenade up to about 2.5 m. That script was above 1.7 m for about half the time.
+- **Perfect dodge is narrow at every range.** It pays for about 5 ticks (0.08 s), 10 to 14 ticks before impact, from 15 to 60 m. Closer than 15 m it is all but impossible. Delay does not shrink it, because the page runs ahead of the server, but it shortens the warning: a rocket from 30 m is seen about 34 ticks ahead at 0 ms, 27 at 100 ms and 21 at 200 ms. Expect it to be mostly luck. `DODGE.window` makes it wider.
+
+### Invisible walls (since fixed in Build 05.5, apart from the outer walls)
+
+- **Depot 07**: the eight double containers stop a kart up to the 7.1 m ceiling, 1.9 m above their visible top. This is the one players will notice. Suggested: make their roofs `land`.
+- **Bellshot Bay**: the lighthouse, palm fort, fish market and dry dock do the same for 2.7 m above their 7.7 m collision height. Their models may be taller in places.
+- The outer walls hold at every height on both maps. That has to stay, and may deserve a visible effect.
+
+### Known
+
+- Dedicated recordings are missing for: air rocket lighting, sustained air thrust, air roll, thrust used up, stunt landed, perfect landing, perfect dodge and airborne KO. Existing sounds stand in.
+- Build 06 needs a second control byte for F, and so another `PROTOCOL`.
+
+## Phase 3B · Build 04 · Jump, double jump and flips (2026-12-25)
+
+Both agents' uncommitted work, combined on `117989f`. No file was changed by both. The wiring patch, `connect.patch`, applied cleanly and **is already in**. It, the preview page and the pictures are not committed. Details are in the [rules](phase-3b4/RULES-HANDOFF.md) and [presentation](phase-3b4/HANDOFF.md) handoffs. `PROTOCOL` is now 5, so deploy client and server together. The approved jump, flip and surface values are unchanged.
+
+### Changed in integration
+
+- **W no longer turns a double jump into a front flip.** W aims a flip only for 0.2 s (`FLIP.forwardWindow`) after a fresh press made in the air, held or tapped. A, S and D count while held, and win over a W that has been down longer. This replaces "W is a direction" in the rules handoff. It is counted in ticks in `KartState.lean`, one more byte per kart in each snapshot. A press of W that reaches the server late still counts.
+- **The camera ducks under the low ribs** at both ends of the ship's underpass. Before, it sat inside a rib for up to all of a pass and jumped by up to 6.6 m. Only those ribs trigger it.
+- **Help.** One row covers flips. The practice card and the online card reached the panels above them in short windows, so both are more compact up to 770 px of height.
+- **`jump`, `flip` and `land` events are not wired to effects or sound on purpose.** Those come from kart state, so using the events too would play them twice.
+- New: `e2e/jumpOnline.spec.ts`, camera and W tests. The random driver test now starts some karts above roofs and the deck, because its old seed only reached them by luck.
+
+### Tests
+
+| Check | State |
+| --- | --- |
+| Type check and production build | Pass |
+| Focused unit tests: rules, combat, camera, air view | Pass |
+| Focused network tests, 9 files, 106 tests, up to 200 ms | Pass |
+| Browser, two clients, both maps, and Depot 07 at 150 ms with jitter | Pass: each move seen once, at its height, the right way round. Knockout in the air, line lost in the air and a late guest also pass |
+| Browser, practice: every move with real keys, sounds once, help and HUD overlap | Pass |
+| A real Build 03 page against this server | Refused, and told to refresh |
+| Six bodies with six drivers, hats and wheel sets | Looked at in all four flips and on landing: nothing detached |
+
+Not run: the full unit, network and browser suites, `tests/net/ramLines.test.ts` (known to fail now and then on `117989f` too), and performance. Weapons at different heights were checked by simulation tests, not by hand in a browser. Not judged by a person: feel and sound.
+
+### Known
+
+- **Q took the last free bit of the control byte.** The ground slam (F) in Build 06 needs a second byte, and so another `PROTOCOL`. Not started.
+- **No dedicated recordings yet**: take-off, double jump, front flip, backflip, barrel roll, light and heavy landing, hover landing, belt landing, and wind in the air. Existing sounds stand in. The keys are in `client/audio/airSounds.ts`.
+- With the kart's back against the end wall under the ribs, the camera is right behind the driver's head.
+- If W arrives more than a few ticks late, right at the edge of the 0.2 s, the server can choose the other move. The page then follows the server.
+
+## Phase 3B · Build 03 · Ramming, adrenaline and overboost (2026-12-25)
+
+Both agents' uncommitted work, combined on `ab305ab`. No file was changed by both, and the wiring patch applied cleanly. Details are in the [rules](phase-3b3/RULES-HANDOFF.md) and [presentation](phase-3b3/HANDOFF.md) handoffs. `PROTOCOL` is now 4, so deploy client and server together. Ramming does no damage. No tuning value was changed in integration.
+
+- **Added in integration.** `tests/combat/boostTogether.test.ts` (the boosts in combination), `tests/net/ramLines.test.ts` (head-on rams at 50, 100 and 200 ms, late join and return while overheated, both maps). The Build 01 dry tank spec in `e2e/boost.spec.ts` now expects overboost and lockout before "Let go of E".
+
+### Tests
+
+| Check | State |
+| --- | --- |
+| Type check, production build, and a build from only the files Docker receives | Pass |
+| 1,296 unit and 104 network tests | Pass |
+| Browser suite, 178 tests, headless Chrome, one worker, production build | All pass on the final specs, but not in one run. 4 new ram and heat tests, then 166 of 167, then the timing specs alone. The failure was the outdated dry tank spec, updated and then passed 3 of 3 |
+| Latency | 50 to 200 ms: no corrections or resyncs. 100 ms with jitter and 2% resends: 2 corrections, no resyncs |
+
+### Performance
+
+One browser and seven simulated players on Depot 07, uncapped, on this Mac. Two runs per build in mirrored order, shown as a range.
+
+| | Build 01 | Build 02 | Build 03 |
+| --- | --- | --- | --- |
+| Eight boosting: FPS / p95 frame, ms | 497-509 / 3.0-3.1 | 516-533 / 2.9-3.1 | 511-520 / 2.9-3.1 |
+| Repeated head-on crashes: FPS / p95 frame, ms | 425-430 / 3.7-3.8 | 411-421 / 3.6 | 390-406 / 3.8-4.0 |
+| Median draw calls, boosting / crashes | 161-183 / 346-349 | 180-188 / 365-368 | 197-230 / 360-365 |
+| Page memory after crashes, MB | 23-27 | 19-28 | 29-39 |
+| Server tick, median / p99, ms | 0.07-0.09 / 0.27-0.41 | 0.08-0.09 / 0.26-0.32 | 0.08-0.10 / 0.36-0.41 |
+| Download per player, KB/s | 21.7-22.0 | 22.8-22.9 | 24.8-25.8 |
+
+Memory is one reading without a forced clean-up, so it is noisy. Audio cost was not measured apart from the rest.
+
+### Housekeeping after integration
+
+- The controls cards (practice, lobby, countdown) and the README now explain overboost and ramming. The practice card is tighter in windows up to 770 px high, so it stays clear of the practice panel. The HUD overlap test now covers that panel too.
+- Overboost, backfire and steam were checked on all six bodies in live practice on Depot 07, from the chase camera and close up. Each comes from that body's own pipes, with no console problems. Pictures: `phase-3b3/implemented/live-bodies-*.jpg`.
+- Only the affected browser tests and the production build were run again, not the full suite. No tuning value was changed.
+
+### Boost economy, simulated
+
+Scripted drivers, not people. Six 3-minute matches per map with mixed styles, and six with eight "skilled" drivers, who hunt pads, drift and let go before full heat.
+
+| | Depot 07 | Bellshot Bay |
+| --- | --- | --- |
+| Time boosting: casual / always holding E / skilled | 13 / 38 / 39% | 17 / 31 / 52% |
+| Average fuel: casual / always holding E / skilled | 77 / 39 / 33 | 64 / 52 / 29 |
+| Overboosts and overheats a minute, always holding E | 5.1 and 1.5 | 3.9 and 1.4 |
+| Longest unbroken boost: always holding E / skilled | 12.6 / 4.8 s | 16.3 / 7.9 s |
+| Fuel a minute, eight skilled: pads / rewards / recovery | 239 / 42 / 28 | 318 / 33 / 21 |
+| Reward fuel a minute: top two / bottom two | 69 / 19 | 56 / 15 |
+| Time boosting: top two / bottom two | 37.7 / 36.5% | 45.1 / 42.7% |
+
+- Nobody boosted almost all the time. Pads, not rewards, are most of the fuel. A pad taken in overboost puts off overheating, which made the longest boosts.
+- Leaders earn 3 to 4 times the reward fuel, but boost only 1 to 2 points more of the time.
+- Drifting, over grids of turns entered at 22 m/s with an empty tank, with the best of a few timings for each way: faster in only 2 to 9% of 60 and 90 degree turns, and typically 0.03 to 0.05 s slower. At 180 degrees it was faster in 80 to 96%, by a median of 0.27 s. At 135 degrees the maps differ. It also fits many tight turns that plain steering does not. Speed carried past the finish line was not counted.
+
+Not verified: feel and sound to a person, real home networks, integrated graphics, Safari, Firefox and phones. The ram and heat sounds are existing recordings at another pitch.
 
 ## Phase 3B · Build 02 · Drift boost and pads (2026-12-25)
 
@@ -79,7 +276,7 @@ Strategy, by owner decision: test Build 02 and what it touches now, reuse result
 | Eight karts drifting and fighting, one browser and seven simulated, both maps | Releases heard match releases paid: 10 of 10 and 21 of 21. No resyncs |
 | A real Build 01 page against this server | Create and Join both say to refresh the page |
 
-### Deferred to Build 03
+### Deferred to Build 03 (since done, see the Build 03 section)
 
 - Performance comparison of Build 01 and Build 02: FPS, frame times, particle cost, memory, draw calls, network traffic and server time. **None of these has been compared.** The figures in the presentation handoff come from its fixture, not a match.
 - A second full run of the browser suite, and repeats of the load tests. The single pass started before the Railway fix, which changed only tests and `phase-3b1/` files.

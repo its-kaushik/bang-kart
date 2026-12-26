@@ -42,6 +42,8 @@ export class Connection {
   room: RoomView | null = null;
   you = 0;
   lan: string | null = null;
+  /** See `setAutoLevel`. */
+  private autoLevel = true;
   pings = new Map<number, number>();
   readonly traffic = { in: 0, out: 0, snapshots: 0 };
   /** When the connection dropped, by performance.now(). */
@@ -155,6 +157,8 @@ export class Connection {
     this.seat = { code: welcome.room.code, token: welcome.token };
     remember(this.seat);
     this.set('online');
+    // The server starts everyone off with it on, and may have missed a change made while the line was down.
+    this.send('autoLevel', this.autoLevel);
     this.on.seated(welcome, again);
     return null;
   }
@@ -214,7 +218,14 @@ export class Connection {
     this.forget();
   }
 
-  send<K extends 'look' | 'map' | 'start' | 'lobby' | 'kick' | 'dev' | 'i'>(event: K, ...args: Parameters<ClientToServer[K]>) {
+  /** Whether your kart levels itself in the air. Can be set before joining, and holds for every room from then on. */
+  setAutoLevel(on: boolean) {
+    if (on === this.autoLevel) return;
+    this.autoLevel = on;
+    if (this.room) this.send('autoLevel', on);
+  }
+
+  send<K extends 'look' | 'autoLevel' | 'map' | 'start' | 'lobby' | 'kick' | 'dev' | 'i'>(event: K, ...args: Parameters<ClientToServer[K]>) {
     // Controls are worthless late, so nothing is queued while the line is down.
     if (this.socket?.connected) (this.socket.emit as (e: string, ...a: unknown[]) => void)(event, ...args);
   }

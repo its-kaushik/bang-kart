@@ -10,11 +10,34 @@ export type SolidKind = 'wall' | 'container' | 'barrier' | 'crate' | 'gantryLeg'
   /** `slab` is the planks of a bridge. Shots meet it, and karts drive on top of it. */
   | 'cover' | 'rail' | 'slab';
 
+/**
+ * What a kart coming down on top of a solid meets. `land` is ground like any other. So is `perch`, but the flight ceiling is
+ * not raised to go with it. `slide` holds a kart up while it is eased off the side, and does not count as ground. `none` has
+ * no top of its own: it is out of reach, or covered by something else. `sky` stops a kart at any height. It is for the edge
+ * of an arena, and for posts taller than anyone can fly. Anything else must be as tall as it looks.
+ */
+export type Roof = 'land' | 'perch' | 'slide' | 'sky' | 'none';
+const ROOFS: Record<SolidKind, Roof> = {
+  wall: 'sky', gantryLeg: 'sky', shedPillar: 'sky', container: 'land', crate: 'slide', barrier: 'slide', rail: 'slide', cover: 'none', slab: 'none',
+};
+export const roofOf = (s: Solid): Roof => s.roof ?? ROOFS[s.kind];
+/** Whether a kart can stand on it, and gets its jump back there. */
+export const isGround = (s: Solid): boolean => roofOf(s) === 'land' || roofOf(s) === 'perch';
+
 export interface Solid extends Box {
   kind: SolidKind;
+  /** When it differs from the usual one for its kind. For karts only. Shots go by `height`. */
+  roof?: Roof;
+  /** For something in `overhead`: shots and blasts meet it too. */
+  blocks?: boolean;
+  /** When its top is one part of a round floor: all of that floor. Only for drawing on it. */
+  top?: { x: number; z: number; rx: number; rz: number };
   /** Containers only: one colour per stacked level, bottom first. */
   colors?: number[];
 }
+
+/** The rounded top of something built from a ring of solids. Karts slide off it. */
+export interface Dome { x: number; z: number; rx: number; rz: number; height: number }
 
 export interface Spawn { x: number; z: number; yaw: number; /** Height, when it is not on the lowest floor. */ y?: number }
 
@@ -38,8 +61,11 @@ export interface ArenaMap {
   pads: PadPoint[];
   /** Ramps and decks. Without one the whole map is flat. */
   relief?: Relief;
-  /** Parts no kart can reach, but the camera could swing into. */
+  /** Hangs too low for the camera, and stops a kart that jumps. Karts on the ground pass under it. */
   overhead?: Solid[];
+  /** The same, but only for karts that jump. The camera passes through. */
+  airspace?: Solid[];
+  domes?: Dome[];
 }
 
 export const CONTAINER = { length: 12.2, short: 6.1, width: 2.44, height: 2.6 } as const;
@@ -64,6 +90,8 @@ function container(x: number, z: number, yaw: number, colors: number[], mirrorCo
   mirrored({
     kind: 'container', x, z, yaw, hx: length / 2, hz: CONTAINER.width / 2,
     height: CONTAINER.height * colors.length, colors,
+    // Every roof is ground. From the floor a double jump reaches the first level, and from there the second.
+    ...(colors.length > 1 && { roof: 'perch' as const }),
   }, mirrorColors);
 }
 
@@ -103,11 +131,25 @@ for (const s of solids) if (s.kind === 'gantryLeg' && s.x > 0) Object.assign(s, 
 
 export const DEPOT_07: ArenaMap = {
   id: 'depot-07',
-  revision: 2,
+  revision: 3,
   name: 'Depot 07',
   halfX: HALF_X,
   halfZ: HALF_Z,
   solids,
+  overhead: [
+    // The container hanging from the gantry, and the dispatch canopy. Nobody can fly over either.
+    { kind: 'container', x: -47, z: -12, yaw: 0, hx: CONTAINER.short / 2, hz: CONTAINER.width / 2, height: 8.9, base: 6.3, blocks: true },
+    { kind: 'cover', x: 46, z: 12, yaw: 0, hx: 9, hz: 4.7, height: 7.4, base: 6.9, blocks: true },
+    // The crane's cab.
+    { kind: 'cover', x: -41, z: -9, yaw: 0, hx: 0.95, hz: 0.95, height: 10.95, base: 9.05, blocks: true },
+  ],
+  airspace: [
+    // The brace between the two gantry legs, which slopes down towards the middle of the map.
+    ...Array.from({ length: 6 }, (_, i) => {
+      const [z, y] = [-14.6 + (i + 0.5) * (5.2 / 6), 10 - (i + 0.5) * (5.2 / 6)];
+      return { kind: 'gantryLeg' as const, x: -38.2, z, yaw: 0, hx: 0.15, hz: 0.45, height: y + 0.6, base: y - 0.6 };
+    }),
+  ],
   spawns: [
     { x: -26, z: 34, yaw: QUARTER }, { x: 26, z: -34, yaw: -QUARTER },
     { x: -26, z: -34, yaw: QUARTER }, { x: 26, z: 34, yaw: -QUARTER },

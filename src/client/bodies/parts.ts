@@ -31,6 +31,7 @@ export const mesh = (key: string, g: Batch, m: MeshStandardMaterial) => {
 export class Body {
   constructor(readonly shell = new Group()) {}
   readonly base = new Group();
+  private homes: number[] = [];
   readonly wheels: { pivot: Group; spin: Mesh; radius: number; steer: boolean; brake: boolean }[] = [];
 
   wheel(shape: BufferGeometry, x: number, y: number, z: number, radius: number, steer: boolean, brake = !steer) {
@@ -41,6 +42,7 @@ export class Body {
     pivot.add(spin);
     this.base.add(pivot);
     this.wheels.push({ pivot, spin, radius, steer, brake });
+    this.homes.push(y);
     return spin;
   }
 
@@ -48,6 +50,21 @@ export class Body {
     for (const { pivot, spin, radius, steer, brake } of this.wheels) {
       if (steer) pivot.rotation.y = -turn * .45;
       spin.rotation.x += distance / radius * (brake ? locked : 1);
+    }
+  }
+
+  /** Tyres, or belts, flattened by this share of their height, and trolley wheels turned by `shimmy`. Call after `update`. */
+  give(squash: number, shimmy: number) {
+    const tall = 1 - squash, wide = 1 + squash * .6;
+    let i = 0;
+    for (const { pivot, radius, steer } of this.wheels) {
+      const home = this.homes[i];
+      // Flattened against the road, not towards the hub.
+      pivot.position.y = home - radius * squash;
+      pivot.scale.set(wide, tall, 1);
+      if (!steer) pivot.rotation.y = shimmy * (i % 2 ? 1 : -1);
+      else if (shimmy) pivot.rotation.y += shimmy;
+      i++;
     }
   }
 

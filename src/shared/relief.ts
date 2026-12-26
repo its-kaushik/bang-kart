@@ -1,10 +1,11 @@
 import { stepBoost } from './boost';
-import type { Box } from './collision';
+import { circleVsBox, type Box, type Contact } from './collision';
 import { chargeDrift } from './drift';
-import { NO_INPUT, stepKart, type KartEvents, type KartInput, type KartState } from './kart';
-import { damp } from './math';
-import type { Solid } from './map';
-import { HANDLING } from './tuning';
+import { flightCeiling, restThrust, stepFlight, takeOff } from './flight';
+import { stepFlip, stepJump, touchDown } from './jump';
+import { collide, stepKart, type KartEvents, type KartInput, type KartState } from './kart';
+import { isGround, roofOf, type Dome, type Solid } from './map';
+import { BOOST, HANDLING } from './tuning';
 
 /**
  * A raised surface above the flat floor: a deck with a ramp at each end. Ramps run along x.
@@ -20,7 +21,13 @@ export interface Relief {
   /** The part that can be driven under, from the middle to each side, and the planks above it. */
   deck: { flat: number; halfZ: number; top: number; soffit: number };
 }
-interface Ground { solids: readonly Solid[]; relief?: Relief }
+export interface Ground {
+  solids: readonly Solid[];
+  relief?: Relief;
+  overhead?: readonly Solid[];
+  airspace?: readonly Solid[];
+  domes?: readonly Dome[];
+}
 
 export const RELIEF = {
   gravity: 22,
@@ -28,16 +35,20 @@ export const RELIEF = {
   clearance: 2.4,
   /** Largest gap between wheels and ramp that still counts as standing on it. */
   step: 0.4,
-  /** A slow kart that tips over the lip is eased clear of the planks at this speed. */
+  /** On top of something it cannot stand on, a kart slides off at this speed. */
   lip: 5,
-  /** Things this far apart in height do not touch: karts, crates, mines, burning floor, flames and bats. */
+  /** Coming down half over an edge, it is eased clear of the side at this speed, so it is not thrown aside in one tick. */
+  ease: 9,
+  /** Wheels this little below the top of something are over it, not beside it. */
+  edge: 0.1,
+  /** Things this far apart in height do not touch: karts, crates, pads and bats. */
   level: 1.7,
   /** How fast a mine drops when there is nothing under it. */
   mineFall: 14,
 } as const;
 
-/** Height at which a mine slides. On a deck it must clear the planks it lies on. */
-export const mineLift = (g: { relief?: Relief }): number => (g.relief ? 0.4 : 0.2);
+/** Height at which a mine at `y` slides. On a deck or a roof it must clear what it lies on. */
+export const mineLift = (g: { relief?: Relief }, y: number): number => (g.relief || y > 0 ? 0.4 : 0.2);
 
 export const sameLevel = (a: number, b: number) => Math.abs(a - b) < RELIEF.level;
 
@@ -59,8 +70,23 @@ export function hug(g: { relief?: Relief }, x: number, y: number, z: number, hei
   return Math.abs(y - height - floor) < 0.6 ? floor + height : y;
 }
 
-export const fallTo = (g: { relief?: Relief }, x: number, y: number, z: number, dt: number): number =>
-  (g.relief ? Math.max(floorAt(g, x, y, z), y - RELIEF.mineFall * dt) : y);
+export const fallTo = (g: Ground, x: number, y: number, z: number, dt: number): number =>
+  (y > 0 || g.relief ? Math.max(groundBelow(g, x, y, z), y - RELIEF.mineFall * dt) : y);
+
+const inFootprint = (b: Box, x: number, z: number): boolean => {
+  const [dx, dz, c, s] = [x - b.x, z - b.z, Math.cos(b.yaw), Math.sin(b.yaw)];
+  return Math.abs(dx * c - dz * s) <= b.hx && Math.abs(dx * s + dz * c) <= b.hz;
+};
+const inDome = (d: Dome, x: number, z: number): boolean => ((x - d.x) / d.rx) ** 2 + ((z - d.z) / d.rz) ** 2 <= 1;
+
+/** Height of whatever is straight below a point: the floor, a deck, a roof, or the top of a barrier or a rock. For shadows and things that fall. */
+export function groundBelow(g: Ground, x: number, y: number, z: number): number {
+  let top = floorAt(g, x, y, z);
+  if (y <= 0) return top;
+  for (const s of g.solids) if (s.height > top && y >= s.height - 0.3 && s.kind !== 'slab' && inFootprint(s, x, z)) top = s.height;
+  for (const d of g.domes ?? []) if (d.height > top && y >= d.height - 0.3 && inDome(d, x, z)) top = d.height;
+  return top;
+}
 
 const SAMPLES = 24;
 /** Whether a line passes through the inside of a ramp, which is solid under its slope. The deck itself is a solid. */
@@ -74,43 +100,56 @@ export function inRamp(r: Relief, ax: number, ay: number, az: number, bx: number
   return false;
 }
 
-/** Whether a kart is at the height of a solid. Planks are driven on, never into. */
+/** Whether a kart is at the height of a solid. On the ground, planks are driven on, never into. */
 export function meetsKart(s: Solid, k: KartState): boolean {
-  if (s.kind === 'slab') return false;
-  return (s.base === undefined || k.y + RELIEF.clearance > s.base) && k.y < s.height - 0.1;
+  if (s.kind === 'slab' && !k.air) return false;
+  // A kart with its roof against the underside is below it.
+  if (s.base !== undefined && k.y + RELIEF.clearance <= s.base + 0.01) return false;
+  return k.y < s.height - RELIEF.edge || roofOf(s) === 'sky';
 }
 
-const near: Box[] = [];
-const REACH = HANDLING.radius + 0.6;
+/** Lowest underside a jumping kart can touch. The ribs of the ship hang lower than the kart is tall, and are only decoration at ground level. */
+const soffit = (s: Solid) => Math.max(s.base!, RELIEF.clearance);
 
-/** Advances one kart by one tick: whether the rocket fires, then the move itself, then what the slide has earned. */
-export function driveKart(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents) {
-  stepBoost(k, input, !k.air);
+const near: Solid[] = [];
+const REACH = HANDLING.radius + 0.6;
+const close = (k: KartState, s: Box) => {
+  const reach = Math.hypot(s.hx, s.hz) + REACH;
+  return Math.abs(k.x - s.x) < reach && Math.abs(k.z - s.z) < reach;
+};
+const contact: Contact = { nx: 0, nz: 0, depth: 0, px: 0, pz: 0 };
+
+/** Advances one kart by one tick: what Q does, whether the rocket fires, then the move itself, then what the slide has earned. */
+export function driveKart(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents, recover?: number) {
+  stepJump(k, input, ev);
+  restThrust(k);
+  stepBoost(k, input, !k.air, recover);
   move(k, input, ground, dt, ev);
   chargeDrift(k, input, ev);
 }
 
 /**
- * All steering, power, grip and wall response come from `stepKart`.
+ * All steering, power, grip and wall response on the ground come from `stepKart`.
  * This only decides which solids are at the kart's height, and moves it up and down.
  */
-function move(k: KartState, input: KartInput, { solids, relief }: Ground, dt: number, ev: KartEvents) {
-  if (!relief) return stepKart(k, input, solids, dt, ev);
+function move(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents) {
+  if (k.air) return fly(k, input, ground, dt, ev);
+  const { solids, relief } = ground;
+  // Most driving is on a flat floor, where everything is at the kart's height.
+  if (!relief && k.y === 0) return stepKart(k, input, solids, dt, ev);
   near.length = 0;
-  for (const s of solids) {
-    const reach = Math.hypot(s.hx, s.hz) + REACH;
-    if (Math.abs(k.x - s.x) < reach && Math.abs(k.z - s.z) < reach && meetsKart(s, k)) near.push(s);
-  }
-  if (k.air) return fly(k, relief, dt, ev);
+  for (const s of solids) if (close(k, s) && meetsKart(s, k)) near.push(s);
 
-  const onTop = relief.over(k.x, k.z) && k.y >= relief.height(k.x) - RELIEF.step;
+  const onTop = !!relief?.over(k.x, k.z) && k.y >= relief.height(k.x) - RELIEF.step;
   stepKart(k, input, near, dt, ev);
-  const under = relief.over(k.x, k.z) ? relief.height(k.x) : 0;
+  const under = relief?.over(k.x, k.z) ? relief.height(k.x) : 0;
   if (onTop && under > 0) {
     k.vy = (under - k.y) / dt;
     k.y = under;
+  } else if (onRoof(k, solids)) {
+    k.vy = 0;
   } else if (k.y > RELIEF.step) {
-    k.air = 1;
+    takeOff(k);
     k.vy = 0;
   } else {
     // On the sand, or rolling on at the toe of a ramp.
@@ -119,33 +158,126 @@ function move(k: KartState, input: KartInput, { solids, relief }: Ground, dt: nu
   }
 }
 
-/** Nothing to push against in the air: speed is kept, and only gravity and walls act. */
-function fly(k: KartState, relief: Relief, dt: number, ev: KartEvents) {
+const onRoof = (k: KartState, solids: readonly Solid[]): boolean =>
+  k.y > 0 && solids.some((s) => Math.abs(k.y - s.height) < 0.01 && isGround(s) && inFootprint(s, k.x, k.z));
+
+/**
+ * Nothing to push against in the air: speed is kept, and only the rocket, gravity and what the kart touches act.
+ * Up and down come first, then across, then what is underfoot, then walls. At the fastest a kart can go, one tick is
+ * 0.55 m across and under 0.4 m down. Both are less than what they are tested against, so nothing is passed through.
+ */
+function fly(k: KartState, input: KartInput, g: Ground, dt: number, ev: KartEvents) {
+  ev.impact = ev.scrape = 0;
+  if (k.shoved) k.shoved--;
+  stepFlip(k);
+  const over = Math.hypot(k.vx, k.vz) / BOOST.topSpeed;
+  if (over > 1) {
+    k.vx /= over;
+    k.vz /= over;
+  }
+
+  stepFlight(k, input, dt);
+  // Never faster upwards than what gravity stops at the ceiling, so a kart eases up to it.
+  k.vy = Math.min(k.vy, Math.sqrt(2 * RELIEF.gravity * Math.max(0, flightCeiling(g) - k.y)));
+
   const from = k.y;
+  const rising = k.vy;
   k.vy -= RELIEF.gravity * dt;
-  k.y += k.vy * dt;
+  k.y += ((rising + k.vy) / 2) * dt;
+  if (k.y > from) bumpHead(k, g, from);
+  const slope = g.relief?.over(k.x, k.z) ? g.relief.height(k.x) : Infinity;
   k.x += k.vx * dt;
   k.z += k.vz * dt;
-  k.yawRate *= 1 - damp(1.5, dt);
-  k.yaw += k.yawRate * dt;
-  const spin = k.yawRate;
-  // A step of no length runs only the shared wall response.
-  stepKart(k, NO_INPUT, near, 1e-9, ev);
-  k.yawRate = spin;
-  clearLip(k, relief, dt);
 
-  const floor = relief.over(k.x, k.z) && from >= relief.height(k.x) - 1e-6 ? relief.height(k.x) : 0;
-  if (k.y > floor) return;
-  k.y = floor;
-  k.vy = k.air = 0;
+  if (settle(k, g, from, slope, ev)) return;
+  near.length = 0;
+  for (const s of g.solids) if (close(k, s) && meetsKart(s, k)) near.push(s);
+  for (const list of [g.overhead, g.airspace]) for (const s of list ?? []) {
+    if (close(k, s) && k.y + RELIEF.clearance > soffit(s) + 0.01 && k.y < s.height) near.push(s);
+  }
+  if (near.length) collide(k, near, dt, ev, RELIEF.ease);
 }
 
-/** Keeps a falling kart from sinking through the side of the deck, without a kick. */
-function clearLip(k: KartState, { deck }: Relief, dt: number) {
-  if (Math.abs(k.x) > deck.flat || k.y >= deck.top || k.y + RELIEF.clearance <= deck.soffit) return;
-  const side = Math.sign(k.z) || 1;
-  const gap = deck.halfZ + HANDLING.radius - Math.abs(k.z);
-  if (gap <= 0) return;
-  k.z += side * Math.min(gap, RELIEF.lip * dt);
-  if (k.vz * side < 0) k.vz = 0;
+/** Stops a rising kart at the underside of whatever it is beneath. */
+function bumpHead(k: KartState, g: Ground, from: number) {
+  for (const list of [g.solids, g.overhead, g.airspace]) for (const s of list ?? []) {
+    if (s.base === undefined) continue;
+    const most = soffit(s) - RELIEF.clearance;
+    if (from > most + 0.01 || k.y <= most || !circleVsBox(k.x, k.z, HANDLING.radius, s, contact)) continue;
+    k.y = Math.max(from, most);
+    k.vy = Math.min(0, k.vy);
+    // No tricks off a ceiling.
+    k.spoilt = 1;
+  }
+}
+
+/**
+ * Finds what the middle of the kart came down on this tick. `from` is the height it was at, and `slope` the height of the
+ * ramp or deck where it was. Only something it was above counts, so nothing lifts a kart up from below.
+ * Returns whether it is on it.
+ */
+function settle(k: KartState, g: Ground, from: number, slope: number, ev: KartEvents): boolean {
+  let top = 0;
+  let rise = 0;
+  let slide: Solid | Dome | null = null;
+  // A ramp can rise faster than the kart does, so this counts on the way up too.
+  if (g.relief?.over(k.x, k.z)) {
+    const h = g.relief.height(k.x);
+    if (from >= Math.min(h, slope) - RELIEF.edge) {
+      top = h;
+      rise = g.relief.slope(k.x) * k.vx;
+    }
+  }
+  if (k.vy <= 0) {
+    for (const s of g.solids) {
+      if (s.height <= top || k.y > s.height || from < s.height - RELIEF.edge) continue;
+      const slides = roofOf(s) === 'slide';
+      if ((!slides && !isGround(s)) || !inFootprint(s, k.x, k.z)) continue;
+      top = s.height;
+      rise = 0;
+      slide = slides ? s : null;
+    }
+    for (const d of g.domes ?? []) {
+      if (d.height <= top || k.y > d.height || from < d.height - RELIEF.edge || !inDome(d, k.x, k.z)) continue;
+      top = d.height;
+      slide = d;
+    }
+  }
+  if (k.y > top) return false;
+  k.y = top;
+  if (!slide) {
+    touchDown(k, ev, rise);
+    return true;
+  }
+  // Held up, but still in the air: no engine, and no jump back.
+  k.vy = 0;
+  if (Math.hypot(k.vx, k.vz) < RELIEF.lip) {
+    const [nx, nz] = 'rx' in slide ? offDome(slide, k) : offBox(slide, k, g.solids);
+    k.vx = nx * RELIEF.lip;
+    k.vz = nz * RELIEF.lip;
+  }
+  return false;
+}
+
+function offDome(d: Dome, k: KartState): [number, number] {
+  const [nx, nz] = [(k.x - d.x) / d.rx ** 2, (k.z - d.z) / d.rz ** 2];
+  const n = Math.hypot(nx, nz);
+  return n > 1e-6 ? [nx / n, nz / n] : [Math.sin(k.yaw), Math.cos(k.yaw)];
+}
+
+/** The way to the nearest side of a box with room for a kart next to it, or just the nearest when none has. */
+function offBox(b: Solid, k: KartState, solids: readonly Solid[]): [number, number] {
+  const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
+  const [dx, dz] = [k.x - b.x, k.z - b.z];
+  const [lx, lz] = [dx * c - dz * s, dx * s + dz * c];
+  const ways = [
+    { d: b.hx - lx, n: [c, -s] }, { d: b.hx + lx, n: [-c, s] },
+    { d: b.hz - lz, n: [s, c] }, { d: b.hz + lz, n: [-s, -c] },
+  ].sort((p, q) => p.d - q.d);
+  const free = ways.find(({ d, n }) => {
+    const out = d + HANDLING.radius + 0.05;
+    return !solids.some((o) => o !== b && o.kind !== 'slab' && meetsKart(o, { ...k, y: b.height - 0.2 }) && circleVsBox(k.x + n[0] * out, k.z + n[1] * out, HANDLING.radius, o, contact));
+  });
+  const [nx, nz] = (free ?? ways[0]).n;
+  return [nx, nz];
 }

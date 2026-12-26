@@ -3,22 +3,26 @@ import { SIM } from '../tuning';
 import { MATCH } from './config';
 import { NO_COMBAT_INPUT } from '../combat/world';
 
-/** One tick of controls in one byte. One bit is still free. */
+/** One tick of controls in one byte. All eight bits are used. */
 export function packInput(i: CombatInput): number {
   if (i.dropped) return DROPPED;
-  return Number(i.throttle) | Number(i.brake) << 1 | Number(i.steer < 0) << 2 | Number(i.steer > 0) << 3 | Number(i.handbrake) << 4 | Number(i.fire) << 5 | Number(!!i.boost) << 6;
+  return Number(i.throttle) | Number(i.brake) << 1 | Number(i.steer < 0) << 2 | Number(i.steer > 0) << 3 | Number(i.handbrake) << 4 | Number(i.fire) << 5 | Number(!!i.boost) << 6 | Number(!!i.jump) << 7;
 }
+export const FORWARD_BIT = 1;
 export const FIRE_BIT = 32;
+export const JUMP_BIT = 128;
+/** Throttle, brake, left and right: what decides which way a flip goes. */
+export const WAY_BITS = 0b1111;
 /** Left and right. */
 export const STEER_BITS = 0b1100;
 /** Left and right at once, which no page sends for steering: the controls were taken away, not let go. */
 export const DROPPED = STEER_BITS;
 export const wasDropped = (b: number) => (b & STEER_BITS) === DROPPED;
-export const INPUT_LIMIT = 128;
+export const INPUT_LIMIT = 256;
 
 export const unpackInput = (b: number): CombatInput => ({
   ...(wasDropped(b) && { dropped: true }),
-  throttle: (b & 1) > 0, brake: (b & 2) > 0, steer: Number((b & 8) > 0) - Number((b & 4) > 0), handbrake: (b & 16) > 0, fire: (b & 32) > 0, boost: (b & 64) > 0,
+  throttle: (b & 1) > 0, brake: (b & 2) > 0, steer: Number((b & 8) > 0) - Number((b & 4) > 0), handbrake: (b & 16) > 0, fire: (b & 32) > 0, boost: (b & 64) > 0, jump: (b & JUMP_BIT) > 0,
 });
 
 /** The whole match clock follows from the world's tick, so everyone agrees on it. */

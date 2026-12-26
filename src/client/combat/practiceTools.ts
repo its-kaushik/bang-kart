@@ -92,10 +92,8 @@ export class PracticeTools {
       );
     }
     if (s.dummies.length) {
-      const spar = document.createElement('div');
-      spar.className = 'spar';
-      spar.append((this.sparButton = this.button('B', '', () => this.nextLevel())));
-      this.panel.append(spar);
+      // Fills the last row. A row of its own would push the panel into the help card on laptop screens.
+      actions.append((this.sparButton = this.button('B', '', () => this.nextLevel())));
       this.showLevel();
     }
     this.panel.append(items, actions);

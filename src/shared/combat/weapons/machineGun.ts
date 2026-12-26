@@ -1,7 +1,7 @@
-import { hug, sameLevel } from '../../relief';
+import { hug } from '../../relief';
 import { COMBAT, MACHINE_GUN as M, ticks } from '../config';
 import { hurt } from '../damage';
-import { sweepCircle, sweepCover } from '../sweep';
+import { inBody, sweepCircle, sweepCover } from '../sweep';
 import type { Arena, Fighter } from '../types';
 import type { Weapon } from './weapon';
 import { hit, spend } from './weapon';
@@ -45,7 +45,7 @@ export const machineGun: Weapon = {
     for (const other of world.fighters) {
       if (other === f || !other.alive) continue;
       const at = sweepCircle(x - other.kart.x, z - other.kart.z, ex, ez, COMBAT.hitRadius);
-      if (at < 0 || at >= t || !sameLevel(heightAt(at), other.kart.y + M.height)) continue;
+      if (at < 0 || at >= t || !inBody(heightAt(at), other.kart.y)) continue;
       t = at;
       target = other;
       hitKind = 'kart';
