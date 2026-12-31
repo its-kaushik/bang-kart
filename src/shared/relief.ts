@@ -119,9 +119,13 @@ const close = (k: KartState, s: Box) => {
 };
 const contact: Contact = { nx: 0, nz: 0, depth: 0, px: 0, pz: 0 };
 
-/** Advances one kart by one tick: what Q does, whether the rocket fires, then the move itself, then what the slide has earned. */
-export function driveKart(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents, recover?: number) {
-  stepJump(k, input, ev);
+/**
+ * Advances one kart by one tick: what Q does, whether the rocket fires, then the move itself, then what the slide has earned.
+ * With `reversed`, left and right are swapped for everything but the direction of a flip, which Q takes from the keys as they are.
+ */
+export function driveKart(k: KartState, raw: KartInput, ground: Ground, dt: number, ev: KartEvents, recover?: number, reversed = false) {
+  stepJump(k, raw, ev);
+  const input = reversed ? { ...raw, steer: -raw.steer } : raw;
   restThrust(k);
   stepBoost(k, input, !k.air, recover);
   move(k, input, ground, dt, ev);

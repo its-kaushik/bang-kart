@@ -1,9 +1,9 @@
 import { wrapAngle } from '../../math';
 import { sameLevel } from '../../relief';
 import { SIM } from '../../tuning';
-import { BAT as B, COMBAT, ticks } from '../config';
+import { AIRSTRIKE, BAT as B, COMBAT, ticks } from '../config';
 import { push } from '../damage';
-import { canRedirect, redirect } from '../deflect';
+import { canRedirect, hasId, redirect } from '../deflect';
 import { clearLine, exposed, sweepCircle, sweepCover } from '../sweep';
 import type { Fighter, Projectile, World } from '../types';
 import type { Weapon } from './weapon';
@@ -34,10 +34,12 @@ function returnShot(world: World, f: Fighter, p: Projectile) {
   const mx = (p.vx - k.vx) * dt;
   const mz = (p.vz - k.vz) * dt;
   const closing = rx * mx + rz * mz < 0;
-  if (!closing && (p.kind !== 'grenade' || p.owner === f.id)) return;
+  // A bomb comes from above, whoever called it, so it never closes in from the side.
+  if (!closing && !p.bomb && (p.kind !== 'grenade' || p.owner === f.id)) return;
   const t = sweepCircle(rx, rz, mx, mz, B.reach);
   if (t < 0) return;
-  if (Math.abs(wrapAngle(Math.atan2(rx + mx * t, rz + mz * t) - k.yaw)) > B.halfArc) return;
+  const overhead = !!p.bomb && Math.hypot(rx + mx * t, rz + mz * t) < COMBAT.hitRadius;
+  if (!overhead && Math.abs(wrapAngle(Math.atan2(rx + mx * t, rz + mz * t) - k.yaw)) > B.halfArc) return;
   const [ex, ey, ez] = [p.vx * dt * t, p.vy * dt * t, p.vz * dt * t];
   const above = p.y + ey - k.y;
   if (above > B.height || above < -0.3) return;
@@ -53,13 +55,13 @@ function returnShot(world: World, f: Fighter, p: Projectile) {
   const arriving = Math.max(Math.hypot(p.vx, p.vy, p.vz), p.chappal ? p.launch : 0);
   let speed = perfect ? Math.min(arriving * B.perfectBoost, p.launch * B.maxBoost) : arriving;
   if (p.kind === 'grenade') speed = Math.max(speed, B.minGrenadeSpeed);
-  const loft = p.kind === 'grenade' ? B.grenadeLoft : 0;
+  const loft = p.kind === 'grenade' ? B.grenadeLoft : p.bomb ? AIRSTRIKE.batLoft : 0;
   const flat = Math.cos(loft) * speed;
   Object.assign(p, { x, y, z });
   if (perfect && p.owner !== f.id) world.rewards.push({ fighter: f.id, reason: 'deflect' });
   redirect(p, f.id, Math.sin(k.yaw) * flat, Math.sin(loft) * speed, Math.cos(k.yaw) * flat);
   f.struck.push(p.id);
-  world.events.push({ type: 'batHit', fighter: f.id, target: p.kind, ...(p.chappal || p.kind === 'parcel' ? { shot: p.id } : {}), perfect, late: late / SIM.tickRate, x, y, z });
+  world.events.push({ type: 'batHit', fighter: f.id, target: p.kind, ...(hasId(p) && { shot: p.id }), perfect, late: late / SIM.tickRate, x, y, z });
 }
 
 function knockKart(world: World, f: Fighter, other: Fighter) {

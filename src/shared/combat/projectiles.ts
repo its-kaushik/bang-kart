@@ -1,7 +1,9 @@
 import { floorAt, fallTo, hug, mineLift, slopeAt } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, PARCEL, ROCKET as R, ticks } from './config';
+import { stepBomb } from './airstrike';
 import { stepChappal } from './chappal';
+import { stepControlShot } from './control';
 import { allied, explode, fighterById } from './damage';
 import { stickParcel } from './parcels';
 import { createHit, exposed, meetKarts, meetsBody, sweepCircle, sweepCover } from './sweep';
@@ -154,7 +156,7 @@ function stepParcelShot(world: World, p: Projectile, authority: boolean): boolea
   return false;
 }
 
-/** Without `authority`, only `guess` can be struck by their own chappal, and a parcel sticks to nobody. */
+/** Without `authority`, only `guess` can be struck by their own chappal, and a parcel or a control shot takes hold of nobody. */
 export function stepProjectiles(world: World, authority = true, guess?: Fighter) {
   world.projectiles = world.projectiles.filter((p) => {
     switch (p.kind) {
@@ -162,6 +164,8 @@ export function stepProjectiles(world: World, authority = true, guess?: Fighter)
       case 'grenade': return stepGrenade(world, p);
       case 'chappal': return stepChappal(world, p, authority || p.owner === guess?.id);
       case 'parcel': return stepParcelShot(world, p, authority);
+      case 'controlUday': return stepControlShot(world, p, authority);
+      case 'bomb': return stepBomb(world, p);
     }
   });
 }

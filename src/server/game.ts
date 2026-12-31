@@ -191,6 +191,9 @@ export function attachGame(http: HttpServer, { dev = false }: GameOptions = {}) 
       if (!room || !member || !isInt(match) || !isInt(first) || first < 1 || !Array.isArray(bits) || bits.length > 60) return;
       if (bits.every((b) => isInt(b) && b >= 0 && b < INPUT_LIMIT)) room.input(member, match, first, bits);
     });
+    socket.on('strike', (match, tick, token, x, z, yaw) => seated((r, m) => {
+      if (isInt(match) && isInt(tick) && isInt(token) && [x, z, yaw].every(Number.isFinite)) r.strike(m, match, tick, { token, x, z, yaw });
+    }));
     socket.on('dev', (c) => {
       if (dev && room && isObject(c)) room.command(c);
     });

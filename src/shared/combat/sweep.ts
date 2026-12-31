@@ -105,6 +105,38 @@ export function meetsBody(p: Projectile, k: KartState, radius: number): number {
   return t >= 0 && inBody(p.y + p.vy * dt * t, k.y - k.vy * dt * (1 - t)) ? t : -1;
 }
 
+/**
+ * The same for something that comes from above: the first moment at which it is inside the kart's cylinder both across and
+ * in height. Exact however fast the two move up or down.
+ */
+export function meetsFalling(p: Projectile, k: KartState, radius: number): number {
+  const { dt } = SIM;
+  const [x, z] = [p.x - (k.x - k.vx * dt), p.z - (k.z - k.vz * dt)];
+  const [ex, ez] = [(p.vx - k.vx) * dt, (p.vz - k.vz) * dt];
+  let [enter, leave] = [0, 1];
+  const a = ex * ex + ez * ez;
+  const c = x * x + z * z - radius * radius;
+  if (a < 1e-12) {
+    if (c > 0) return -1;
+  } else {
+    const b = x * ex + z * ez;
+    const root = b * b - a * c;
+    if (root < 0) return -1;
+    enter = Math.max(enter, (-b - Math.sqrt(root)) / a);
+    leave = Math.min(leave, (-b + Math.sqrt(root)) / a);
+  }
+  const up = p.y - (k.y - k.vy * dt);
+  const rise = (p.vy - k.vy) * dt;
+  if (Math.abs(rise) < 1e-9) {
+    if (!inBody(up, 0)) return -1;
+  } else {
+    const [s, t] = [(COMBAT.kartHeight - up) / rise, (-COMBAT.underbody - up) / rise];
+    enter = Math.max(enter, Math.min(s, t));
+    leave = Math.min(leave, Math.max(s, t));
+  }
+  return enter <= leave ? enter : -1;
+}
+
 /** Everyone a shot can touch this tick, first to last: rivals it meets by `limit`, with no cover in between. */
 export function meetKarts(world: World, p: Projectile, radius: number, limit: number): { fighter: Fighter; t: number }[] {
   const met: { fighter: Fighter; t: number }[] = [];

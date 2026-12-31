@@ -91,6 +91,9 @@ export class Crates {
     Object.assign(v, { ready: false, since: 0, toX: x - v.root.position.x, toZ: z - v.root.position.z });
   }
 
+  /** Takes one away at once, marker and all, without disturbing the others. */
+  hide(id: number) { this.views[id].root.visible = false; }
+
   update(pickups: readonly Pickup[], dt: number, time: number) {
     this.views.forEach((v, i) => {
       const ready = pickups[i].wait === 0;

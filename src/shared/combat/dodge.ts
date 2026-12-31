@@ -3,6 +3,7 @@ import { createEvents, type KartState } from '../kart';
 import { driveKart } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, DODGE, ROCKET as R, ticks } from './config';
+import { isReversed } from './control';
 import { flyRocket } from './projectiles';
 import { meetsBody } from './sweep';
 import type { CombatInput, Dodge, Fighter, Projectile, World } from './types';
@@ -14,12 +15,12 @@ const ev = createEvents();
 const guarded = (f: Fighter) => f.shield > 0 || f.protection > 0;
 
 /** Runs a copy of the rocket and of the kart without its jump, to see whether they would have met in time. */
-function wouldHit(world: World, rocket: Projectile, before: KartState, input: CombatInput): boolean {
+function wouldHit(world: World, rocket: Projectile, before: KartState, input: CombatInput, reversed: boolean): boolean {
   const [p, k] = [{ ...rocket }, { ...before }];
   const still = { ...input, jump: false };
   const window = ticks(BALANCE.dodge.window);
   for (let t = 0; t < window; t++) {
-    driveKart(k, still, world.arena, SIM.dt, ev);
+    driveKart(k, still, world.arena, SIM.dt, ev, undefined, reversed);
     const flight = flyRocket(world.arena, p);
     const met = meetsBody(p, k, COMBAT.hitRadius);
     if (met >= 0 && met <= flight.end) return true;
@@ -35,7 +36,7 @@ export function watchDodges(world: World, f: Fighter, before: KartState, input: 
   const far = reach();
   for (const p of world.projectiles) {
     if (p.kind !== 'rocket' || p.owner === f.id || Math.hypot(p.x - before.x, p.z - before.z) > far) continue;
-    if (world.dodges.some((d) => d.rocket === p.id && d.fighter === f.id) || !wouldHit(world, p, before, input)) continue;
+    if (world.dodges.some((d) => d.rocket === p.id && d.fighter === f.id) || !wouldHit(world, p, before, input, isReversed(world, f))) continue;
     world.dodges.push({ rocket: p.id, fighter: f.id, owner: p.owner, vx: p.vx, vz: p.vz, near: Infinity, passed: false, over: false });
   }
 }

@@ -4,7 +4,7 @@ import { navOf } from '../src/shared/bots/nav';
 import { botLook, botName } from '../src/shared/bots/people';
 import { BOT_LEVELS, SKILLS, type BotLevel } from '../src/shared/bots/skills';
 import { Squad } from '../src/shared/bots/squad';
-import { PARCEL, ROCKET, ticks, type WeaponId } from '../src/shared/combat/config';
+import { AIRSTRIKE, PARCEL, ROCKET, ticks, type WeaponId } from '../src/shared/combat/config';
 import { clearLine } from '../src/shared/combat/sweep';
 import type { CombatInput, World } from '../src/shared/combat/types';
 import { addFighter, createWorld, equip, NO_COMBAT_INPUT, stepWorld } from '../src/shared/combat/world';
@@ -17,7 +17,7 @@ import { random } from './random';
 
 const drive = (w: World, squad: Squad, others: Map<number, CombatInput> = new Map()) => {
   const inputs = new Map(others);
-  for (const f of w.fighters) if (!others.has(f.id)) inputs.set(f.id, unpackInput(squad.bits(f.id, w)));
+  for (const f of w.fighters) if (!others.has(f.id)) inputs.set(f.id, { ...unpackInput(squad.bits(f.id, w)), strike: squad.strike(f.id) });
   stepWorld(w, inputs);
 };
 
@@ -152,7 +152,7 @@ describe('fairness', () => {
     }
     expect(shots).toBe(0);
   });
-  it.each(['machineGun', 'flamethrower', 'horn', 'bat', 'grenade', 'rocket', 'chappal', 'parcel'] as const)('hears a rival behind a container, but does not use a %s on it', (weapon) => {
+  it.each(['machineGun', 'flamethrower', 'horn', 'bat', 'grenade', 'rocket', 'chappal', 'parcel', 'controlUday'] as const)('hears a rival behind a container, but does not use a %s on it', (weapon) => {
     let wasted = 0;
     for (let seed = 0; seed < 5; seed++) {
       const w = createWorld(DEPOT_07, seed);
@@ -286,5 +286,79 @@ describe('the chappal and the parcel', () => {
     }
     expect(stuck).toBeGreaterThan(8);
     expect(passed).toBeGreaterThan(9);
+  });
+});
+
+describe('swapped steering and the airstrike', () => {
+  it('fires at a rival in the open, and hits less while its own steering is swapped', () => {
+    const hits = (confused: boolean) => {
+      let n = 0;
+      for (let seed = 0; seed < 40; seed++) {
+        const w = createWorld(DEPOT_07, seed);
+        const squad = new Squad(DEPOT_07, random(seed));
+        const foe = addFighter(w, { name: 'Foe', at: { x: 0, z: 33, yaw: 0 }, collects: false });
+        const bot = addFighter(w, { name: 'Bot', at: { x: -25, z: 33, yaw: Math.PI / 2 + 0.6 }, collects: false });
+        squad.add(bot.id, 'hard');
+        equip(bot, 'controlUday');
+        if (confused) bot.control = { id: 1, attacker: foe.id, until: 240, x: -25, y: 0, z: 33, yaw: 0, popped: 0 };
+        for (let t = 0; t < 150; t++) {
+          drive(w, squad, new Map([[foe.id, NO_COMBAT_INPUT]]));
+          n += w.events.filter((e) => e.type === 'controlHit').length;
+        }
+      }
+      return n;
+    };
+    const [plain, confused] = [hits(false), hits(true)];
+    console.log(`Control Uday from a bot: ${plain} of 40 hit, ${confused} with its own steering swapped`);
+    expect(plain).toBeGreaterThan(25);
+    expect(confused).toBeLessThan(plain);
+  });
+
+  it.each(MAPS.map((m) => [m.name, m] as const))('calls strikes on %s near a rival, held as long as anyone has to, with the same warning', (_, map) => {
+    let [calls, gap] = [0, 0];
+    for (let n = 0; n < 8; n++) {
+      const w = createWorld(map, n);
+      const squad = new Squad(map, random(n));
+      const at = map.spawns[n];
+      const bot = addFighter(w, { name: 'Bot', at, collects: false });
+      const foe = addFighter(w, { name: 'Foe', at: { x: at.x + Math.sin(at.yaw) * 20, z: at.z + Math.cos(at.yaw) * 20, yaw: 0 }, collects: false });
+      squad.add(bot.id, 'hard');
+      equip(bot, 'airstrike');
+      let held = 0;
+      for (let t = 0; t < 600 && !w.strikes.length; t++) {
+        const { aim } = bot;
+        drive(w, squad, new Map([[foe.id, NO_COMBAT_INPUT]]));
+        if (aim) held = aim.held;
+      }
+      if (!w.strikes.length) continue;
+      calls++;
+      const [s] = w.strikes;
+      gap += Math.hypot(s.x - foe.kart.x, s.z - foe.kart.z);
+      expect(held).toBeGreaterThanOrEqual(ticks(AIRSTRIKE.hold));
+      expect(bot.weapon).toBeNull();
+    }
+    expect(calls).toBeGreaterThan(4);
+    expect(gap / calls).toBeLessThan(6);
+  });
+
+  it('gets out of a lane more often than one that never looks', () => {
+    const lost = (level: BotLevel) => {
+      let hurt = 0;
+      for (let n = 0; n < 16; n++) {
+        const w = createWorld(DEPOT_07, n);
+        const squad = new Squad(DEPOT_07, random(n));
+        const foe = addFighter(w, { name: 'Foe', at: { x: 44, z: 4, yaw: 0 }, collects: false });
+        const bot = addFighter(w, { name: 'Bot', at: { x: (n % 4) * 5 - 7.5, z: 33, yaw: Math.PI / 2 }, collects: false });
+        squad.add(bot.id, level);
+        bot.hp = 1000;
+        w.strikes.push({ id: 500, owner: foe.id, at: 0, x: 0, z: 33, yaw: Math.PI / 2 });
+        for (let t = 0; t < 260; t++) drive(w, squad, new Map([[foe.id, NO_COMBAT_INPUT]]));
+        hurt += 1000 - bot.hp;
+      }
+      return hurt / 16;
+    };
+    const [easy, hard] = [lost('easy'), lost('hard')];
+    expect(hard).toBeLessThan(easy);
+    expect(hard).toBeLessThan(60);
   });
 });

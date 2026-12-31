@@ -58,6 +58,7 @@ export class Online {
     this.root.visible = false;
     const seat = (id: number) => p.connection.room?.members.find((m) => m.fighter === id);
     this.combat = new CombatView(this.root, p.graphics, world, me, p.chase, p.hud, (f) => seatOf(seat(f.id)?.slot ?? 0));
+    this.combat.steer(p.keyboard);
     this.combat.offset = (id) => this.predictor.offsets.get(id);
     this.combat.boost = (f) => Number(this.predictor.firing(f));
     this.combat.driving = (f) => this.predictor.shown(f);
@@ -136,6 +137,7 @@ export class Online {
 
   /** The line dropped. Everything holds still until it is back. */
   hold() {
+    this.combat.putAway();
     this.cues.silence();
     this.driving.silence();
     this.predictor.rejoin();
@@ -175,14 +177,14 @@ export class Online {
     if (world.tick >= endTick(room.seconds)) return;
     combat.beforeTick();
     const input = this.script ? { ...IDLE, ...this.script(world.tick) } : this.input;
-    predictor.tick(packInput(input), performance.now());
+    predictor.tick(packInput(input), performance.now(), input.strike);
     for (const e of world.events) if (e.type === 'ko') this.hud.knockout(room, e.attacker, e.target, e.weapon, p.connection.you);
     combat.afterTick(predictor.inputs);
     cues.tick();
     this.driving.tick();
     if (me.alive) p.effects.tick(me.kart, predictor.inputs.get(me.id) ?? IDLE, me.contact, this.effectTick++);
     p.keyboard.ticked();
-    this.input = p.keyboard.read();
+    this.input = p.keyboard.read(world, me);
   };
 
   /** Call once per drawn frame. */
@@ -192,8 +194,10 @@ export class Online {
     if (!this.playing || !room || !predictor.ready || !predictor.world.fighters.includes(predictor.me)) return;
     let alpha = 1;
     if (!predictor.stalled) {
-      this.input = p.keyboard.read();
+      this.input = p.keyboard.read(predictor.world, predictor.me);
       alpha = this.loop.advance(predictor.elapsed(dt), this.tick);
+      const strike = predictor.collectStrike();
+      if (strike) p.connection.send('strike', this.match, ...strike);
       const out = predictor.collect();
       if (out) p.connection.send('i', this.match, out.first, out.bits);
     }
@@ -219,7 +223,7 @@ export class Online {
       ...plain, events: [], me, stats, ready, match: this.match,
       looks: Object.fromEntries(world.fighters.map((f) => [f.id, this.combat.lookOf(f)])),
       shown: Object.fromEntries(world.fighters.map((f) => [f.id, { x: this.combat.shownKart(f).x, y: this.combat.shownKart(f).y, z: this.combat.shownKart(f).z, yaw: this.combat.shownKart(f).yaw }])),
-      offsets: Object.fromEntries(offsets), flair: this.combat.flair.stats(),
+      offsets: Object.fromEntries(offsets), flair: this.combat.flair.stats(), tricks: this.combat.trickStats,
     });
   }
 }

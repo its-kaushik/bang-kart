@@ -1,4 +1,4 @@
-import type { CombatEvent, CombatInput, Fighter, World } from '../../shared/combat/types';
+import type { CombatEvent, CombatInput, Fighter, StrikeOrder, World } from '../../shared/combat/types';
 import { addFighter, changeMap, createWorld, stepWorld } from '../../shared/combat/world';
 import type { KartState } from '../../shared/kart';
 import type { ArenaMap } from '../../shared/map';
@@ -16,9 +16,9 @@ const CLAIM = 1500;
 /** Ticks without a snapshot before the clock stops and waits. */
 const STALL = SIM.tickRate;
 /** Shown on a guess, and then not again when the server confirms it. */
-const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch']);
+const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop']);
 /** A correction can make the same moment come round a second time. These happen once, whatever the replay says. */
-const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch']);
+const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop']);
 const REPLAY = 500;
 
 /** Whether two reports are of the same moment, allowing for a slightly different place. */
@@ -32,7 +32,9 @@ function same(a: CombatEvent, b: CombatEvent) {
     return (a.attacker === o.attacker && a.target === o.target) || (a.attacker === o.target && a.target === o.attacker);
   }
   if (a.type === 'chappalCatch') return a.catches === (b as typeof a).catches;
-  if (a.type === 'explosion' && a.source !== (b as typeof a).source) return false;
+  if (a.type === 'decoyPop') return a.control === (b as typeof a).control && a.index === (b as typeof a).index;
+  // One with an id goes off once, however far apart the guess and the truth are.
+  if (a.type === 'explosion' && (a.source || (b as typeof a).source)) return a.source === (b as typeof a).source;
   if (a.type === 'jump') return a.second === (b as typeof a).second;
   if ('weapon' in a && a.weapon !== (b as typeof a).weapon) return false;
   if (a.type === 'batHit' || a.type === 'hornPush') if (a.target !== (b as typeof a).target) return false;
@@ -67,6 +69,9 @@ export class Predictor {
   /** The newest tick the server has told us about. */
   serverTick = 0;
   private mine = new Map<number, number>();
+  /** Airstrikes we asked for, by tick, and the one still to be sent. */
+  private orders = new Map<number, StrikeOrder>();
+  private order: { tick: number; strike: StrikeOrder } | null = null;
   private bits = new Map<number, number>();
   private current = 0;
   private outbox: number[] = [];
@@ -110,6 +115,8 @@ export class Predictor {
   rejoin() {
     this.started = false;
     this.mine.clear();
+    this.orders.clear();
+    this.order = null;
     this.outbox.length = this.margins.length = 0;
     this.offsets.clear();
     this.lateRuns = this.settledAt = 0;
@@ -131,12 +138,16 @@ export class Predictor {
     const { world, stats } = this;
     const before = new Map(world.fighters.map((f) => [f.id, { x: f.kart.x, y: f.kart.y, z: f.kart.z, yaw: f.kart.yaw, pitch: f.kart.pitch, roll: f.kart.roll, alive: f.alive }]));
     let goal = world.tick;
+    const { control } = this.me;
     decodeWorld(data, world, this.bits, (id) => (id === this.me.id ? this.me : { ...structuredClone(this.me), id }));
     this.serverTick = world.tick;
+    // A fake crate that has popped stays gone, also while the server has yet to hear of it.
+    if (control && this.me.control?.id === control.id) this.me.control.popped |= control.popped;
     this.told = new Map(world.fighters.map(({ id, kart: { boosting, drift, burst, heat, overheat } }) => [id, { boosting, drift, burst, heat, overheat }]));
     stats.snapshots++;
     stats.missed += missed;
     for (const tick of this.mine.keys()) if (tick <= world.tick) this.mine.delete(tick);
+    for (const tick of this.orders.keys()) if (tick <= world.tick) this.orders.delete(tick);
 
     const wasStarted = this.started;
     if (!this.started || goal <= world.tick || goal > world.tick + NET.maxAheadTicks) {
@@ -177,6 +188,8 @@ export class Predictor {
       if (firstEvent + i <= this.lastEvent) return;
       this.lastEvent = firstEvent + i;
       if (e.type === 'pickup') this.onTaken(e.pickup);
+      // Rivals do not see fake crates.
+      if (e.type === 'decoyPop' && e.fighter !== this.me.id) return;
       if (!this.alreadyShown(e)) this.incoming.push(e);
     });
   }
@@ -219,7 +232,7 @@ export class Predictor {
       let b = f === this.me ? mine : known ? this.bits.get(f.id) ?? 0 : DROPPED;
       // People steer in taps. Holding their last turn for long throws them far off the line they really take.
       if (f !== this.me && known && tick - this.serverTick > NET.steerHold) b &= ~STEER_BITS;
-      inputs.set(f.id, inputAt(tick, b));
+      inputs.set(f.id, inputAt(tick, b, f === this.me ? this.orders.get(tick) : undefined));
     }
     stepWorld(world, inputs, false, this.me);
   }
@@ -250,10 +263,14 @@ export class Predictor {
     return dt * this.pace;
   }
 
-  /** One local tick. Afterwards `world.events` holds everything to show and hear, each thing once. */
-  tick(bits: number, now: number) {
+  /** One local tick. `strike` calls the airstrike being aimed, on the tick fire is let go. Afterwards `world.events` holds everything to show and hear, each thing once. */
+  tick(bits: number, now: number, strike?: StrikeOrder) {
     const { world, me } = this;
     this.current = bits;
+    if (strike) {
+      this.orders.set(world.tick + 1, strike);
+      this.order = { tick: world.tick + 1, strike };
+    }
     this.step(bits);
     this.mine.set(world.tick, bits);
     if (!this.outbox.length) this.outFirst = world.tick;
@@ -262,7 +279,7 @@ export class Predictor {
     const shown = world.events.filter((e) => {
       switch (e.type) {
         case 'bounce': case 'bump': return true;
-        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'jump': case 'flip': case 'land': case 'batHit': case 'hornPush': case 'chappalCatch':
+        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'jump': case 'flip': case 'land': case 'batHit': case 'hornPush': case 'chappalCatch': case 'decoyPop':
           if (e.fighter !== me.id) return false;
           break;
         // Only your own attack. Whether a rival was boosting into you is for the server to say.
@@ -297,6 +314,14 @@ export class Predictor {
     const claim = this.claims.find((c) => !c.met && same(c.e, e));
     if (claim) claim.met = true;
     return !!claim;
+  }
+
+  /** An airstrike to send, once. Send it before the controls, which let go of fire. */
+  collectStrike(): [tick: number, token: number, x: number, z: number, yaw: number] | null {
+    if (!this.order) return null;
+    const { tick, strike: { token, x, z, yaw } } = this.order;
+    this.order = null;
+    return [tick, token, x, z, yaw];
   }
 
   /** Controls to send, once enough have gathered. */

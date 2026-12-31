@@ -139,6 +139,8 @@ export class PracticeMatch {
     if (!this.running || this.over || !player.alive) return '';
     const k = player.kart;
     for (const p of world.projectiles) {
+      // The airstrike has a warning of its own.
+      if (p.bomb) continue;
       if (p.owner === player.id) continue;
       const [dx, dz] = [k.x - p.x, k.z - p.z];
       const d = Math.hypot(dx, dz);
@@ -154,7 +156,7 @@ export class PracticeMatch {
       if (along <= 0 || along > speed * PRACTICE_MATCH.rocket || Math.abs(dx * uz - dz * ux) / speed > COMBAT.hitRadius + 2) continue;
       // Yaw grows to the left.
       const from = wrapAngle(Math.atan2(-dx, -dz) - k.yaw);
-      const what = p.kind === 'chappal' ? 'Chappal' : p.kind === 'parcel' ? 'Parcel' : 'Rocket';
+      const what = p.kind === 'chappal' ? 'Chappal' : p.kind === 'parcel' ? 'Parcel' : p.kind === 'controlUday' ? 'Confusion shot' : 'Rocket';
       return `${what} ${Math.abs(from) < 0.8 ? 'ahead' : Math.abs(from) > 2.3 ? 'behind you' : from > 0 ? 'from the left' : 'from the right'}!`;
     }
     return '';

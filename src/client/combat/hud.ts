@@ -14,6 +14,7 @@ import { HeatGauge } from '../heat/gauge';
 import { readQuick, type HeatView } from '../heat/view';
 import { MemeHud } from '../meme/hud';
 import { readHeld } from '../meme/view';
+import { TrickHud } from '../tricks/hud';
 import { WEAPONS } from '../../shared/combat/weapons';
 import { SIM } from '../../shared/tuning';
 import { ICONS, NO_ICON } from './icons';
@@ -38,6 +39,8 @@ export class CombatHud {
   private stunts = new Stunts();
   /** Everything about the chappal and the parcel. */
   readonly meme = new MemeHud();
+  /** Reversed steering, aiming from above, and bombs overhead. */
+  readonly tricks = new TrickHud();
   /** Where the boost meter gets its numbers. Tests and previews may replace it. */
   boost: ReadBoost = readBoost;
   /** Whether low health is speeding up your fuel. Tests and previews may replace it too. */
@@ -57,7 +60,7 @@ export class CombatHud {
     this.find('.gear').append(this.meter.root);
     this.meter.root.append(this.rewards.root);
     this.gauge.root.append(this.heat.root, this.air.root);
-    this.root.append(this.gauge.root, this.stunts.root, this.meme.root);
+    this.root.append(this.gauge.root, this.stunts.root, this.meme.root, this.tricks.root);
     this.find('.count').after(this.meme.pips);
     this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
     this.root.hidden = false;
@@ -141,6 +144,7 @@ export class CombatHud {
     this.stunts.reset();
     this.meter.reset();
     this.meme.reset();
+    this.tricks.reset();
   }
 
   /** `trying` is whether you hold the boost key, so that a locked boost can say why nothing happens. */
@@ -218,7 +222,10 @@ export class CombatHud {
       el.textContent = count;
       if (spec) {
         const small = document.createElement('small');
-        small.textContent = spec.unit === 'rounds' ? ` / ${spec.ammo}` : ' s left';
+        // The one thing here that is not used by a tap.
+        const aimed = id === 'airstrike';
+        small.textContent = aimed ? 'Hold Space to aim' : spec.unit === 'rounds' ? ` / ${spec.ammo}` : ' s left';
+        if (aimed) el.textContent = '';
         el.append(small);
       }
       if (spec?.unit === 'ticks') this.find('.fuel i').style.transform = `scaleX(${ammo / spec.ammo})`;

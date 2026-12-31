@@ -1,7 +1,7 @@
 import { wrapAngle } from '../../math';
 import { COMBAT, HORN as H } from '../config';
 import { push } from '../damage';
-import { canRedirect, redirect } from '../deflect';
+import { canRedirect, hasId, redirect } from '../deflect';
 import { clearLine } from '../sweep';
 import type { Weapon } from './weapon';
 import { announce, spend } from './weapon';
@@ -38,17 +38,27 @@ export const horn: Weapon = {
       push(o, r.dx, r.dz, H.knockback * (1 - (1 - H.farShare) * Math.min(1, r.d / H.range)));
       world.events.push({ type: 'hornPush', fighter: f.id, target: 'kart', x: o.kart.x, y: o.kart.y + 0.9, z: o.kart.z });
     }
+    // One bomb at most, or a single blast would clear the sky.
+    let bomb: { id: number; far: number } | null = null;
     for (const p of world.projectiles) {
-      const r = canRedirect(p) && reach(p.x, p.y, p.z);
+      const r = p.bomb && canRedirect(p) && reach(p.x, p.y, p.z);
+      if (r && (!bomb || r.d < bomb.far)) bomb = { id: p.id, far: r.d };
+    }
+    for (const p of world.projectiles) {
+      const r = canRedirect(p) && (!p.bomb || p.id === bomb?.id) && reach(p.x, p.y, p.z);
       if (!r) continue;
-      if (p.kind !== 'grenade') {
+      if (p.bomb) {
+        // Falling, it has no speed of its own to turn round. It must also get away from a kart that is driving after it.
+        const speed = H.grenadeSpeed + Math.max(0, f.kart.vx * r.dx + f.kart.vz * r.dz);
+        redirect(p, f.id, r.dx * speed, H.grenadeUp, r.dz * speed);
+      } else if (p.kind !== 'grenade') {
         const speed = Math.max(Math.hypot(p.vx, p.vz), p.chappal ? p.launch : 0);
         redirect(p, f.id, r.dx * speed, 0, r.dz * speed);
       } else {
         const speed = Math.max(H.grenadeSpeed, Math.hypot(p.vx, p.vz));
         redirect(p, f.id, r.dx * speed, Math.max(p.vy, H.grenadeUp), r.dz * speed);
       }
-      world.events.push({ type: 'hornPush', fighter: f.id, target: p.kind, ...(p.kind === 'chappal' || p.kind === 'parcel' ? { shot: p.id } : {}), x: p.x, y: p.y, z: p.z });
+      world.events.push({ type: 'hornPush', fighter: f.id, target: p.kind, ...(hasId(p) && { shot: p.id }), x: p.x, y: p.y, z: p.z });
     }
     for (const m of world.mines) {
       const r = reach(m.x, m.y + 0.3, m.z);

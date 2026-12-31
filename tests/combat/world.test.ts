@@ -141,7 +141,8 @@ describe('destruction and respawning', () => {
     expect(a.shield).toBeGreaterThan(0);
     expect(a.protection).toBe(50);
   });
-  it.each(WEAPON_IDS.filter((id) => id !== 'shield'))('drops protection on using the %s', (id) => {
+  // Nor does pressing fire use an airstrike. See airstrike.test.ts.
+  it.each(WEAPON_IDS.filter((id) => id !== 'shield' && id !== 'airstrike'))('drops protection on using the %s', (id) => {
     const w = field();
     const a = join(w, 0, 0);
     a.protection = 80;

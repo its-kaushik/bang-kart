@@ -25,10 +25,13 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Practice match against the dummies**: merged to `main` in PR #14 and combined with Build 05.5. Owner playtest pending. See the section below.
 - **Bots in online rooms**: merged to `main` in PR #16. Owner playtest pending. See the section below.
 - **Respawning on Space, and longer spawn protection**: built on `feature/press-to-respawn`. Owner playtest pending. Deploy client and server together. See the section below.
-- **Phase 3D.1, Legendary Chappal and Pass the Parcel**: integrated on `feature/phase-3d-01-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.2 and Build 06 are not started.
+- **Phase 3D.1, Legendary Chappal and Pass the Parcel**: integrated on `feature/phase-3d-01-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. Merged to `main` in PR #19. Build 06 is not started.
+- **Phase 3D.2, Control Uday and Airstrike**: integrated on `feature/phase-3d-02-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.3 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
+
+Playtest Phase 3D.2 with a friend. Judge whether a first-time player can aim and cancel without help, whether anyone falls for a fake crate, whether the caller and the rivals can get out of the lane in two seconds, and whether the horn should have longer to push a bomb. Listen to the new sounds (F8). Do not start 3D.3 before the owner asks.
 
 Playtest Phase 3D.1 with a friend. Judge whether people discover the catch, whether they can tell who has the bomb, whether a last-second pass feels earned on both screens, and whether a Golden Chappal can be batted at all over a slow line. Listen to the new sounds. Do not start 3D.2 before the owner asks.
 
@@ -55,6 +58,32 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3D.2, Control Uday and Airstrike (2026-12-31)
+
+Twelve items, each 1 in 12 of crates. Both are picked by name in the practice panel, and the number keys are as before. `PROTOCOL` is 11. Rules and events are in `phase-3d2/CONTRACT.md`, decisions in `RULES-HANDOFF.md`, looks and sounds in `HANDOFF.md`. All numbers are `CONTROL` and `AIRSTRIKE` in `combat/config.ts`, aiming by hand is `RETICLE` in `client/tricks/aim.ts`.
+
+- **Control Uday** (power 12, `control.wav`). 35 m/s for 1.5 s, no damage. Left and right are swapped for exactly 4 s, then 2 s of immunity. Up to two fake crates, 8 to 20 m away, for the victim only.
+- **Airstrike** (power 7, `strike.wav`). Hold Space 0.2 s for the view from above, up to 5 s. Mouse or arrows aim, WASD drives, letting go calls it, Escape cancels. Letting go within 0.15 s of the view opening cancels too. Lane 35 x 8 m, 2 s of warning, eight bombs over 1.5 s, 100 direct, up to 70 splash within 4 m. The caller can be hit.
+
+Changed at integration:
+
+- **The jet could never be seen from behind the kart.** It was removed with its strike, half a second after the last bomb, just as it came into view. It now flies its own way out, is 1.5 times the size, trails saffron and green, and climbs slowly enough to stay in the picture. Its shadow runs over the ground all the way, not only inside the lane. Its sound moves from side to side. The chase camera does not follow it.
+- Smoke of a bomb falling within 5 m of the camera filled the screen, and is left out.
+- "got you with a airstrike" says "an".
+
+Checked: type checks and build. Unit and network tests for combat, bots, both weapons, audio, input, drift, flight, jump, recovery, looks, rooms, reconnection and 3D.1. In a browser (`e2e/trickView`, `trickMatch`, `trickPlay`): a victim driving into a fake and then a real crate on both maps, at 0 and 150 ms; a lost line, a knockout and a respawn while confused; every way out of aiming, online too, with a rematch; two strikes and two confusions at once among bots, with one player joining and one reconnecting in the middle; a bomb batted back at its caller for the knockout; horn, shield, a pilot in the air, the underpass, a parcel going off while aiming, and a chappal caught while confused. `memeMatch` and most of `memeView` still pass. A real 3D.1 page is told to refresh. Film: `phase-3d2/gameplay/uday-airstrike-live.mp4`.
+
+Measured: eight blasts and the jet peak at -5 dB before the limiter, which starts at -3.
+
+Not checked: the full regression run, the sounds by ear, feel, people on real networks, slower laptops, other browsers.
+
+Known limits, not rebalanced:
+
+- **Bots cannot cope with swapped steering.** A hard bot hit nothing in 40 tries, against 33 normally.
+- **The horn has 33 to 100 ms to push a bomb away**, the bat about 270 to 300 ms. The horn is close to luck.
+- On Bellshot Bay the jet flies above 26 m, so it only shows at the top of the picture as it leaves. The shadow does most of the work there.
+- A key let go and pressed again within one tick (17 ms) counts as held. True of every weapon, and faster than a finger.
 
 ## Phase 3D.1, Legendary Chappal and Pass the Parcel (2026-12-31)
 

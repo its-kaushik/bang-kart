@@ -310,7 +310,8 @@ it('a fight carries on identically from a copy taken mid-drift and mid-boost', (
   }
 });
 
-it.each(WEAPON_IDS.map((id) => [id]))('%s fires on the same ticks in a drift and a free boost as in plain driving, and spoils neither', (id) => {
+// Holding fire only aims an airstrike. See airstrike.test.ts.
+it.each(WEAPON_IDS.filter((id) => id !== 'airstrike').map((id) => [id]))('%s fires on the same ticks in a drift and a free boost as in plain driving, and spoils neither', (id) => {
   const shoot = (slide: boolean) => {
     const w = field();
     const a = join(w, 0, 0);

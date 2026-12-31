@@ -1,0 +1,84 @@
+#hud .tricks [hidden] { display: none; }
+#hud .tricks kbd { display: inline-block; min-width: 13px; padding: 4px 7px 1px; color: #14172e; font-size: .82em; line-height: 1; text-align: center; }
+
+#hud .tricks .flip {
+  position: absolute; left: 50%; top: 66px; transform: translateX(-50%); display: flex; align-items: center; gap: 11px; padding: 5px 16px 9px 9px; overflow: hidden;
+  background: #6a21c9; color: #fff; white-space: nowrap; line-height: 1.05;
+}
+/* Below the bomb's own clock when someone has both. */
+#hud:has(.timer:not([hidden])) .tricks .flip { top: 124px; }
+#hud .tricks .flip .pic svg { display: block; width: 44px; height: 44px; }
+#hud .tricks .flip strong { display: block; font-size: 25px; text-transform: uppercase; }
+#hud .tricks .flip span { display: block; margin-top: 4px; font-size: 16px; }
+#hud .tricks .flip kbd + kbd, #hud .tricks .flip kbd:nth-of-type(2) { margin-left: 8px; }
+#hud .tricks .flip b { min-width: 58px; font-size: 40px; line-height: 1; text-align: right; color: #ffe14a; font-variant-numeric: tabular-nums; }
+#hud .tricks .flip > i { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: #ff6fbb; transform-origin: left; }
+#hud .tricks .flip.ending { background: #14806a; }
+#hud .tricks .flip.ending > i { background: #7bf0a2; }
+
+#hud .tricks .aiming { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 13px; padding: 6px 18px 6px 9px; white-space: nowrap; }
+#hud .tricks .clock { position: relative; width: 56px; height: 56px; display: grid; place-items: center; }
+#hud .tricks .clock svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+#hud .tricks .clock circle { fill: none; stroke: #14172e; stroke-width: 6; }
+#hud .tricks .clock .left { stroke: #ff8a14; stroke-width: 4; }
+#hud .tricks .clock b { position: relative; font-size: 28px; line-height: 1; }
+#hud .tricks .aiming.late .clock .left { stroke: #ff2d1c; }
+#hud .tricks .aiming.late .clock b { color: #dc2a1c; }
+#hud .tricks .how strong { display: block; margin-bottom: 3px; font-size: 22px; line-height: 1.15; }
+#hud .tricks .how span { font-size: 14px; }
+#hud .tricks .how span + span { margin-left: 14px; }
+#hud .tricks .how em { font-style: normal; }
+#hud .tricks .how kbd + kbd { margin-left: 2px; }
+#hud .tricks .aiming.bad strong { color: #dc2a1c; }
+/* Nothing at the edge may hide the map. The weapon and health stay. */
+body.from-above :is(#hud .deed, #practice, #practice-cues, #hint) { visibility: hidden; }
+
+#hud .tricks .you { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+#hud .tricks .you b {
+  position: absolute; bottom: 20px; left: 0; transform: translateX(-50%); padding: 3px 11px 0; border: 3px solid #14172e; border-radius: 10px; background: #ffd21c; color: #14172e; font-size: 17px; line-height: 1.2; text-transform: uppercase;
+}
+#hud .tricks .you::after { content: ''; position: absolute; left: -9px; bottom: 9px; border: 9px solid transparent; border-bottom-width: 0; border-top: 11px solid #14172e; }
+#hud .tricks .you.hurt b { background: #dc2a1c; color: #fff; }
+
+#hud .tricks .danger { --light: 0; position: absolute; left: 50%; top: 20%; transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; white-space: nowrap; }
+#hud .tricks .danger .card { display: flex; align-items: center; gap: 11px; padding: 5px 17px 3px 9px; background: #dc2a1c; color: #fff; box-shadow: 0 4px 0 #14172e, 0 0 0 calc(3px + 5px * var(--light)) #ffd21c; }
+#hud .tricks .danger .pic svg { display: block; width: 44px; height: 44px; overflow: visible; }
+#hud .tricks .danger strong { font-size: 32px; line-height: 1.1; text-transform: uppercase; }
+#hud .tricks .danger b { min-width: 58px; font-size: 38px; line-height: 1.1; color: #ffe14a; text-align: right; font-variant-numeric: tabular-nums; }
+#hud .tricks .way { display: grid; justify-items: center; }
+#hud .tricks .way svg { width: 78px; height: 78px; }
+#hud .tricks .way span { margin-top: 1px; font-size: 25px; line-height: 1; color: #fff; -webkit-text-stroke: 7px #14172e; paint-order: stroke fill; }
+body.from-above #hud .tricks .danger { top: 62px; }
+body.from-above #hud .tricks .danger .way { display: none; }
+#hud:has(.timer:not([hidden])) .tricks .danger { top: 25%; }
+#hud:has(.flip:not([hidden])) .tricks .danger { top: 26%; }
+#hud:has(.flip:not([hidden])):has(.timer:not([hidden])) .tricks .danger { top: 33%; }
+
+#hud .tricks .said {
+  position: absolute; left: calc(50% + 125px); top: 53%; transform: translateY(-50%); opacity: 0; white-space: nowrap; font-size: 32px; line-height: 1.05; text-transform: uppercase;
+  color: #7bf0a2; -webkit-text-stroke: 8px #14172e; paint-order: stroke fill;
+}
+#hud .tricks .said.bad { color: #ff9ad2; }
+#hud .tricks .said.on { opacity: 1; }
+
+@media (max-width: 760px), (max-height: 520px) {
+  #hud .tricks .flip strong { font-size: 17px; }
+  #hud .tricks .flip span { font-size: 12px; }
+  #hud .tricks .flip b { min-width: 42px; font-size: 28px; }
+  #hud .tricks .flip .pic svg, #hud .tricks .danger .pic svg { width: 30px; height: 30px; }
+  #hud .tricks .aiming { left: 10px; bottom: 12px; transform: none; gap: 8px; padding: 4px 11px 4px 5px; }
+  #hud .tricks .clock { width: 42px; height: 42px; }
+  #hud .tricks .clock b { font-size: 20px; }
+  #hud .tricks .how strong { font-size: 15px; }
+  #hud .tricks .how span { font-size: 11px; }
+  #hud .tricks .danger strong { font-size: 21px; }
+  #hud .tricks .danger b { min-width: 42px; font-size: 26px; }
+  #hud .tricks .way svg { width: 50px; height: 50px; }
+  #hud .tricks .way span { font-size: 18px; }
+  #hud .tricks .said { left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 23px; }
+}
+/* The weapon card reaches under the middle of a smaller window. */
+@media (max-width: 1040px) { #hud .tricks .aiming { left: 16px; transform: none; } }
+/* Above the weapon card, where there is no room beside it. */
+@media (max-width: 640px) { #hud .tricks .aiming { left: 50%; bottom: 184px; transform: translateX(-50%); } }
+body.from-above { cursor: crosshair; }

@@ -1,4 +1,4 @@
-import type { World } from '../combat/types';
+import type { StrikeOrder, World } from '../combat/types';
 import type { ArenaMap } from '../map';
 import { packInput } from '../net/rules';
 import { Bot, type Huddle } from './bot';
@@ -9,6 +9,8 @@ import { SKILLS, type BotLevel } from './skills';
 export class Squad {
   private bots = new Map<number, Bot>();
   private huddle: Huddle = { hunting: new Map(), searchedAt: -1 };
+
+  private order: { fighter: number; strike: StrikeOrder } | undefined;
 
   constructor(private map: ArenaMap, private random: () => number = Math.random) {}
 
@@ -24,6 +26,14 @@ export class Squad {
   /** The buttons a bot presses for the next tick, packed like a player's. Call once per tick for each. */
   bits(fighter: number, world: World): number {
     const bot = this.bots.get(fighter);
-    return bot ? packInput(bot.step(world)) : 0;
+    if (!bot) return 0;
+    const input = bot.step(world);
+    this.order = input.strike && { fighter, strike: input.strike };
+    return packInput(input);
+  }
+
+  /** The airstrike a bot calls on that tick, if any. Ask right after `bits`. */
+  strike(fighter: number): StrikeOrder | undefined {
+    return this.order?.fighter === fighter ? this.order.strike : undefined;
   }
 }

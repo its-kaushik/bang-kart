@@ -1,8 +1,9 @@
 import { clearLine, sweepCover, createHit } from '../combat/sweep';
+import { dropHeight, HOLD as AIM_HOLD, isAiming, strikeOrder, threatTo, toLegal } from '../combat/airstrike';
 import { catchTiming, sizeOf, thrownBy } from '../combat/chappal';
-import { CHAPPAL, COMBAT, FLAMETHROWER, GRENADE, HORN, LANDMINE, MACHINE_GUN, PARCEL, ROCKET, ticks } from '../combat/config';
+import { AIRSTRIKE, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, GRENADE, HORN, LANDMINE, MACHINE_GUN, PARCEL, ROCKET, ticks } from '../combat/config';
 import { carriedBy } from '../combat/parcels';
-import type { CombatInput, Fighter, Projectile, World } from '../combat/types';
+import type { CombatInput, Fighter, Projectile, StrikeOrder, World } from '../combat/types';
 import { NO_COMBAT_INPUT } from '../combat/world';
 import { forwardSpeed } from '../kart';
 import { canJump } from '../jump';
@@ -136,6 +137,10 @@ export class Bot {
 
     if (away) fire = this.catches(world, me);
 
+    // Held down to aim, and let go by calling it. See `bomb`.
+    let strike: StrikeOrder | null = null;
+    if (me.weapon === 'airstrike') ({ fire, strike } = this.bomb(world, me, seen ?? null));
+
     const danger = this.danger(world, me);
     if (danger?.fire) fire = true;
     if (danger?.goal) {
@@ -144,7 +149,8 @@ export class Bot {
       if (me.weapon === 'grenade' || me.weapon === 'rocket') fire = false;
     }
     // One press, on the ground. It comes down on its wheels by itself.
-    const controls = this.drive(world, me, goal, aiming, fire);
+    // Its way of driving is no guide to where the bombs should go.
+    const controls = { ...this.drive(world, me, goal, aiming && me.weapon !== 'airstrike', fire), ...(strike && { strike }) };
     return danger?.jump && canJump(me.kart) && !me.kart.air ? { ...controls, jump: true, boost: false } : controls;
   }
 
@@ -283,6 +289,7 @@ export class Bot {
   private lead(me: Fighter, seen: Seen, shot = true): [number, number] {
     const far = Math.hypot(seen.x - me.kart.x, seen.z - me.kart.z);
     const flight = !shot ? 0 : me.weapon === 'rocket' ? far / ROCKET.speed : me.weapon === 'grenade' ? GRENADE.fuse : me.weapon === 'parcel' ? far / PARCEL.speed
+      : me.weapon === 'controlUday' ? far / CONTROL.speed
       : me.weapon === 'chappal' ? far / (CHAPPAL.speed * sizeOf(me.catches) + Math.max(0, forwardSpeed(me.kart))) : 0;
     // What it knows is as old as its reaction time. It allows for that too, but not perfectly.
     const t = flight + this.skill.react * 0.85;
@@ -313,6 +320,7 @@ export class Bot {
     switch (me.weapon) {
       case 'rocket': return far > ROCKET.blast.radius + 3 && far < 42 && off < trigger && this.roomToFire(world, me);
       case 'parcel': return far < 42 && off < trigger && foe.shield === 0 && !carriedBy(world, foe.id);
+      case 'controlUday': return far < CONTROL.speed * CONTROL.life * 0.8 && off < trigger && foe.shield === 0 && !foe.control;
       case 'chappal': return far < CHAPPAL.range && off < trigger + Math.atan2(COMBAT.hitRadius, far);
       case 'machineGun': return far < MACHINE_GUN.range - 4 && off < trigger + Math.atan2(COMBAT.hitRadius, far);
       case 'flamethrower': return far < FLAMETHROWER.range + 0.8 && off < 0.42;
@@ -324,6 +332,47 @@ export class Bot {
       case 'bat': return far < 3 && off < 0.9;
       default: return false;
     }
+  }
+
+  /**
+   * Aims an airstrike at where a rival should be once the bombs are down, as far as this bot can tell, and calls it after a
+   * moment. With nobody to aim at for a long time, it takes the crate that some rival is probably near.
+   */
+  private bomb(world: World, me: Fighter, seen: Seen | null): { fire: boolean; strike: StrikeOrder | null } {
+    const { kart } = me;
+    const wait = { fire: false, strike: null };
+    let to: { x: number; z: number } | null = null;
+    if (seen && world.tick - seen.at < ticks(1.5)) {
+      // People turn. Allowing for all of the way they are going now would overshoot most of them.
+      const t = (AIRSTRIKE.warning + AIRSTRIKE.run / 2 + dropHeight(world.arena) / AIRSTRIKE.fall) * 0.7;
+      const far = Math.hypot(seen.x - kart.x, seen.z - kart.z);
+      const off = this.error * far * 0.5;
+      to = { x: seen.x + seen.vx * t + off, z: seen.z + seen.vz * t - off };
+    } else if (this.crate >= 0 && world.tick - this.armedAt > ticks(PATIENCE)) to = world.pickups[this.crate];
+    // Not onto its own head.
+    if (!to || Math.hypot(to.x - kart.x, to.z - kart.z) < AIRSTRIKE.width) return wait;
+    // It needs a fresh press, and then as long as anyone would to find the place.
+    if (!me.aim) return { fire: !me.fireHeld, strike: null };
+    if (!isAiming(me) || me.aim.held < AIM_HOLD + ticks(0.3 + this.skill.react)) return { fire: true, strike: null };
+    const at = toLegal(world.arena, to.x, to.z);
+    return { fire: false, strike: strikeOrder(world, me, at.x, at.z) };
+  }
+
+  /** Out of the lane of an airstrike, its own too, by the shorter side. */
+  private flee(world: World, me: Fighter): Answer | null {
+    if (!world.strikes.length) return null;
+    const threat = threatTo(world, me);
+    const s = threat && world.strikes.find((o) => o.id === threat.strike);
+    if (!threat || !s || world.tick - s.at < ticks(this.skill.react) || !this.notices(s.id)) return null;
+    const time = threat.ticks / SIM.tickRate;
+    if (me.weapon === 'shield' && time < 0.5) return { time, fire: true };
+    const { x, z, yaw } = me.kart;
+    // Along the lane the way it is already facing, and out to the side it is on.
+    const ahead = Math.cos(yaw - s.yaw) < 0 ? -1 : 1;
+    const [ux, uz] = [Math.sin(s.yaw) * ahead, Math.cos(s.yaw) * ahead];
+    const side = (x - s.x) * uz - (z - s.z) * ux;
+    const away = this.sidestep(me, ux, uz, side < 0 ? -1 : 1, 4, AIRSTRIKE.width);
+    return away && { time, goal: away };
   }
 
   /** Whether to press for its own chappal now. How often it is quick enough depends on how alert it is. */
@@ -348,9 +397,11 @@ export class Bot {
     let first: Answer | null = null;
     const consider = (a: Answer | null) => { if (a && (!first || a.time < first.time)) first = a; };
     for (const p of world.projectiles) {
-      if (p.age < ticks(this.skill.react) || !sameLevel(p.y, y + 1)) continue;
+      // Bombs are seen coming by the lane they fall on. See `flee`.
+      if (p.bomb || p.age < ticks(this.skill.react) || !sameLevel(p.y, y + 1)) continue;
       consider(p.kind === 'grenade' ? this.grenade(me, p) : this.rocket(me, p));
     }
+    consider(this.flee(world, me));
     for (const m of world.mines) {
       const [dx, dz] = [m.x - x, m.z - z];
       const far = Math.hypot(dx, dz);
@@ -424,7 +475,7 @@ export class Bot {
     const { tick } = world;
     const speed = forwardSpeed(kart);
     // Machine guns and flames are held. Everything else needs a fresh press.
-    const press = fire && (me.weapon === 'machineGun' || me.weapon === 'flamethrower' || !this.fired);
+    const press = fire && (me.weapon === 'machineGun' || me.weapon === 'flamethrower' || me.weapon === 'airstrike' || !this.fired);
     this.fired = press;
     // In the air there is nothing to steer with but the rocket, and it lands on its wheels by itself.
     if (kart.air) return { ...NO_COMBAT_INPUT, fire: press };

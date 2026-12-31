@@ -2,6 +2,7 @@ import { forwardSpeed } from '../kart';
 import { clamp, wrapAngle } from '../math';
 import { SIM } from '../tuning';
 import type { Spawn } from '../map';
+import { clearStrikes, HOLD } from './airstrike';
 import { LANDMINE, ticks, type WeaponId } from './config';
 import type { CombatInput, Fighter, World } from './types';
 import { addFighter, equip, NO_COMBAT_INPUT, spawnFighter } from './world';
@@ -72,6 +73,13 @@ function followOrder(d: Dummy): CombatInput {
     kart.yaw = Math.atan2(order.at.kart.x - kart.x, order.at.kart.z - kart.z);
   }
   const fire = --order.wait <= 0;
+  // Held down to aim first, then called on wherever its target is by then.
+  if (order.weapon === 'airstrike') {
+    if (!fire) return { ...NO_COMBAT_INPUT, fire: order.wait <= HOLD };
+    d.order = null;
+    const { x, z } = (order.at ?? fighter).kart;
+    return { ...NO_COMBAT_INPUT, strike: { token: fighter.aims, x, z, yaw: fighter.aim?.yaw ?? 0 } };
+  }
   if (fire) d.order = null;
   return { ...NO_COMBAT_INPUT, fire };
 }
@@ -80,7 +88,9 @@ export function steerDummy(d: Dummy): CombatInput {
   if (!d.fighter.alive) d.order = null;
   if (d.order?.at) return followOrder(d);
   const drive = followRoute(d);
-  return d.order ? { ...drive, fire: followOrder(d).fire } : drive;
+  if (!d.order) return drive;
+  const { fire, strike } = followOrder(d);
+  return { ...drive, fire, strike };
 }
 
 function followRoute(d: Dummy): CombatInput {
@@ -147,7 +157,7 @@ export function parkMine(world: World, owner: Fighter, x: number, z: number, y =
 
 /** Clears the floor and moves everyone into place, at full health. */
 export function startDrill(world: World, player: Fighter, dummies: Dummy[], drill: Drill) {
-  world.projectiles.length = world.mines.length = world.fires.length = world.parcels.length = 0;
+  world.projectiles.length = world.mines.length = world.fires.length = world.parcels.length = world.strikes.length = 0;
   // Knocked out, they come straight back to the drill.
   player.home = drill.player;
   spawnFighter(world, player, drill.player);
@@ -163,6 +173,7 @@ export function startDrill(world: World, player: Fighter, dummies: Dummy[], dril
 /** Puts every dummy back to its usual spot and route. */
 export function endDrill(world: World, player: Fighter, dummies: Dummy[], plans = DEPOT_DUMMIES) {
   player.home = null;
+  clearStrikes(world);
   world.parcels.length = 0;
   dummies.forEach((d, i) => {
     const { route, speed } = plans[i];
