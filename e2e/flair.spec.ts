@@ -275,6 +275,8 @@ test('the boost hook drives trails, and no cosmetic changes how a kart drives or
 });
 
 test('repeated trips between garage and practice, mid-effect, leave nothing behind', async ({ page }) => {
+  // Twelve trips, and each waits out 2.5 s of spawn protection.
+  test.setTimeout(90_000);
   await load(page, '&dummies=0');
   const trip = async (n: number) => {
     await enter(page);

@@ -78,7 +78,10 @@ export class PracticeTools {
     this.warning.hidden = true;
     const toggle = () => this.panel.classList.toggle('closed');
     this.panel.append(this.button('P', 'Practice', toggle));
-    this.panel.classList.toggle('closed', innerHeight < 700 || innerWidth < 1000);
+    // Also when the window is made that small later. P still opens it.
+    const small = matchMedia('(max-height: 699.9px), (max-width: 999.9px)');
+    this.panel.classList.toggle('closed', small.matches);
+    small.addEventListener('change', () => { if (small.matches) this.panel.classList.add('closed'); });
 
     const items = document.createElement('div');
     ITEM_IDS.forEach((id, i) => {
