@@ -1,6 +1,6 @@
 import type { Hit } from '../sweep';
 import { createHit } from '../sweep';
-import { clearWeapon } from '../damage';
+import { finishItem } from '../damage';
 import type { Fighter, StrikeOrder, World } from '../types';
 
 export interface Trigger {
@@ -14,6 +14,8 @@ export interface Trigger {
   dropped: boolean;
   /** Ticks by which news of fire going down or up on this tick was late. 0 except on the server. */
   late: number;
+  /** Fire is only thought to be down. Whatever cannot be taken back has to wait. False except on the server. */
+  unsure: boolean;
   /** An airstrike is being confirmed. */
   order?: StrikeOrder;
   /** Off in a browser that guesses ahead, for what only the server may decide. */
@@ -45,12 +47,8 @@ export function announce(world: World, f: Fighter) {
   world.events.push({ type: 'activate', fighter: f.id, weapon: f.weapon });
 }
 
-/** Takes the finished item out of the slot. */
-export function useUp(world: World, f: Fighter) {
-  if (!f.weapon) return;
-  world.events.push({ type: 'weaponEmpty', fighter: f.id, weapon: f.weapon });
-  clearWeapon(f);
-}
+/** Takes the finished item out of the slot, or puts the next copy of it there. */
+export const useUp = finishItem;
 
 /** Common bookkeeping for firing: ends spawn protection, spends ammo and empties the slot. */
 export function spend(world: World, f: Fighter, cooldown: number) {

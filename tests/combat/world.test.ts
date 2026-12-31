@@ -141,13 +141,28 @@ describe('destruction and respawning', () => {
     expect(a.shield).toBeGreaterThan(0);
     expect(a.protection).toBe(50);
   });
-  // Nor does pressing fire use an airstrike. See airstrike.test.ts.
-  it.each(WEAPON_IDS.filter((id) => id !== 'shield' && id !== 'airstrike'))('drops protection on using the %s', (id) => {
+  // Nor does pressing fire use an airstrike. See airstrike.test.ts. Arming an investment is no attack.
+  it.each(WEAPON_IDS.filter((id) => id !== 'shield' && id !== 'airstrike' && id !== 'paisa'))('drops protection on using the %s', (id) => {
     const w = field();
     const a = join(w, 0, 0);
     a.protection = 80;
     equip(a, id);
     run(w, 1, a);
+    expect(a.protection).toBe(0);
+  });
+  it('keeps protection on arming an investment, and drops it on using what it brings', () => {
+    const w = field();
+    const a = join(w, 0, 0);
+    a.protection = 80;
+    equip(a, 'paisa');
+    run(w, 1, a);
+    expect(a.stack?.stage).toBe('armed');
+    expect(a.protection).toBe(79);
+    equip(a, 'rocket');
+    a.stack = { id: 1, stage: 'kept', copies: 2, full: 1, held: 0, lock: false };
+    run(w, 1, a, { ...FIRE, fire: false });
+    run(w, 1, a);
+    expect(a.stack?.copies).toBe(1);
     expect(a.protection).toBe(0);
   });
   it('drops protection on firing', () => {

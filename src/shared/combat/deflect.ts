@@ -10,6 +10,7 @@ export const canRedirect = (p: Projectile) => !p.swatted && p.chappal?.leg !== L
  * A chappal is lost to its thrower and flies on straight, and may now hit anyone but its new owner.
  */
 export function redirect(p: Projectile, owner: number, vx: number, vy: number, vz: number) {
+  if (owner !== p.owner) p.from ??= p.owner;
   Object.assign(p, { owner, vx, vy, vz });
   if (p.kind !== 'grenade') p.age = 0;
   if (p.bomb) p.bomb.turned = true;

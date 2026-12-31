@@ -11,6 +11,7 @@ import { ITEM_IDS, WEAPONS } from '../../shared/combat/weapons';
 import { equip, NO_COMBAT_INPUT, spawnFighter } from '../../shared/combat/world';
 import { SIM } from '../../shared/tuning';
 import type { Cue, Cues } from './cues';
+import { HUSTLE_HELP } from '../hustle/practice';
 import { PRACTICE_MATCH, PracticeMatch } from './practiceMatch';
 
 /** For items that need more than one press to understand. */
@@ -21,6 +22,7 @@ const HELP: Partial<Record<WeaponId, string>> = {
   airstrike: 'Hold Space, aim with the mouse or arrows, then let go',
   tow: 'Space hooks a rival. Swing them, then Space again to fling',
   maaro: 'Space, get hit, then tap Space to burst or hold it to aim',
+  ...HUSTLE_HELP,
 };
 
 interface Setup {

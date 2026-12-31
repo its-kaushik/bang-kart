@@ -94,6 +94,12 @@ export function settleDamage(world: World) {
     const f = fighterById(world, p.target);
     if (!f?.alive) continue;
     const { target, attacker, weapon, x, z } = p;
+    if (p.fatal) {
+      world.events.push({ type: 'damage', target, attacker, weapon, amount: f.hp, x, z, burn: false });
+      f.hp = 0;
+      knockOut(world, f, attacker, weapon);
+      continue;
+    }
     if (f.shield > 0 || f.protection > 0) {
       world.events.push({ type: 'blocked', target, attacker, weapon, x, z });
       continue;
@@ -143,7 +149,23 @@ export function clearWeapon(f: Fighter) {
   f.catches = 0;
   f.aim = null;
   f.absorb = null;
+  f.ruko = null;
+  f.stack = null;
   f.announced = false;
+}
+
+/** One complete use of the item is over. The next copy of the same pickup takes its place, or the slot is empty. */
+export function finishItem(world: World, f: Fighter) {
+  const { weapon, stack: s, cooldown, announced } = f;
+  if (!weapon) return;
+  clearWeapon(f);
+  if (s?.stage !== 'kept' || s.copies < 2) {
+    world.events.push({ type: 'weaponEmpty', fighter: f.id, weapon });
+    return;
+  }
+  // Still the same pickup, so its voice line is not due again, and its pause between shots goes on.
+  Object.assign(f, { weapon, cooldown, announced, ammo: s.full, stack: { ...s, copies: s.copies - 1, held: 0, lock: true } });
+  world.events.push({ type: 'copyNext', investment: s.id, fighter: f.id, weapon, copies: s.copies - 1 });
 }
 
 export function clearBurn(f: Fighter) {

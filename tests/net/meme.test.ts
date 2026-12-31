@@ -18,7 +18,7 @@ const of = <T extends CombatEvent['type']>(events: CombatEvent[], type: T) => ev
 
 describe('on the wire', () => {
   it('the earlier weapons keep their numbers', () => {
-    expect(ITEM_IDS).toEqual(['rocket', 'machineGun', 'grenade', 'landmine', 'flamethrower', 'shield', 'bat', 'horn', 'chappal', 'parcel', 'controlUday', 'airstrike', 'tow', 'maaro']);
+    expect(ITEM_IDS).toEqual(['rocket', 'machineGun', 'grenade', 'landmine', 'flamethrower', 'shield', 'bat', 'horn', 'chappal', 'parcel', 'controlUday', 'airstrike', 'tow', 'maaro', 'ruko', 'paisa']);
   });
 
   it('a copy taken at any moment of a throw, a pass or a drop plays on exactly the same', () => {

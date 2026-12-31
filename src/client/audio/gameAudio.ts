@@ -28,6 +28,9 @@ import type { AudioManager, At, EffectShape } from './manager';
 import { MemeAudio } from './memeAudio';
 import { TrickAudio } from './trickAudio';
 import { BrawlAudio } from './brawlAudio';
+import { looseMarks } from '../../shared/combat/airstrike';
+import { readHustle, readHustleNews } from '../hustle/link';
+import { HustleAudio } from './hustleAudio';
 import { HISS, RAM_CUES, REWARD_CUE, STRAIN, type RamCueId } from './ramSounds';
 
 /** Bat, horn and flamethrower come with voice lines, so CombatAudio plays them. */
@@ -69,6 +72,7 @@ export class GameAudio {
   private meme = new MemeAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id));
   private tricks = new TrickAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id), (tag, at) => this.audio.panEffect(tag, at));
   private brawl = new BrawlAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id));
+  private hustle = new HustleAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id), undefined, (tag) => this.audio.stopEffect(tag));
 
   constructor(private audio: AudioManager, private world: World, private me: Fighter, private from: Source) {}
 
@@ -237,6 +241,8 @@ export class GameAudio {
     if (trick) this.tricks.play(trick, (id) => this.at(id));
     const brawl = readBrawlNews(e, this.world);
     if (brawl) this.brawl.play(brawl, (id) => this.at(id));
+    const hustle = readHustleNews(e);
+    if (hustle) this.hustle.play(hustle, (id) => this.at(id));
     switch (e.type) {
       case 'pickup': this.play('crate_pickup', this.at(e.fighter), { range: 18 }); break;
       case 'padTaken': this.padTaken(this.world.pads[e.pad].kind, e.fighter); break;
@@ -316,6 +322,7 @@ export class GameAudio {
     this.meme.silence();
     this.tricks.silence();
     this.brawl.silence();
+    this.hustle.silence();
     this.stopEngine('preview');
     this.rigs.clear();
     this.rockets.clear();
@@ -343,6 +350,7 @@ export class GameAudio {
     this.tricks.frame(readTricks(this.world, this.me), this.me.id, paused, dt);
     this.tricks.aim(readAim(this.me));
     this.brawl.frame(readBrawl(this.world, this.me), this.me.id, paused, (id) => this.at(id));
+    this.hustle.frame(readHustle(this.world, looseMarks(this.world)), paused, (id) => this.at(id));
     if (!this.me.alive || this.me.hp > LOW_HP) {
       this.warnedLow = false;
     } else if (!paused && !this.warnedLow && this.me.hp > 0) {

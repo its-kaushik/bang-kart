@@ -2,7 +2,8 @@ import { CanvasTexture, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, typ
 import { FONT } from '../textures';
 
 /** Sound effects as comics print them. Original lettering, drawn once at the start. */
-const PRINT = { 'THAPP!': [0xffe14a, 0xff5a1f], 'CHAPAAK!': [0xffd21c, 0xff2f5a], 'BONK!': [0x8ff0ff, 0x2f7dff], 'DHADAAM!': [0xffe14a, 0xff3a1c], 'SATAAK!': [0xfff3a0, 0xff8a14], 'BHADAAK!': [0xffd9f2, 0xff2f7a], 'PHUSSS…': [0xe8f6ff, 0x8fb4d8] } as const;
+const PRINT = { 'THAPP!': [0xffe14a, 0xff5a1f], 'CHAPAAK!': [0xffd21c, 0xff2f5a], 'BONK!': [0x8ff0ff, 0x2f7dff], 'DHADAAM!': [0xffe14a, 0xff3a1c], 'SATAAK!': [0xfff3a0, 0xff8a14], 'BHADAAK!': [0xffd9f2, 0xff2f7a], 'PHUSSS…': [0xe8f6ff, 0x8fb4d8],
+  'RUKO!': [0xe6fbff, 0x2fa8ff], 'DHADADAM!': [0xfff3a0, 0xff7a14], 'JACKPOT!': [0xfff3a0, 0xffb40a], 'SAFE!': [0xd6ffd9, 0x2fbf5f], 'SCAMMED!': [0xe9dcff, 0x9a5cff], 'BANKRUPT!': [0xffb08a, 0xf0201c] } as const;
 export type Word = keyof typeof PRINT;
 const W = 512, H = 224;
 const css = (hex: number) => '#' + hex.toString(16).padStart(6, '0');

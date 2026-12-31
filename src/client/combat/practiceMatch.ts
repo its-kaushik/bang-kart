@@ -139,13 +139,13 @@ export class PracticeMatch {
     if (!this.running || this.over || !player.alive) return '';
     const k = player.kart;
     for (const p of world.projectiles) {
-      // The airstrike has a warning of its own.
-      if (p.bomb) continue;
+      // The airstrike has a warning of its own, but not for a bomb that was caught and let go.
+      if (p.bomb && p.freed === undefined) continue;
       if (p.owner === player.id) continue;
       const [dx, dz] = [k.x - p.x, k.z - p.z];
       const d = Math.hypot(dx, dz);
-      if (p.kind === 'grenade') {
-        if (d < PRACTICE_MATCH.grenade) return 'Grenade! Get clear';
+      if (p.kind === 'grenade' || p.bomb) {
+        if (d < PRACTICE_MATCH.grenade) return p.bomb ? 'Bomb! Get clear' : 'Grenade! Get clear';
         continue;
       }
       // A chappal on its way back is its thrower's worry.

@@ -1,4 +1,4 @@
-import { floorAt, fallTo, hug, mineLift, slopeAt } from '../relief';
+import { floorAt, fallTo, hug, inRamp, mineLift, slopeAt } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, PARCEL, ROCKET as R, ticks } from './config';
 import { stepBomb } from './airstrike';
@@ -9,7 +9,7 @@ import { stickParcel } from './parcels';
 import { stepHooks } from './tow';
 import { createHit, exposed, meetKarts, meetsBody, sweepCircle, sweepCover } from './sweep';
 import type { Arena, Fighter, Mine, Projectile, World } from './types';
-import { ROCKET_LIFE, ROCKET_SAFE } from './weapons/rocket';
+import { justFreed, ROCKET_LIFE, ROCKET_SAFE } from './weapons/rocket';
 import { throwGrenade } from './weapons/grenade';
 
 const hit = createHit();
@@ -32,17 +32,33 @@ function sweepKarts(world: World, p: Projectile, radius: number, limit: number, 
 }
 const found: { fighter: Fighter | null } = { fighter: null };
 
+/** Several can be let go at once and burst side by side, so each has to be told apart. */
+const sourceOf = (p: Projectile) => (p.freed === undefined ? {} : { source: p.id });
+
 /** What cover does to a rocket this tick: how far it gets, from 0 to 1, and `go` to move it that far or less. */
 export function flyRocket(arena: Arena, p: Projectile) {
   const { dt } = SIM;
   // Rockets skim whatever they were fired along, so they climb and descend ramps. Off an edge they fly level.
-  p.y = hug(arena, p.x, p.y, p.z, R.height);
-  const blocked = sweepCover(arena, p.x, p.y, p.z, p.vx * dt, 0, p.vz * dt, R.radius, hit);
+  // Only those let go by a pilot, along the nose, have a slope of their own.
+  if (!p.vy) p.y = hug(arena, p.x, p.y, p.z, R.height);
+  const [ex, ey, ez] = [p.vx * dt, p.vy * dt, p.vz * dt];
+  let blocked = sweepCover(arena, p.x, p.y, p.z, ex, ey, ez, R.radius, hit);
+  let end = hit.t;
+  if (ey) {
+    const over = (t: number) => p.y + ey * t - R.radius - floorAt(arena, p.x + ex * t, p.y, p.z + ez * t);
+    if (over(end) < 0) {
+      const [a, b] = [Math.max(0, over(0)), over(end)];
+      end *= a / (a - b);
+      blocked = true;
+    }
+    if (arena.relief && inRamp(arena.relief, p.x, p.y, p.z, p.x + ex * end, p.y + ey * end, p.z + ez * end)) [blocked, end] = [true, 0];
+  }
   const go = (share: number) => {
-    p.x += p.vx * dt * share;
-    p.z += p.vz * dt * share;
+    p.x += ex * share;
+    p.y += ey * share;
+    p.z += ez * share;
   };
-  return { blocked, end: hit.t, go };
+  return { blocked, end, go };
 }
 
 /** Returns false once the rocket is gone. */
@@ -53,7 +69,7 @@ function stepRocket(world: World, p: Projectile): boolean {
   p.age++;
   if (t < 0 && !blocked && p.age < ROCKET_LIFE) return true;
   explode(world, p.x, p.y, p.z, {
-    owner: p.owner, weapon: 'rocket', blast: R.blast, spareOwner: p.age <= ROCKET_SAFE,
+    owner: p.owner, weapon: 'rocket', blast: R.blast, spareOwner: p.age <= ROCKET_SAFE || justFreed(world, p), ...sourceOf(p),
     direct: found.fighter ? { target: found.fighter, damage: R.directDamage } : undefined,
   });
   return false;
@@ -125,7 +141,7 @@ function stepGrenade(world: World, p: Projectile): boolean {
   const speed = flyGrenade(world.arena, p);
   if (speed > 0) world.events.push({ type: 'bounce', x: p.x, y: p.y, z: p.z, speed });
   if (++p.age < FUSE) return true;
-  explode(world, p.x, p.y, p.z, { owner: p.owner, weapon: 'grenade', blast: G.blast });
+  explode(world, p.x, p.y, p.z, { owner: p.owner, weapon: 'grenade', blast: G.blast, spareOwner: justFreed(world, p), ...sourceOf(p) });
   return false;
 }
 

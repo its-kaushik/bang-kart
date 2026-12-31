@@ -27,10 +27,13 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Respawning on Space, and longer spawn protection**: built on `feature/press-to-respawn`. Owner playtest pending. Deploy client and server together. See the section below.
 - **Phase 3D.1, Legendary Chappal and Pass the Parcel**: integrated on `feature/phase-3d-01-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. Merged to `main` in PR #19. Build 06 is not started.
 - **Phase 3D.2, Control Uday and Airstrike**: integrated on `feature/phase-3d-02-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.3 is not started.
-- **Phase 3D.3, Delhi Traffic Police and Maaro Mujhe Maaro**: integrated on `feature/phase-3d-03-integration`, and accepted by the owner on 2026-12-31 as the baseline for 3D.4, with every tuning value as it is. Tested as listed in its section below. Playtest with friends pending. Deploy client and server together. 3D.4 is being prepared, and is not started.
+- **Phase 3D.3, Delhi Traffic Police and Maaro Mujhe Maaro**: integrated on `feature/phase-3d-03-integration`, and accepted by the owner on 2026-12-31 as the baseline for 3D.4, with every tuning value as it is. Tested as listed in its section below. Playtest with friends pending. Deploy client and server together.
+- **Phase 3D.4, Ruko Zara Sabar Karo and 25 Din Mein Paisa Double**: integrated on `feature/phase-3d-04-integration`, and released with 3D.3 from `release/phase-3d-01-to-04`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.5 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
+
+Playtest Phase 3D.4 with a friend. Judge whether the queue is readable while being chased, whether it is obvious that doing nothing keeps ×2 safe, and whether four airstrikes in a row leave rivals enough chances to hit back. Listen to the new sounds (F8). Write the answers down before changing any balance. Do not start 3D.5 before the owner asks.
 
 Playtest Phase 3D.3 with a friend. Judge whether a first-time driver can hit a third kart on purpose after two or three swings, and whether players choose the aimed blast under pressure or burst by accident. Listen to the new sounds (F8).
 
@@ -61,6 +64,34 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3D.4, Ruko Zara Sabar Karo and 25 Din Mein Paisa Double (2026-12-31)
+
+Sixteen items, each 1 in 16 of ordinary crates. Both are picked by name in the practice panel, and the number keys are as before. `PROTOCOL` is 13. Rules and events are in `phase-3d4/CONTRACT.md`, decisions in `RULES-HANDOFF.md`, looks and sounds in `HANDOFF.md`. All numbers are `RUKO` and `PAISA` in `combat/config.ts`, as the rules branch had them.
+
+- **Ruko Zara, Sabar Karo** (power 1, `freeze.wav`). Space opens a 6 m field for 5 s that catches up to eight rockets, airborne grenades, confusion shots and airstrike bombs. A tap sends the oldest, holding for 0.25 s sends all, and so does the end of the time. Whoever lets a shot go gets the credit.
+- **25 Din Mein Paisa Double** (power 4, `double.wav`). Space arms the next real crate, which then gives two complete uses, and never Paisa itself. A tap keeps them. Holding for 5 s risks them: 40% four uses, 30% two, 20% none, 10% none and a knockout of oneself.
+
+Decided by the owner: a grenade caught with its fuse nearly out can hurt whoever lets it go, bots gamble as they do, and the player's own queue curls round the kart while those of others trail behind.
+
+Changed at integration:
+
+- **Two quick presses could pass for one long one** when the server heard of the release in between late. Two taps of Ruko became a volley, and a gun won with Paisa stayed silent while fire was held. A late release is now always seen for one tick, and later copies of a prize count late keys too. This also covers the tow and Maaro.
+- **A caught bomb went on whistling.** Its whistle now ends with the catch. Rockets and confusion shots already went quiet.
+- **The BANKRUPT card overlapped the wait to come back.** That now moves down while the card is up.
+- **The queue of Ruko covered half of the airstrike warning.** The warning and its arrow now go under the queue, or under the Paisa cards.
+- `online.state()` reports what is on screen of both weapons, for tests.
+- Two tests that the rules branch had narrowed are firmer: `chappal` now also counts that chappals were thrown and timed, and `world` has a case for Paisa, which keeps spawn protection when armed and loses it when the prize is used.
+
+Checked: type checks and build. 456 unit and network tests around the change, with `hustleLink` and `brawlLink` on the final code. In a browser, `e2e/hustleMatch.spec.ts` with three players on Depot 07 at 0 ms and Bellshot Bay at 150 ms: two Rukos and one rocket, that rocket back at its shooter, bombs of a real airstrike that outlive it, a mixed queue, eight rockets in one volley, joining during a collection, a fake crate, two whole grenade pickups, a line lost during a gamble, all four outcomes, and four airstrikes in a row. Three pages and the server agreed on health, score, ammo and copies after each. `hustleView` in practice at 1280×720, `brawlMatch` on Bellshot Bay at 150 ms for the tow and Maaro, and a real 3D.3 page told to refresh.
+
+Outcomes in tests and in the film are arranged by `e2e/rigged.ts`, which runs the server inside the test and seeds its dice. The game has no such control. Film: `phase-3d4/gameplay/ruko-paisa-live.mp4`, scripted players in a real match, not to be committed.
+
+Known:
+
+- Standing still in the lane of an airstrike catches two of its eight bombs. More takes driving along it.
+
+Not checked: the full regression run, frame times, the sounds by ear, feel, people on real networks, other browsers.
 
 ## Phase 3D.3, Delhi Traffic Police and Maaro Mujhe Maaro (2026-12-31)
 

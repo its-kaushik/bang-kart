@@ -5,10 +5,10 @@ import { SIM } from '../tuning';
  * instead of misreading the match. 2 added the rocket boost, 3 the drift boost and pads, 4 ramming and overboost, 5 jumping, 6 flying,
  * 7 thrust that comes back over time.
  * 8 added bots, 9 respawning on a key press, 10 the chappal and the parcel, 11 swapped steering and the airstrike,
- * 12 the tow and Maaro.
+ * 12 the tow and Maaro, 13 Ruko and Paisa Double.
  * Pages from before 2 send no number at all.
  */
-export const PROTOCOL = 12;
+export const PROTOCOL = 13;
 
 /** Every network and match number lives here. Times are in seconds unless a name says otherwise. */
 export const NET = {

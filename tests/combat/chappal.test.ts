@@ -254,6 +254,7 @@ describe('things in the way', () => {
     const w = createWorld(map, 4);
     const all = map.spawns.slice(0, 8).map((at, i) => addFighter(w, { name: `${i}`, at }));
     const out = new Map<number, number>();
+    let [flights, longest] = [0, 0];
     let seed = 9;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const inputs = new Map<number, CombatInput>();
@@ -264,8 +265,10 @@ describe('things in the way', () => {
       }
       stepWorld(w, inputs);
       for (const f of all) {
-        const n = f.alive && f.weapon && !f.ammo ? (out.get(f.id) ?? 0) + 1 : 0;
+        const n = f.alive && f.weapon === 'chappal' && !f.ammo ? (out.get(f.id) ?? 0) + 1 : 0;
         out.set(f.id, n);
+        flights += Number(n === 1);
+        longest = Math.max(longest, n);
         expect(n).toBeLessThanOrEqual(ticks(C.life) + 2);
       }
       for (const p of w.projectiles) {
@@ -278,6 +281,10 @@ describe('things in the way', () => {
         }
       }
     }
+    // Other items come out of the crates too, so count that there were chappals to time.
+    console.log(`${map.name}: ${flights} chappals thrown, the longest slot held ${longest} ticks`);
+    expect(flights).toBeGreaterThan(50);
+    expect(longest).toBeGreaterThan(ticks(C.life) / 4);
   });
 
   it('comes back up and down the ship’s ramp', () => {

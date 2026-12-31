@@ -5,6 +5,7 @@ import { SIM } from '../tuning';
 import { COMBAT, DODGE, ROCKET as R, ticks } from './config';
 import { isReversed } from './control';
 import { flyRocket } from './projectiles';
+import { isHeld } from './ruko';
 import { meetsBody } from './sweep';
 import { isTowed } from './tow';
 import type { CombatInput, Dodge, Fighter, Projectile, World } from './types';
@@ -72,6 +73,8 @@ export function stepDodges(world: World) {
     if (!f) return false;
     if (!f.alive || guarded(f)) d.over = true;
     if (!p) {
+      // Held by a Ruko, it is not gone for good. Nor can it pay again once that lets it go.
+      if (isHeld(world, d.rocket)) return d.over = true;
       const hurt = world.pending.some((h) => h.target === f.id && h.weapon === 'rocket' && h.attacker === d.owner);
       if (!d.over && d.passed && !hurt) pay(d, f);
       return false;

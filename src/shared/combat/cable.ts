@@ -1,5 +1,5 @@
 import { TOW, ticks } from './config';
-import { clearWeapon, fighterById } from './damage';
+import { fighterById, finishItem } from './damage';
 import type { Fighter, Tow, TowEnd, World } from './types';
 import { RAM } from '../tuning';
 
@@ -17,10 +17,7 @@ export function unhook(world: World, t: Tow) {
     // Faster than its own engine allows, it eases off as after a ram.
     if (target.alive) target.kart.shoved = Math.max(target.kart.shoved, CARRY);
   }
-  if (owner?.alive && owner.weapon === 'tow' && !owner.ammo) {
-    world.events.push({ type: 'weaponEmpty', fighter: owner.id, weapon: 'tow' });
-    clearWeapon(owner);
-  }
+  if (owner?.alive && owner.weapon === 'tow' && !owner.ammo) finishItem(world, owner);
   return { owner, target };
 }
 

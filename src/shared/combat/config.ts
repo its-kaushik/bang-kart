@@ -5,7 +5,7 @@ import { BOOST, SIM } from '../tuning';
  * Every combat balance number lives here.
  * Units are metres, seconds, radians and hit points unless a name says otherwise.
  */
-export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel' | 'controlUday' | 'airstrike' | 'tow' | 'maaro';
+export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel' | 'controlUday' | 'airstrike' | 'tow' | 'maaro' | 'ruko' | 'paisa';
 
 /** Full damage inside `inner`, then a straight fall to zero at `radius`. */
 export interface Blast {
@@ -46,7 +46,7 @@ export const PICKUPS = {
   radius: 1.9,
   respawn: 5,
   /** Relative odds of each weapon. Zero keeps it out of crates. */
-  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1, chappal: 1, parcel: 1, controlUday: 1, airstrike: 1, tow: 1, maaro: 1 } as Record<WeaponId, number>,
+  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1, chappal: 1, parcel: 1, controlUday: 1, airstrike: 1, tow: 1, maaro: 1, ruko: 1, paisa: 1 } as Record<WeaponId, number>,
 } as const;
 
 /** Boost pads. `radius` is from the middle of the pad to the middle of the kart. `cooldown` is in seconds. */
@@ -353,6 +353,37 @@ export const MAARO = {
   blast: { length: 22, width: 3, share: 1.1, most: 100, shove: 14 },
   /** A last warning before it goes off by itself. */
   warning: 0.5,
+} as const;
+
+/** #1 Ruko Zara, Sabar Karo. */
+export const RUKO = {
+  ammo: 1,
+  duration: 5,
+  /** Shots are caught this near to the middle of the kart, in every direction. */
+  radius: 6,
+  capacity: 8,
+  /** A second press this long lets everything go at once. A shorter one lets go of the oldest. */
+  hold: 0.25,
+  /** Furthest to either side that shots of one volley leave, and the widest gap between two, in radians. */
+  fan: (12 * Math.PI) / 180,
+  gap: (5 * Math.PI) / 180,
+  /** How a bomb is let go: from the height of a grenade, and a little upwards, or it would go off at the feet of whoever threw it. */
+  bombHeight: GRENADE.height,
+  bombLoft: 0.1,
+  /** The last seconds, for a warning. */
+  warning: 1,
+} as const;
+
+/** #4 25 Din Mein Paisa Double. */
+export const PAISA = {
+  ammo: 1,
+  /** Complete uses of the next weapon, for certain and after winning. */
+  copies: 2,
+  jackpot: 4,
+  /** How long fire is held to risk them. */
+  hold: 5,
+  /** Shares of one draw, in this order. */
+  odds: [['jackpot', 0.4], ['safe', 0.3], ['scammed', 0.2], ['bankrupt', 0.1]],
 } as const;
 
 /** Friction on a mine that has been pushed, in m/s². */

@@ -408,3 +408,66 @@ describe('the tow and Maaro', () => {
     expect(hit).toBeGreaterThan(filled / 2);
   });
 });
+
+describe('Ruko and Paisa Double', () => {
+  it('bots catch what is fired at them and send it back', () => {
+    let [caught, sent, hit, returned] = [0, 0, 0, 0];
+    for (let n = 0; n < 16; n++) {
+      const w = createWorld(DEPOT_07, n);
+      const squad = new Squad(DEPOT_07, random(n));
+      const foe = addFighter(w, { name: 'Foe', at: { x: 6 - (n % 4) * 2, z: 33, yaw: -Math.PI / 2 }, collects: false });
+      const bot = addFighter(w, { name: 'Bot', at: { x: -22, z: 33, yaw: Math.PI / 2 }, collects: false });
+      squad.add(bot.id, 'hard');
+      equip(bot, 'ruko');
+      for (let t = 0; t < 420; t++) {
+        if (t % 60 === 0 && foe.alive && t < 240) equip(foe, 'rocket');
+        if (foe.alive) foe.kart.yaw = Math.atan2(bot.kart.x - foe.kart.x, bot.kart.z - foe.kart.z);
+        drive(w, squad, new Map([[foe.id, { ...NO_COMBAT_INPUT, fire: t % 60 === 30 }]]));
+        for (const e of w.events) {
+          if (e.type === 'rukoCatch') caught++;
+          if (e.type === 'rukoRelease') { sent += e.shots.length; returned += Number(e.mode !== 'auto'); }
+          if (e.type === 'ko' && e.attacker === bot.id) hit++;
+        }
+      }
+    }
+    console.log(`Ruko from a bot: ${caught} caught, ${sent} sent back, ${returned} times by hand, ${hit} knockouts`);
+    expect(caught).toBeGreaterThan(12);
+    expect(returned).toBeGreaterThan(8);
+    expect(hit).toBeGreaterThan(5);
+  });
+
+  it('they invest, collect, sometimes risk it, and use every copy', () => {
+    const seen = { armed: 0, prizes: 0, banked: 0, drawn: 0, next: 0, stuck: 0 };
+    for (const map of MAPS) for (let n = 0; n < 6; n++) {
+      const w = createWorld(map, n);
+      const squad = new Squad(map, random(n));
+      for (let i = 0; i < 4; i++) {
+        const f = addFighter(w, { name: `${i}`, at: map.spawns[i] });
+        squad.add(f.id, i % 2 ? 'hard' : 'medium');
+        equip(f, 'paisa');
+      }
+      const offered = new Map<number, number>();
+      for (let t = 0; t < 60 * 60; t++) {
+        drive(w, squad);
+        for (const f of w.fighters) {
+          offered.set(f.id, f.stack?.stage === 'offer' ? (offered.get(f.id) ?? 0) + 1 : 0);
+          if (offered.get(f.id)! > 330) seen.stuck++;
+        }
+        for (const e of w.events) {
+          if (e.type === 'fire' && e.weapon === 'paisa') seen.armed++;
+          if (e.type === 'paisaPrize') seen.prizes++;
+          if (e.type === 'paisaBank') seen.banked++;
+          if (e.type === 'paisaResult') seen.drawn++;
+          if (e.type === 'copyNext') seen.next++;
+        }
+      }
+    }
+    console.log('Paisa Double among bots:', seen);
+    expect(seen.armed).toBeGreaterThanOrEqual(48);
+    expect(seen.prizes).toBeGreaterThan(seen.armed / 2);
+    expect(seen.banked).toBeGreaterThan(seen.drawn);
+    expect(seen.drawn).toBeGreaterThan(3);
+    expect(seen.next).toBeGreaterThan(seen.prizes / 3);
+    expect(seen.stuck).toBe(0);
+  });
+});
