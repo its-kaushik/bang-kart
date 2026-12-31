@@ -34,6 +34,8 @@ describe('looks in a room', () => {
       f.alive = false;
       f.respawn = 5;
       run(20);
+      room.input(mb, room.match, room.world!.tick + 1, [32, 0]);
+      run(3);
       expect(f.alive).toBe(true);
     }
     // Knockouts and respawns need no new look, and snapshots hold none.

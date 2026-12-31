@@ -270,7 +270,7 @@ export class Room {
       [spawns[i], spawns[j]] = [spawns[j], spawns[i]];
     }
     this.members.forEach((m, i) => {
-      const f = addFighter(this.world!, { name: m.name, at: spawns[i] });
+      const f = addFighter(this.world!, { name: m.name, at: spawns[i], manualRespawn: !m.bot });
       m.fighter = f.id;
       f.kart.autoLevel = m.autoLevel;
       m.played = false;
@@ -316,7 +316,7 @@ export class Room {
   private enter(m: Member) {
     const { world } = this;
     if (!world) return;
-    const f = addFighter(world, { name: m.name, at: this.map.spawns[0] });
+    const f = addFighter(world, { name: m.name, at: this.map.spawns[0], manualRespawn: !m.bot });
     m.fighter = f.id;
     f.kart.autoLevel = m.autoLevel;
     m.played = false;
@@ -339,9 +339,15 @@ export class Room {
   private unpark(m: Member, f: Fighter) {
     const gone = this.world!.tick - m.parkedAt;
     f.away = false;
+    if (f.hp <= 0) {
+      // Knocked out before it was parked. The wait went on without them, and then it is theirs to end.
+      f.respawn = Math.max(0, f.respawn - gone);
+      return;
+    }
     if (f.respawn > 0) {
-      // Knocked out before it was parked. The next tick respawns it if that is due.
-      f.respawn = Math.max(1, f.respawn - gone);
+      // Never on the track in this match, so nobody has to ask for this one.
+      spawnFighter(this.world!, f, chooseSpawn(this.world!, f), COMBAT.protection);
+      this.record({ type: 'respawn', fighter: f.id });
       return;
     }
     f.alive = true;

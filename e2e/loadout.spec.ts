@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, expect, test, type Page } from '@playwright/test';
-import { arm, begin, Client, faceOff, finish, gather } from './online';
+import { arm, begin, Client, comeBack, faceOff, finish, gather } from './online';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const kartDev: any;
@@ -229,6 +229,7 @@ test('a saved look stays on through repeated knockouts, restarts and garage visi
     await page.waitForFunction(() => kartDev.combat().me.alive && kartDev.combat().me.protection === 0);
     await page.evaluate(() => { const { me } = kartDev.combat(); kartDev.hurt(me.id, 500, me.kart.x, me.kart.z); });
     await expect.poll(() => page.evaluate(() => kartDev.flair().shows)).toBe(1);
+    await comeBack(page);
     await page.waitForFunction(() => kartDev.combat().me.alive && kartDev.flair().shows === 0);
     expect(await worn(page)).toEqual(FULL);
   };
@@ -333,6 +334,7 @@ test('online: saved looks reach everyone, a late joiner too, and last through kn
   await arm(a, a, 'rocket');
   await a.tap();
   await Promise.all([a, b, c].map((who) => expect.poll(async () => (await who.state()).flair.shows, { intervals: [50] }).toBe(1)));
+  await b.respawn();
   await expect.poll(async () => (await b.fighter()).alive, { timeout: 8000 }).toBe(true);
   for (const who of [a, b, c]) expect(await drawn(who)).toEqual(everyone);
 

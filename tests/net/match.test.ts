@@ -48,6 +48,8 @@ describe.concurrent('a match between two connected players', { timeout: 20_000 }
     await arm(a, 'rocket');
     tap(a);
     await until('knockout seen by both', () => of(a, 'ko').length && of(b, 'ko').length);
+    await until('the wait to end', () => !b.me.alive && b.me.respawn === 0, 4000);
+    tap(b);
     await until('respawn', () => of(a, 'respawn').some((e) => e.fighter === fb) && b.me.alive, 4000);
     await wait(100);
     for (const p of [a, b]) {
@@ -140,6 +142,7 @@ describe.concurrent('a match between two connected players', { timeout: 20_000 }
     tap(a);
     await until('grenade', () => of(b, 'explosion').some((e) => e.weapon === 'grenade'));
     await until('hurt by it', () => of(b, 'damage').some((e) => e.weapon === 'grenade'));
+    b.drive = (t) => ({ fire: !b.me.alive && t % 8 < 4 });
     await until('b is back', () => b.me.alive && b.me.hp === 100, 5000);
     await arm(a, 'landmine');
     tap(a);

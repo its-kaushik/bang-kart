@@ -167,8 +167,11 @@ export class CombatHud {
     if (this.changed('down', wait + this.cause)) {
       const down = this.find('.down');
       down.hidden = f.alive;
-      down.querySelector('p')!.textContent = `${this.cause} Back in`;
-      down.querySelector('b')!.textContent = wait;
+      const ready = wait === '0';
+      down.classList.toggle('ready', ready);
+      down.querySelector('p')!.textContent = ready ? this.cause : `${this.cause} Back in`;
+      if (ready) down.querySelector('b')!.innerHTML = 'Press <kbd>Space</kbd> to respawn';
+      else down.querySelector('b')!.textContent = wait;
     }
 
     for (const h of this.hits) {

@@ -54,7 +54,7 @@ describe('mystery crates', () => {
 });
 
 describe('destruction and respawning', () => {
-  it('returns after 2 s, healed, unarmed and briefly protected', () => {
+  it('returns after 3 s, healed, unarmed and briefly protected', () => {
     const w = field();
     const [a, b] = [join(w, 0, 0), join(w, 0, 20)];
     equip(b, 'shield');
@@ -62,11 +62,11 @@ describe('destruction and respawning', () => {
     const ko = of(run(w, 1), 'ko')[0];
     expect(b).toMatchObject({ alive: false, weapon: null, deaths: 1 });
     expect(a.kos).toBe(1);
-    const back = of(run(w, 200), 'respawn')[0];
+    const back = of(run(w, ticks(COMBAT.respawnDelay) + 80), 'respawn')[0];
     expect(back.tick - ko.tick).toBe(ticks(COMBAT.respawnDelay));
     expect(b).toMatchObject({ alive: true, hp: 100 });
 
-    // 80 ticks have passed since it returned, so protection still holds. Then it ends by itself.
+    // Some 80 ticks have passed since it returned, so protection still holds. Then it ends by itself.
     hurt(w, b, a.id, 'rocket', 40, 0, 0);
     expect(of(run(w, 1), 'blocked')).toHaveLength(1);
     expect(b.hp).toBe(100);
@@ -74,6 +74,80 @@ describe('destruction and respawning', () => {
     hurt(w, b, a.id, 'rocket', 40, 0, 0);
     run(w, 1);
     expect(b.hp).toBe(60);
+  });
+  describe('for a person', () => {
+    const WAIT = ticks(COMBAT.respawnDelay);
+    const knocked = () => {
+      const w = field();
+      const a = addFighter(w, { name: 'a', at: { x: 0, z: 0, yaw: 0 }, manualRespawn: true });
+      hurt(w, a, 99, 'rocket', 100, 0, 0);
+      run(w, 1);
+      expect(a).toMatchObject({ alive: false, respawn: WAIT });
+      return { w, a };
+    };
+    it('waits for a press of fire, however long that takes', () => {
+      const { w, a } = knocked();
+      expect(of(run(w, WAIT + 3600), 'respawn')).toEqual([]);
+      expect(a).toMatchObject({ alive: false, respawn: 0 });
+      expect(of(run(w, 1, a), 'respawn')).toHaveLength(1);
+      expect(a).toMatchObject({ alive: true, hp: 100, weapon: null, protection: ticks(COMBAT.protection) });
+    });
+    it('ignores every press before the wait is over, and needs a new one after it', () => {
+      const { w, a } = knocked();
+      // Hammering the key the whole time, then holding it past the end.
+      expect(of(run(w, WAIT - 1, a, (i) => (i % 2 ? FIRE : NO_COMBAT_INPUT)), 'respawn')).toEqual([]);
+      expect(of(run(w, 200, a), 'respawn')).toEqual([]);
+      run(w, 1, a, NO_COMBAT_INPUT);
+      expect(of(run(w, 1, a), 'respawn')).toHaveLength(1);
+    });
+    it('can come back on the first tick after the wait, and no sooner', () => {
+      const early = knocked();
+      run(early.w, WAIT - 1);
+      run(early.w, 1, early.a);
+      expect(early.a.alive).toBe(false);
+      const { w, a } = knocked();
+      run(w, WAIT);
+      run(w, 1, a);
+      expect(a.alive).toBe(true);
+    });
+    it('does not fire with the press that brought them back, and keeps protection through a crate', () => {
+      const { w, a } = knocked();
+      run(w, WAIT);
+      run(w, 1, a);
+      w.pickups.push({ id: 0, x: a.kart.x, y: 0, z: a.kart.z, wait: 0, holds: 'rocket' });
+      const log = run(w, 30, a);
+      expect(a.weapon).toBe('rocket');
+      expect(of(log, 'fire')).toEqual([]);
+      expect(a.protection).toBe(ticks(COMBAT.protection) - 30);
+      run(w, 1, a, NO_COMBAT_INPUT);
+      expect(of(run(w, 1, a), 'fire')).toHaveLength(1);
+      expect(a.protection).toBe(0);
+    });
+    it('counts down in a browser too, but only the server brings anyone back', () => {
+      const { w, a } = knocked();
+      for (let i = 0; i < WAIT + 5; i++) stepWorld(w, new Map(), false, a);
+      expect(a.respawn).toBe(0);
+      stepWorld(w, new Map([[a.id, FIRE]]), false, a);
+      expect(a.alive).toBe(false);
+    });
+  });
+  it('keeps protection while boosting and raising a shield', () => {
+    const w = field();
+    const a = join(w, 0, 0);
+    a.protection = 80;
+    equip(a, 'shield');
+    run(w, 30, a, { ...FIRE, throttle: true, boost: true });
+    expect(a.kart.boosting).toBeGreaterThan(0);
+    expect(a.shield).toBeGreaterThan(0);
+    expect(a.protection).toBe(50);
+  });
+  it.each(WEAPON_IDS.filter((id) => id !== 'shield'))('drops protection on using the %s', (id) => {
+    const w = field();
+    const a = join(w, 0, 0);
+    a.protection = 80;
+    equip(a, id);
+    run(w, 1, a);
+    expect(a.protection).toBe(0);
   });
   it('drops protection on firing', () => {
     const w = field();
@@ -96,7 +170,7 @@ describe('destruction and respawning', () => {
     const w = field();
     const [a, b] = [join(w, -90, -88), join(w, 0, 0)];
     hurt(w, b, a.id, 'rocket', 100, 0, 0);
-    run(w, 125);
+    run(w, ticks(COMBAT.respawnDelay) + 5);
     expect(b.kart.x).toBe(90);
   });
 });

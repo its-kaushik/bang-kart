@@ -20,8 +20,10 @@ export interface Fighter {
   alive: boolean;
   /** Dropped out of an online match. Off the track, and never respawns until they return. */
   away: boolean;
-  /** Ticks left before respawning. */
+  /** Ticks left before respawning. With `manualRespawn` it rests at zero until fire is pressed. */
   respawn: number;
+  /** Comes back on a fresh press of fire once the wait is over, and not by itself. For people, not bots or dummies. Never sent. */
+  manualRespawn: boolean;
   /** Ticks of spawn protection left. */
   protection: number;
   weapon: WeaponId | null;

@@ -9,7 +9,8 @@ import { findMap, MAPS } from '../../src/shared/maps';
 import { decodeWorld, encodeWorld } from '../../src/shared/net/codec';
 import { DEFAULT_LOOK } from '../../src/shared/net/looks';
 import type { ServerToClient } from '../../src/shared/net/protocol';
-import { DROPPED, GO_TICK, INPUT_LIMIT, packInput, unpackInput } from '../../src/shared/net/rules';
+import { COMBAT, ticks } from '../../src/shared/combat/config';
+import { DROPPED, FIRE_BIT, GO_TICK, INPUT_LIMIT, packInput, unpackInput } from '../../src/shared/net/rules';
 import { Player, slowLine, startServer, until, wait } from './harness';
 
 const keys = (o: Partial<CombatInput>) => packInput({ ...NO_COMBAT_INPUT, ...o });
@@ -139,7 +140,9 @@ describe('the server keeps the drift', () => {
     hurt(m.room.world!, m.kart(a), b.fighter, 'rocket', 100, 0, 0);
     m.run(1);
     expect(m.kart(a)).toMatchObject({ alive: false, kart: { boosting: 0, burst: 0 } });
-    m.run(150);
+    m.run(ticks(COMBAT.respawnDelay));
+    m.hold.set(a, m.hold.get(a)! | FIRE_BIT);
+    m.run(1);
     expect(m.kart(a)).toMatchObject({ alive: true, kart: { boosting: 0, burst: 0, drift: 0, fuel: 100 } });
     boosting();
     m.room.world!.pads[0].wait = 100;

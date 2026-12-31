@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { COMBAT, ticks } from '../../src/shared/combat/config';
 import { Predictor } from '../../src/client/net/predictor';
 import { Room, type Member } from '../../src/server/room';
 import { hurt } from '../../src/shared/combat/damage';
@@ -9,7 +10,7 @@ import { findMap } from '../../src/shared/maps';
 import { decodeWorld, encodeWorld } from '../../src/shared/net/codec';
 import { DEFAULT_LOOK } from '../../src/shared/net/looks';
 import type { ServerToClient } from '../../src/shared/net/protocol';
-import { GO_TICK, packInput } from '../../src/shared/net/rules';
+import { FIRE_BIT, GO_TICK, packInput } from '../../src/shared/net/rules';
 import { Player, slowLine, startServer, until, wait } from './harness';
 
 const keys = (o: Partial<CombatInput>) => packInput({ ...NO_COMBAT_INPUT, ...o });
@@ -193,7 +194,8 @@ describe('comings and goings', () => {
     hurt(m.room.world!, m.kart(a), b.fighter, 'rocket', 200, 0, 0);
     m.run(1);
     expect(m.kart(a)).toMatchObject({ alive: false, kart: { ...AT_REST, boosting: 0 } });
-    m.run(150);
+    m.run(ticks(COMBAT.respawnDelay));
+    m.hold.set(a, m.hold.get(a)! | FIRE_BIT); m.run(1);
     // E was held all along, and takes a fresh press.
     expect(m.kart(a)).toMatchObject({ alive: true, kart: { ...AT_REST, air: 0, boosting: 0, autoLevel: 0, fuel: 100 } });
     m.start();

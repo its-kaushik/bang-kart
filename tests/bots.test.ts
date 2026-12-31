@@ -30,34 +30,39 @@ describe.each(MAPS.map((m) => [m.name, m] as const))('bots on %s', (_, map) => {
     }
   });
 
-  it('fight a lively match: all collect, most score, nobody gets stuck', () => {
-    const w = createWorld(map, 5);
-    const squad = new Squad(map, random(5));
-    const levels: BotLevel[] = ['easy', 'medium', 'hard', 'easy', 'medium', 'hard', 'medium', 'hard'];
-    levels.forEach((l, i) => squad.add(addFighter(w, { name: `${l} ${i}`, at: map.spawns[i] }).id, l));
-    const still = new Map<number, number>();
-    let longest = 0;
-    let own = 0;
-    const armed = new Set<number>();
-    for (let t = 0; t < 120 * 60; t++) {
-      drive(w, squad);
-      for (const f of w.fighters) {
-        const n = f.alive && Math.hypot(f.kart.vx, f.kart.vz) < 1.5 ? (still.get(f.id) ?? 0) + 1 : 0;
-        still.set(f.id, n);
-        longest = Math.max(longest, n);
+  it('fight lively matches: all collect, most score, nobody gets stuck', { timeout: 20_000 }, () => {
+    let scorers = 0;
+    // One match alone says little about who scores.
+    for (const seed of [5, 6, 7]) {
+      const w = createWorld(map, seed);
+      const squad = new Squad(map, random(seed));
+      const levels: BotLevel[] = ['easy', 'medium', 'hard', 'easy', 'medium', 'hard', 'medium', 'hard'];
+      levels.forEach((l, i) => squad.add(addFighter(w, { name: `${l} ${i}`, at: map.spawns[i] }).id, l));
+      const still = new Map<number, number>();
+      let longest = 0;
+      let own = 0;
+      const armed = new Set<number>();
+      for (let t = 0; t < 120 * 60; t++) {
+        drive(w, squad);
+        for (const f of w.fighters) {
+          const n = f.alive && Math.hypot(f.kart.vx, f.kart.vz) < 1.5 ? (still.get(f.id) ?? 0) + 1 : 0;
+          still.set(f.id, n);
+          longest = Math.max(longest, n);
+        }
+        for (const e of w.events) {
+          if (e.type === 'pickup') armed.add(e.fighter);
+          if (e.type === 'ko' && e.attacker === e.target) own++;
+        }
       }
-      for (const e of w.events) {
-        if (e.type === 'pickup') armed.add(e.fighter);
-        if (e.type === 'ko' && e.attacker === e.target) own++;
-      }
+      const kos = w.fighters.map((f) => f.kos);
+      const total = kos.reduce((a, b) => a + b, 0);
+      expect(armed.size).toBe(8);
+      expect(total).toBeGreaterThan(12);
+      scorers += kos.filter((k) => k > 0).length;
+      expect(own / (total + own)).toBeLessThan(0.2);
+      expect(longest / 60).toBeLessThan(3);
     }
-    const kos = w.fighters.map((f) => f.kos);
-    const total = kos.reduce((a, b) => a + b, 0);
-    expect(armed.size).toBe(8);
-    expect(total).toBeGreaterThan(12);
-    expect(kos.filter((k) => k > 0).length).toBeGreaterThanOrEqual(6);
-    expect(own / (total + own)).toBeLessThan(0.2);
-    expect(longest / 60).toBeLessThan(3);
+    expect(scorers / 3).toBeGreaterThanOrEqual(6);
   });
 });
 

@@ -84,7 +84,7 @@ Allow simultaneous steering, accelerating and firing. Clear keys on blur, tab hi
 
 ### Milestone 2 — Build solo combat
 
-Set practice karts and targets to 100 HP with a 2-second respawn. Place eight visible pickup points across the centre and outer approaches. A kart has one weapon slot. Driving over a ready pickup with an empty slot grants one random weapon. If already armed, leave the pickup untouched. Consumed pickups return after five seconds. Use equal odds initially. Add stationary and moving practice targets that respawn. Include a development-only way to select a weapon for repeatable tests.
+Set practice karts and targets to 100 HP with a 3-second respawn. The player then comes back on a fresh press of Space, and targets by themselves. Place eight visible pickup points across the centre and outer approaches. A kart has one weapon slot. Driving over a ready pickup with an empty slot grants one random weapon. If already armed, leave the pickup untouched. Consumed pickups return after five seconds. Use equal odds initially. Add stationary and moving practice targets that respawn. Include a development-only way to select a weapon for repeatable tests.
 
 | Weapon | First tuning pass | Tactical role |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ Start the networked match from the same arena and combat simulation used in prac
 - The server owns positions, collisions, random pickups, weapon grants, fire rates, projectile hits, HP, deaths, respawns, scores and time. Clients send sequenced controls. They cannot declare hits, positions or scores.
 - Start with a 60 Hz fixed simulation and 20 Hz snapshots. Send recent processed input sequence numbers. Predict the local kart, reconcile it to server state and replay outstanding inputs. Smooth remote motion with a small interpolation buffer. Avoid applying hit effects twice.
 - Handle one-shot button presses reliably between ticks. Ignore stale input, stop a disconnected kart and clear held controls after a short input timeout. Cap catch-up work after stalls. Keep every room isolated.
-- Use 100 HP, a 2-second respawn delay and 1.5 seconds of visible spawn protection that ends on firing. Choose an unoccupied spawn away from opponents. Clear inventory on death. Award one KO per enemy elimination.
+- Use 100 HP, a 3-second respawn delay, after which people come back on a fresh press of Space and bots by themselves, and 2.5 seconds of visible spawn protection that ends early only on firing a weapon. Choose an unoccupied spawn away from opponents. Clear inventory on death. Award one KO per enemy elimination.
 - Validate message shapes, allowed controls, nickname length, room membership and host actions. Bound message size and rate. Render names as text. Keep secrets out of browser bundles and logs. Use an opaque reconnect token scoped to the player and room with a 10-second grace period. Transfer host duties when the host leaves and clean up empty rooms.
 
 **Check** — Run two independent browser contexts and a separate room. Have both players contest the same pickup in one tick. Exactly one receives it. Shoot, die, respawn, disconnect and reconnect. Confirm both clients agree on score and no events leak between rooms. Exercise a full eight-player room with test clients, and verify a ninth cannot join. Test with artificial latency around 100–150 ms and report visible issues.

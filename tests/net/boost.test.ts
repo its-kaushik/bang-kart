@@ -4,10 +4,11 @@ import { Room, type Member } from '../../src/server/room';
 import { hurt } from '../../src/shared/combat/damage';
 import { NO_COMBAT_INPUT } from '../../src/shared/combat/world';
 import type { CombatInput, Fighter } from '../../src/shared/combat/types';
+import { COMBAT, ticks } from '../../src/shared/combat/config';
 import { PROTOCOL } from '../../src/shared/net/config';
 import { DEFAULT_LOOK } from '../../src/shared/net/looks';
 import type { ServerToClient } from '../../src/shared/net/protocol';
-import { GO_TICK, packInput } from '../../src/shared/net/rules';
+import { FIRE_BIT, GO_TICK, packInput } from '../../src/shared/net/rules';
 import { Player, slowLine, startServer, until, wait } from './harness';
 
 const BOOSTING = packInput({ ...NO_COMBAT_INPUT, throttle: true, boost: true });
@@ -101,7 +102,9 @@ describe('the server keeps the tank', () => {
     hurt(room.world!, kart(a), b.fighter, 'rocket', 100, 0, 0);
     run(1);
     expect(kart(a)).toMatchObject({ alive: false, kart: { boosting: 0 } });
-    run(150);
+    run(ticks(COMBAT.respawnDelay));
+    hold.set(a, BOOSTING | FIRE_BIT);
+    run(1);
     expect(kart(a)).toMatchObject({ alive: true, kart: { fuel: 100, boosting: 0 } });
     hold.set(a, 0);
     run(2);

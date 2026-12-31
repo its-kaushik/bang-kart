@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { comeBack } from './online';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const kartDev: any;
@@ -159,7 +160,8 @@ test('trying a driver resumes the same practice, and it stays through reset, a k
   await page.waitForTimeout(200);
   await page.evaluate(() => { const { me } = kartDev.combat(); kartDev.hurt(me.id, 500, me.kart.x, me.kart.z); });
   await expect.poll(async () => (await facts()).me.alive).toBe(false);
-  await expect.poll(async () => (await facts()).me.alive, { timeout: 8000 }).toBe(true);
+  await comeBack(page);
+  expect((await facts()).me.alive).toBe(true);
   await seated();
   await page.keyboard.down('w');
   await expect.poll(() => page.evaluate(() => kartDev.state().speed)).toBeGreaterThan(10);

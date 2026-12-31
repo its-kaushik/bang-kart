@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { COMBAT, ticks } from '../src/shared/combat/config';
 import { boostSource } from '../src/shared/boost';
 import { BAY, BELLSHOT_BAY } from '../src/shared/arenas/bellshot/layout';
 import { hurt, push } from '../src/shared/combat/damage';
@@ -217,7 +218,7 @@ describe('losing a drift', () => {
     hurt(w, a, 99, 'rocket', 100, 0, 0);
     run(w, 1, a, SLIDE);
     expect(a).toMatchObject({ alive: false, kart: { drift: 0, burst: 0 } });
-    run(w, 121, a, SLIDE);
+    run(w, ticks(COMBAT.respawnDelay) + 1, a, SLIDE);
     expect(a.alive).toBe(true);
     unpaid(w, a);
     const again = charged(120);

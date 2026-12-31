@@ -63,7 +63,7 @@ describe('catalogue', () => {
   });
 
   it('ends every knockout before the respawn the game already has', () => {
-    expect(COMBAT.respawnDelay).toBe(2);
+    expect(COMBAT.respawnDelay).toBe(3);
     expect(SHOW).toBeLessThan(COMBAT.respawnDelay);
   });
 

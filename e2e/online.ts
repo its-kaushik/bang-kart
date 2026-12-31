@@ -6,6 +6,14 @@ declare const kartDev: any;
 /** The countdown ends on this tick. */
 export const GO = 180;
 
+/** Presses Space once the wait after a knockout is over. */
+export async function comeBack(page: Page) {
+  await expect(page.locator('#hud .down.ready')).toBeVisible({ timeout: 8000 });
+  await page.bringToFront();
+  await page.keyboard.press('Space');
+  await expect(page.locator('#hud .down')).toBeHidden();
+}
+
 /** One real player: their own browser context, so their own storage, and a page that must stay free of errors. */
 export class Client {
   problems: string[] = [];
@@ -51,6 +59,11 @@ export class Client {
     let left = 4;
     kartDev.online.script(() => ({ fire: left-- > 0 }));
   });
+  /** The same as comeBack, for a player whose controls are scripted. */
+  async respawn() {
+    await expect(this.page.locator('#hud .down.ready')).toBeVisible({ timeout: 8000 });
+    await this.tap();
+  }
   async playing(tick = GO) {
     await this.page.waitForFunction((t) => 'kartDev' in window && (kartDev.online.state()?.tick ?? 0) > t && kartDev.online.state().ready, tick, { timeout: 15_000 });
   }

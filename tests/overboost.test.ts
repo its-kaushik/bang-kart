@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { COMBAT, ticks } from '../src/shared/combat/config';
 import { boostSource, heatShare, lockoutLeft } from '../src/shared/boost';
 import { BAY, BELLSHOT_BAY } from '../src/shared/arenas/bellshot/layout';
 import { hurt } from '../src/shared/combat/damage';
@@ -134,7 +135,7 @@ describe('lockout', () => {
     hurt(w, a, 99, 'rocket', 100, 0, 0);
     stepWorld(w, new Map());
     expect(a.kart.overheat).toBeGreaterThan(0);
-    play(w, 125);
+    play(w, ticks(COMBAT.respawnDelay) + 5);
     expect(a).toMatchObject({ alive: true, kart: { heat: 0, overheat: 0, reserve: 1, fuel: 100 } });
   });
 });

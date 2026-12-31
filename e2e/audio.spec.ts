@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { comeBack } from './online';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const kartDev: any;
@@ -112,7 +113,7 @@ test('flame stops when the tank empties and on knockout', async ({ page }) => {
   await page.evaluate(() => kartDev.hurt(1, 100, 0, 0));
   await stopped();
   await page.keyboard.up('Space');
-  await expect.poll(() => page.evaluate(() => kartDev.combat().me.alive)).toBe(true);
+  await comeBack(page);
   await burn();
   await page.keyboard.up('Space');
   await quiet(page);

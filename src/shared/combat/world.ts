@@ -59,12 +59,12 @@ export function createWorld(map: ArenaMap, seed = 1): World {
   };
 }
 
-export interface FighterOptions { name: string; at: Spawn; collects?: boolean; home?: Spawn | null }
+export interface FighterOptions { name: string; at: Spawn; collects?: boolean; home?: Spawn | null; manualRespawn?: boolean }
 
 export function addFighter(world: World, o: FighterOptions): Fighter {
   const f: Fighter = {
     id: world.nextId++, name: o.name, kart: createKart(o.at.x, o.at.z, o.at.yaw, o.at.y), contact: createEvents(),
-    hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
+    hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, manualRespawn: o.manualRespawn ?? false, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
     flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false,
     burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, rammedBy: 0, rammedAt: 0, stunts: createStuntLog(), kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
   };
@@ -203,8 +203,13 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
       if (landed) world.events.push({ type: 'land', fighter: f.id, speed: landed, x: f.kart.x, y: f.kart.y, z: f.kart.z });
       if (trick) world.rewards.push({ fighter: f.id, reason: 'stunt', trick: TRICKS[trick - 1], clean: clean > 0, x: f.kart.x, y: f.kart.y, z: f.kart.z });
     } else if (f.away) continue;
-    else if (!authority) f.respawn = Math.max(1, f.respawn - 1);
-    else if (--f.respawn <= 0) spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
+    else {
+      // A press only counts once the wait was already over, so one made early has to be made again.
+      const ready = f.respawn === 0;
+      f.respawn = Math.max(0, f.respawn - 1);
+      const asked = ready && !f.fireHeld && !!inputs.get(f.id)?.fire;
+      if (authority && (f.manualRespawn ? asked : !f.respawn)) spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
+    }
   }
   stepContacts(world);
 

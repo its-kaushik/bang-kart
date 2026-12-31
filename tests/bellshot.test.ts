@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { COMBAT, ticks } from '../src/shared/combat/config';
 import plan from '../src/shared/arenas/bellshot/layout.json';
 import { BAY, BELL_CRATE, COVERS, CRATES, deckHeight, deckSlope, overDeck, PLAN as W, SIZE, SOLIDS, SPAWNS } from '../src/shared/arenas/bellshot/layout';
 import { circleVsBox } from '../src/shared/collision';
@@ -357,7 +358,7 @@ describe('two levels of combat', () => {
     foe.kart.z = me.kart.z;
     shoot(w, foe, 30);
     expect(me.alive).toBe(false);
-    step(w, [], 130);
+    step(w, [], ticks(COMBAT.respawnDelay) + 10);
     expect([me.alive, me.kart.y, me.kart.air]).toEqual([true, 0, 0]);
   });
 

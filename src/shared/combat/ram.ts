@@ -38,7 +38,7 @@ function knock(target: Fighter, by: Fighter, dx: number, dz: number, speed: numb
  */
 export function judgeRam(world: World, a: Fighter, b: Fighter, nx: number, nz: number, closing: number): (() => void) | null {
   if (closing < RAM.closing) return null;
-  // Someone who has just respawned cannot be rammed. Ramming gives up the attacker's own protection, like firing does.
+  // Someone who has just respawned cannot be rammed. Their own protection stays on if they ram: only firing a weapon ends it.
   const forth = !b.protection && attacking(a, nx, nz);
   const back = !a.protection && attacking(b, -nx, -nz);
   if (!forth && !back) return null;
@@ -59,10 +59,7 @@ export function judgeRam(world: World, a: Fighter, b: Fighter, nx: number, nz: n
 
   return () => {
     world.rams.push({ a: low, b: high, wait: REST });
-    for (const f of hostile) {
-      f.protection = 0;
-      world.rewards.push({ fighter: f.id, reason: 'ram' });
-    }
+    for (const f of hostile) world.rewards.push({ fighter: f.id, reason: 'ram' });
     const [least, most] = mutual ? RAM.recoil : RAM.knock;
     const speed = lerp(least, most, hard);
     if (side === 'rear') {

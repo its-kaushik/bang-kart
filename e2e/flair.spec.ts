@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { arm, begin, Client, faceOff, finish, gather } from './online';
+import { arm, begin, Client, comeBack, faceOff, finish, gather } from './online';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const kartDev: any;
@@ -35,7 +35,7 @@ const flair = (page: Page) => page.evaluate(() => kartDev.flair());
 /** Nobody can be hurt just after they appear. */
 const vulnerable = async (page: Page) => {
   // Firing ends the player's protection early.
-  await page.waitForFunction(() => kartDev.combat().me.alive);
+  if (!(await page.evaluate(() => kartDev.combat().me.alive))) await comeBack(page);
   await page.evaluate(() => { kartDev.equip('machineGun'); kartDev.script(() => ({ throttle: false, brake: false, handbrake: false, steer: 0, fire: true })); });
   await page.waitForFunction(() => kartDev.combat().fighters.every((f: any) => f.alive && f.protection === 0));
   await page.evaluate(() => { kartDev.script(null); kartDev.equip(null); });
@@ -223,7 +223,8 @@ test('knockouts play once each, all at the same time, and a respawn ends them', 
   await vulnerable(page);
   await page.evaluate(() => { for (const { id, kart } of kartDev.combat().fighters) kartDev.hurt(id, 500, kart.x, kart.z); });
   await expect.poll(async () => (await flair(page)).shows).toBe(Math.min(n, 8));
-  // Everyone is back after the usual two seconds, with nothing left over.
+  // The dummies are back by themselves and the player on a press, with nothing left over.
+  await comeBack(page);
   await page.waitForFunction(() => kartDev.combat().fighters.every((f: any) => f.alive), null, { timeout: 5000 });
   await expect.poll(async () => (await flair(page))).toMatchObject({ shows: 0, lent: 0 });
   expect((await tagged(page)).filter((t) => t.startsWith('ko'))).toEqual([]);
@@ -262,10 +263,10 @@ test('the boost hook drives trails, and no cosmetic changes how a kart drives or
     kartDev.hurt(kartDev.combat().me.id, 500, 0, 0);
     let from = -1;
     kartDev.script((t: number) => {
-      const { alive } = kartDev.combat().me;
+      const { alive, respawn } = kartDev.combat().me;
       if (!alive && from < 0) from = t;
       if (alive && from >= 0) { kartDev.script(null); done(t - from); }
-      return { throttle: false, brake: false, handbrake: false, steer: 0 };
+      return { throttle: false, brake: false, handbrake: false, steer: 0, fire: !alive && !respawn };
     });
   }), elimination);
   };
@@ -289,7 +290,10 @@ test('repeated trips between garage and practice, mid-effect, leave nothing behi
     await expect.poll(async () => (await flair(page)).shows).toBe(1);
   };
   const size = () => page.evaluate(() => { const { geometries, textures, built } = kartDev.info(); return { geometries, textures, built, pools: kartDev.flair().pools, materials: kartDev.flair().materials }; });
-  const rest = () => page.waitForFunction(() => kartDev.combat().me.alive && kartDev.flair().shows === 0);
+  const rest = async () => {
+    await comeBack(page);
+    await page.waitForFunction(() => kartDev.combat().me.alive && kartDev.flair().shows === 0);
+  };
   for (let n = 0; n < 6; n++) await trip(n);
   await rest();
   const first = await size();

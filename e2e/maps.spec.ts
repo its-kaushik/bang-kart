@@ -80,6 +80,7 @@ test('the host picks the bay, both cross it, fight on two levels, ring the bell 
   await arm(a, a, 'rocket');
   await a.tap();
   await expect.poll(async () => (await b.fighter()).deaths).toBe(1);
+  await b.respawn();
   await expect.poll(async () => (await a.fighter(await b.you())).alive, { timeout: 6000 }).toBe(true);
 
   // One award and one ring each, however many are listening.

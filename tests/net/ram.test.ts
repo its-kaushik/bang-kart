@@ -8,7 +8,8 @@ import { findMap } from '../../src/shared/maps';
 import { decodeWorld, encodeWorld } from '../../src/shared/net/codec';
 import { DEFAULT_LOOK } from '../../src/shared/net/looks';
 import type { ServerToClient } from '../../src/shared/net/protocol';
-import { GO_TICK, packInput } from '../../src/shared/net/rules';
+import { COMBAT, ticks } from '../../src/shared/combat/config';
+import { FIRE_BIT, GO_TICK, packInput } from '../../src/shared/net/rules';
 import { Player, slowLine, startServer, until, wait } from './harness';
 
 const GO = packInput({ ...NO_COMBAT_INPUT, throttle: true });
@@ -101,7 +102,9 @@ describe('coming back', () => {
     const hot = () => Object.assign(m.kart(a).kart, { heat: 80, overheat: 290, reserve: 0 });
     hot();
     hurt(m.room.world!, m.kart(a), b.fighter, 'rocket', 100, 0, 0);
-    m.run(130);
+    m.run(1 + ticks(COMBAT.respawnDelay));
+    m.hold.set(a, FIRE_BIT);
+    m.run(1);
     expect(m.kart(a)).toMatchObject({ alive: true, kart: { heat: 0, overheat: 0, reserve: 1 } });
     hot();
     m.room.world!.rams.push({ a: 1, b: 2, wait: 30 });

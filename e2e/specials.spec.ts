@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { comeBack } from './online';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const kartDev: any;
@@ -61,7 +62,7 @@ test('an ignored rocket hits, and the player comes back to the lane', async ({ p
   await page.keyboard.press('t');
   await expect(hud(page, '.down')).toBeVisible();
   await expect(hud(page, '.down p')).toContainText('Dummy 1 got you with a rocket launcher');
-  await expect(hud(page, '.down')).toBeHidden();
+  await comeBack(page);
   expect((await combat(page)).me.kart).toMatchObject({ x: -22, z: 31 });
 });
 
