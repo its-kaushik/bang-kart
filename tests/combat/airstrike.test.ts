@@ -135,6 +135,21 @@ describe('Airstrike: the run', () => {
     }
   });
 
+  it('counts every bomb down to the tick it goes off, on both maps', () => {
+    for (const map of MAPS) for (const [x, z] of [[0, 0], [14, 9], [0, map.halfZ - 6]]) {
+      const w = createWorld(map, 1), f = addFighter(w, { name: 'a', at: map.spawns[0] });
+      f.protection = 1e6;
+      call(w, f, x, z);
+      const [s] = w.strikes, due = new Map<number, Set<number>>(), went = new Map<number, number>();
+      for (let i = 0; i < 330; i++) {
+        for (const m of w.strikes.length ? strikeView(w, s) : []) due.set(m.id, (due.get(m.id) ?? new Set()).add(w.tick + m.ticks));
+        for (const e of bombs(run(w, 1))) went.set(e.source!, w.tick);
+      }
+      expect(due.size).toBeGreaterThan(3);
+      for (const [id, ticks] of due) expect([...ticks], `${map.name} bomb ${id - s.id - 1}`).toEqual([went.get(id)]);
+    }
+  });
+
   it('lands on roofs and on the deck, and leaves out what is past the edge', () => {
     const depot = createWorld(DEPOT_07, 1).arena;
     // Along the double stack, which is 5.2 m high.

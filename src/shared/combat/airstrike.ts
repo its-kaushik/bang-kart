@@ -124,6 +124,24 @@ const bombAt = (arena: Arena, s: Strike, index: number): Projectile => {
 };
 const lane = (l: Lane): Strike => ({ id: 0, owner: 0, at: 0, ...l });
 
+type Landing = ReturnType<typeof landing>;
+const known = new WeakMap<Arena, { x: number; z: number; yaw: number; list: (Landing | null)[] }[]>();
+/**
+ * Where every bomb of a strike lands if nobody touches it, or null for those past the edge of the map. `ticks` is from its
+ * release. The map stands still, so this is worked out once, however many bots and pictures ask.
+ */
+function landings(arena: Arena, s: Strike): readonly (Landing | null)[] {
+  let cache = known.get(arena);
+  if (!cache) known.set(arena, cache = []);
+  const old = cache.find((o) => o.x === s.x && o.z === s.z && o.yaw === s.yaw);
+  if (old) return old.list;
+  const list = Array.from({ length: A.bombs }, (_, i) => (isLegal(arena, ...spot(s, i)) ? landing(arena, bombAt(arena, s, i)) : null));
+  cache.push({ x: s.x, z: s.z, yaw: s.yaw, list });
+  // More than can be under way in the rooms of one map at a time is only slower.
+  if (cache.length > 32) cache.shift();
+  return list;
+}
+
 /** Where the bombs of a run would land, first to last. Those past the edge of the map are left out, and never dropped. */
 export function strikeMarks(arena: Arena, at: Lane): Mark[] {
   const marks: Mark[] = [];
@@ -139,15 +157,19 @@ export interface LiveMark extends Mark { /** Of the bomb. */ id: number; falling
 export function strikeView(world: World, s: Strike): LiveMark[] {
   const { arena } = world;
   const live: LiveMark[] = [];
+  const all = landings(arena, s);
   for (let index = 0; index < A.bombs; index++) {
     const id = s.id + 1 + index;
     const wait = releaseTick(s, index) - world.tick;
     const falling = wait <= 0;
-    const p = falling ? world.projectiles.find((o) => o.id === id) : isLegal(arena, ...spot(s, index)) && bombAt(arena, s, index);
-    if (!p) continue;
-    const at = landing(arena, p);
+    const p = falling ? world.projectiles.find((o) => o.id === id) : undefined;
+    if (falling && !p) continue;
+    // One that was turned round has a new way to go. The rest fall as they always would have.
+    const at = p?.bomb!.turned ? landing(arena, p) : all[index];
+    if (!at) continue;
     // Its first tick of falling is the tick it is let go on.
-    live.push({ index, id, x: at.x, y: at.y - A.radius, z: at.z, falling, ticks: at.ticks + (falling ? 0 : wait - 1) });
+    const ticks = !p ? at.ticks + wait - 1 : p.bomb!.turned ? at.ticks : at.ticks - p.age;
+    live.push({ index, id, x: at.x, y: at.y - A.radius, z: at.z, falling, ticks });
   }
   return live;
 }
