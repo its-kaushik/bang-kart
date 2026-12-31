@@ -37,7 +37,7 @@ const quiet = (page: Page) => expect.poll(async () => (await stats(page)).sounds
 
 test('loads only current items, and waits silently for the first key', async ({ page }) => {
   await open(page);
-  expect(requests.filter((r) => !r.startsWith('game/')).sort()).toEqual(['vo_original/gully_cricket.wav', 'vo_original/jaldi_hato.wav', 'vo_original/mkb_aag.wav']);
+  expect(requests.filter((r) => !r.startsWith('game/')).sort()).toEqual(['chappal', 'gully_cricket', 'jaldi_hato', 'mkb_aag', 'parcel'].map((n) => `vo_original/${n}.wav`));
   expect(new Set(requests).size).toBe(requests.length);
   await page.evaluate(() => kartDev.audio.effect('horn'));
   expect(await stats(page)).toMatchObject({ context: 'waiting for a key or click', sounds: 0 });

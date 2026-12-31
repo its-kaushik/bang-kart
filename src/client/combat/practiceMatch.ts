@@ -146,13 +146,16 @@ export class PracticeMatch {
         if (d < PRACTICE_MATCH.grenade) return 'Grenade! Get clear';
         continue;
       }
+      // A chappal on its way back is its thrower's worry.
+      if (p.chappal && p.chappal.leg === 1) continue;
       const [ux, uz] = [p.vx - k.vx, p.vz - k.vz];
       const speed = Math.hypot(ux, uz) || 1;
       const along = (dx * ux + dz * uz) / speed;
       if (along <= 0 || along > speed * PRACTICE_MATCH.rocket || Math.abs(dx * uz - dz * ux) / speed > COMBAT.hitRadius + 2) continue;
       // Yaw grows to the left.
       const from = wrapAngle(Math.atan2(-dx, -dz) - k.yaw);
-      return `Rocket ${Math.abs(from) < 0.8 ? 'ahead' : Math.abs(from) > 2.3 ? 'behind you' : from > 0 ? 'from the left' : 'from the right'}!`;
+      const what = p.kind === 'chappal' ? 'Chappal' : p.kind === 'parcel' ? 'Parcel' : 'Rocket';
+      return `${what} ${Math.abs(from) < 0.8 ? 'ahead' : Math.abs(from) > 2.3 ? 'behind you' : from > 0 ? 'from the left' : 'from the right'}!`;
     }
     return '';
   }

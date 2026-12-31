@@ -17,10 +17,12 @@ describe('cue catalogue', () => {
     }
   });
   it('finds lines by power number, and loads only what the game has', () => {
-    expect(ITEM_IDS.filter((id) => WEAPONS[id].power).map((id) => voiceForPower(WEAPONS[id].power)!.key).sort())
-      .toEqual(['gully_cricket', 'jaldi_hato', 'mkb_aag']);
-    expect(assetsFor(ITEM_IDS.map((id) => WEAPONS[id].power))).toHaveLength(3);
-    expect(voiceForPower(2)!.key).toBe('chappal');
+    const voiced = ITEM_IDS.filter((id) => WEAPONS[id].power), lines = voiced.map((id) => voiceForPower(WEAPONS[id].power)!.key);
+    expect(lines).toEqual(expect.arrayContaining(['gully_cricket', 'jaldi_hato', 'mkb_aag']));
+    expect(new Set(lines).size).toBe(voiced.length);
+    expect(assetsFor(ITEM_IDS.map((id) => WEAPONS[id].power))).toHaveLength(voiced.length);
+    expect(voiceForPower(2)).toMatchObject({ key: 'chappal', voice: 'audio/vo_original/chappal.wav' });
+    expect(voiceForPower(3)).toMatchObject({ key: 'parcel', voice: 'audio/vo_original/parcel.wav' });
   });
 });
 

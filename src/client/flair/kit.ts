@@ -46,6 +46,14 @@ const SPECS = {
   waft: { shape: S.waft, count: 40, finish: 'glow', ink: null },
   // Flips. Four strokes for each of eight karts.
   gust: { shape: S.gust, count: 32, finish: 'glow', ink: 0x2b3a66, weight: .7 },
+  // The chappal and the parcel, apart from everything else for the same reason.
+  wham: { shape: S.pow, count: 40, finish: 'glow', ink: null },
+  fleck: { shape: S.spark, count: 320, finish: 'glow', ink: null },
+  ripple: { shape: S.hoop, count: 30, finish: 'glow', ink: null },
+  glint: { shape: S.twinkle, count: 130, finish: 'glow', ink: 0x7a3a08, weight: .7 },
+  zap: { shape: S.bolt, count: 160, finish: 'glow', ink: 0x7a22ff, weight: 3 },
+  fume: { shape: S.cloud, count: 110, ink: 0x3a3550, weight: .8 },
+  shard: { shape: S.clod, count: 60, weight: .7, shadow: true },
 } satisfies Record<string, PoolSpec>;
 export type PoolId = keyof typeof SPECS;
 

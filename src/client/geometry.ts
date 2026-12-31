@@ -34,6 +34,12 @@ export class Batch {
     return this.add(new BoxGeometry(w, h, d), hex, x, y, z, yaw, pitch, roll);
   }
 
+  /** Adds a shape that has its colours already, moved by `matrix`. */
+  join(source: BufferGeometry, matrix: Matrix4) {
+    this.parts.push(source.clone().applyMatrix4(matrix));
+    return this;
+  }
+
   get empty() {
     return !this.parts.length;
   }

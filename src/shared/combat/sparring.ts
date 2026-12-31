@@ -3,8 +3,10 @@ import { forwardSpeed, type KartState } from '../kart';
 import { clamp, wrapAngle } from '../math';
 import { meetsKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
-import { BAT, COMBAT, FLAMETHROWER, HORN, ROCKET, ticks } from './config';
+import { catchTiming, sizeOf, thrownBy } from './chappal';
+import { BAT, CHAPPAL, COMBAT, FLAMETHROWER, HORN, PARCEL, ROCKET, ticks } from './config';
 import { allied } from './damage';
+import { carriedBy } from './parcels';
 import type { Dummy } from './practice';
 import { exposed } from './sweep';
 import type { Arena, CombatInput, Fighter, World } from './types';
@@ -253,6 +255,7 @@ export class Sparring {
   constructor(private world: World, private player: Fighter, dummies: readonly Dummy[], readonly level: SparLevel) {
     this.routes = new Routes(world.arena);
     this.skill = SPARRING[level];
+    world.parcels.length = 0;
     dummies.forEach((d, seat) => {
       const { fighter } = d;
       fighter.team = SQUAD;
@@ -286,22 +289,26 @@ export class Sparring {
     const foe = player.alive ? player : null;
     const k = f.kart;
     // Straight at the player to attack. In between, round to its own side of them, so they are never all in one place.
-    const ready = !!f.weapon && !!foe && mind.rest <= ticks(0.4);
-    const goal = !f.weapon ? this.crate(f, mind) : ready ? player.kart : this.side(mind.seat);
+    // Someone else's bomb goes back to the player by the shortest way, whatever is in the slot.
+    const hot = !!foe && !!carriedBy(world, f.id);
+    const ready = hot || (!!f.weapon && !!foe && mind.rest <= ticks(0.4));
+    const goal = !f.weapon && !hot ? this.crate(f, mind) : ready ? player.kart : this.side(mind.seat);
 
     const seen = !!foe && sameLevel(k.y, foe.kart.y) && exposed(world.arena, k.x, k.y + COMBAT.bodyHeight, k.z, foe);
     const range = foe ? away(k, foe.kart) : Infinity;
     // Aim with the whole kart, as everyone must.
-    const flight = f.weapon === 'rocket' ? range / ROCKET.speed : f.weapon === 'grenade' ? 0.8 : 0;
+    const flight = f.weapon === 'rocket' ? range / ROCKET.speed : f.weapon === 'grenade' ? 0.8 : f.weapon === 'parcel' ? range / PARCEL.speed
+      : f.weapon === 'chappal' ? range / (CHAPPAL.speed * sizeOf(f.catches) + Math.max(0, forwardSpeed(k))) : 0;
     const lead = foe ? flight * skill.lead : 0;
     const wander = Math.sin(world.tick * 0.021 + f.id * 2.4) * skill.wander;
     const bearing = foe ? wrapAngle(Math.atan2(foe.kart.x + foe.kart.vx * lead - k.x, foe.kart.z + foe.kart.vz * lead - k.z) - k.yaw) : 0;
     const fire = this.trigger(f, mind, seen, range, bearing + wander);
 
+    const ahead = hot ? 0 : lead;
     const direct = ready && seen && range < 38 && this.routes.straight(this.here(k), this.here(foe!.kart));
-    const to = direct ? { x: foe!.kart.x + foe!.kart.vx * lead, z: foe!.kart.z + foe!.kart.vz * lead } : this.follow(k, goal, mind);
+    const to = direct ? { x: foe!.kart.x + foe!.kart.vx * ahead, z: foe!.kart.z + foe!.kart.vz * ahead } : this.follow(k, goal, mind);
     const error = wrapAngle(Math.atan2(to.x - k.x, to.z - k.z) - k.yaw + (direct ? wander : 0));
-    return { ...this.drive(k, error, away(k, to), direct && range < 9, mind), fire };
+    return { ...this.drive(k, error, away(k, to), direct && range < 9 && !hot, mind), fire };
   }
 
   private here(k: KartState): Spot {
@@ -360,6 +367,12 @@ export class Sparring {
   private trigger(f: Fighter, mind: Mind, seen: boolean, range: number, bearing: number): boolean {
     const { skill } = this;
     const { weapon } = f;
+    if (weapon === 'chappal' && !f.ammo) {
+      // In the air. The good ones catch it, half way through the moment in which they can.
+      const p = thrownBy(this.world, f);
+      const due = p && catchTiming(this.world, p);
+      return skill.returns && !!due?.open && due.ticks <= ticks(CHAPPAL.window / 2) && !f.fireHeld;
+    }
     const off = Math.abs(bearing);
     // A shot at a protected player, or into the back of a friend, is wasted.
     const open = seen && !this.player.protection && !this.crowded(f, range);
@@ -367,6 +380,8 @@ export class Sparring {
     switch (weapon) {
       case null: break;
       case 'rocket': good = open && range > 7 && range < 38 && off < 0.09; break;
+      case 'parcel': good = open && range < 38 && off < 0.09 && !carriedBy(this.world, this.player.id); break;
+      case 'chappal': good = open && range < CHAPPAL.range && off < 0.12; break;
       case 'machineGun': good = open && range < 38 && off < 0.12; break;
       case 'grenade': good = open && range > 9 && range < 22 && off < 0.2; break;
       case 'flamethrower': good = open && range < FLAMETHROWER.range - 0.5 && off < 0.4; break;

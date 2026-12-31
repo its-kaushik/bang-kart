@@ -6,6 +6,7 @@ import type { KartState } from '../../shared/kart';
 import { clamp, lerp, smoothstep } from '../../shared/math';
 import type { Graphics } from '../cel';
 import { KartView } from '../kartView';
+import { GOLD, readHeld } from '../meme/view';
 import type { WeaponModels } from './models';
 import { SwingArc } from './sector';
 import { Wreck } from './wreck';
@@ -91,6 +92,10 @@ export class FighterView {
   readonly kart: KartView;
   readonly wreck: Wreck;
   private weapons = {} as Record<WeaponId, Mesh>;
+  /** Stands in for the ordinary chappal once it is gold. */
+  private golden: Mesh;
+  /** The change to gold is being shown, so the rack waits for it. */
+  gilding = false;
   private shown: WeaponId | null = null;
   private pop = 1;
   private bubble: Mesh<IcosahedronGeometry, ShaderMaterial>;
@@ -115,6 +120,9 @@ export class FighterView {
       this.weapons[id] = mesh;
       this.kart.mount.add(mesh);
     }
+    this.golden = models.goldenMount();
+    this.golden.visible = false;
+    this.kart.mount.add(this.golden);
     this.kart.root.add(this.arc.mesh);
     this.bubble = new Mesh(bubbleShape, new ShaderMaterial({
       ...bubbleShader, transparent: true, depthWrite: false,
@@ -210,8 +218,16 @@ export class FighterView {
       this.swung = 9;
       if (f.weapon) this.weapons[f.weapon].visible = true;
     }
+    this.golden.visible = false;
     if (this.shown) {
       const mesh = this.weapons[this.shown];
+      const chappal = readHeld(f);
+      if (chappal) {
+        // The rack is empty while it flies.
+        const here = !chappal.away && !this.gilding;
+        mesh.visible = here && chappal.level < GOLD;
+        this.golden.visible = here && chappal.level >= GOLD;
+      }
       this.pop = Math.min(1, this.pop + dt / 0.35);
       const t = this.pop - 1;
       mesh.scale.setScalar(Math.max(0.01, 1 + 3.4 * t ** 3 + 2.4 * t ** 2));

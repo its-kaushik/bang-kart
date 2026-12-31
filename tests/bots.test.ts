@@ -4,7 +4,7 @@ import { navOf } from '../src/shared/bots/nav';
 import { botLook, botName } from '../src/shared/bots/people';
 import { BOT_LEVELS, SKILLS, type BotLevel } from '../src/shared/bots/skills';
 import { Squad } from '../src/shared/bots/squad';
-import { ROCKET, ticks, type WeaponId } from '../src/shared/combat/config';
+import { PARCEL, ROCKET, ticks, type WeaponId } from '../src/shared/combat/config';
 import { clearLine } from '../src/shared/combat/sweep';
 import type { CombatInput, World } from '../src/shared/combat/types';
 import { addFighter, createWorld, equip, NO_COMBAT_INPUT, stepWorld } from '../src/shared/combat/world';
@@ -152,7 +152,7 @@ describe('fairness', () => {
     }
     expect(shots).toBe(0);
   });
-  it.each(['machineGun', 'flamethrower', 'horn', 'bat', 'grenade', 'rocket'] as const)('hears a rival behind a container, but does not use a %s on it', (weapon) => {
+  it.each(['machineGun', 'flamethrower', 'horn', 'bat', 'grenade', 'rocket', 'chappal', 'parcel'] as const)('hears a rival behind a container, but does not use a %s on it', (weapon) => {
     let wasted = 0;
     for (let seed = 0; seed < 5; seed++) {
       const w = createWorld(DEPOT_07, seed);
@@ -232,4 +232,59 @@ it('bots have names and looks a player could have, and no two share a name', () 
   for (const n of names) expect(cleanName(n)).toBe(n);
   const look = botLook();
   expect(cleanLook(look)).toEqual(look);
+});
+
+describe('the chappal and the parcel', () => {
+  it('better bots catch more of their own throws, and none hold on to one for ever', () => {
+    const caught = (level: BotLevel) => {
+      let [throws, catches] = [0, 0];
+      for (let n = 0; n < 24; n++) {
+        const w = createWorld(DEPOT_07, n);
+        const squad = new Squad(DEPOT_07, random(n));
+        const bot = addFighter(w, { name: 'Bot', at: { x: -20, z: 33, yaw: Math.PI / 2 }, collects: false });
+        const foe = addFighter(w, { name: 'Foe', at: { x: -9, z: 33, yaw: 0 }, collects: false });
+        squad.add(bot.id, level);
+        equip(bot, 'chappal');
+        for (let t = 0; t < 240; t++) {
+          foe.hp = bot.hp = 100;
+          drive(w, squad, new Map([[foe.id, NO_COMBAT_INPUT]]));
+          for (const e of w.events) {
+            if (e.type === 'fire') throws++;
+            if (e.type === 'chappalCatch') catches++;
+          }
+        }
+      }
+      expect(throws).toBeGreaterThan(15);
+      return catches / throws;
+    };
+    const [easy, medium, hard] = BOT_LEVELS.map(caught);
+    expect(medium).toBeGreaterThan(easy);
+    expect(hard).toBeGreaterThan(medium);
+    expect(hard).toBeGreaterThan(0.6);
+  });
+
+  it('fires a parcel at a rival, and one that carries it goes and rams somebody, empty-handed too', () => {
+    let [stuck, passed] = [0, 0];
+    for (let n = 0; n < 12; n++) {
+      const w = createWorld(DEPOT_07, n);
+      const squad = new Squad(DEPOT_07, random(n));
+      const foe = addFighter(w, { name: 'Foe', at: { x: 0, z: 33, yaw: 0 }, collects: false });
+      const bot = addFighter(w, { name: 'Bot', at: { x: -20, z: 33, yaw: Math.PI / 2 }, collects: false });
+      squad.add(bot.id, 'hard');
+      equip(bot, 'parcel');
+      for (let t = 0; t < 120; t++) {
+        drive(w, squad, new Map([[foe.id, NO_COMBAT_INPUT]]));
+        if (w.events.some((e) => e.type === 'parcelStick')) stuck++;
+      }
+      equip(bot, null);
+      Object.assign(bot.kart, { x: -20, z: 33, vx: 0, vz: 0, yaw: Math.PI / 2 });
+      w.parcels = [{ id: 999, attacker: foe.id, passer: foe.id, carrier: bot.id, x: 0, y: 0, z: 0, due: w.tick + ticks(PARCEL.fuse), lock: 0, barred: 0, passes: 0 }];
+      for (let t = 0; t < ticks(PARCEL.fuse) - 1; t++) {
+        drive(w, squad, new Map([[foe.id, NO_COMBAT_INPUT]]));
+        if (w.events.some((e) => e.type === 'parcelPass' && e.to === foe.id)) { passed++; break; }
+      }
+    }
+    expect(stuck).toBeGreaterThan(8);
+    expect(passed).toBeGreaterThan(9);
+  });
 });

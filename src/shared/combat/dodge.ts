@@ -3,7 +3,8 @@ import { createEvents, type KartState } from '../kart';
 import { driveKart } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, DODGE, ROCKET as R, ticks } from './config';
-import { flyRocket, meetsBody } from './projectiles';
+import { flyRocket } from './projectiles';
+import { meetsBody } from './sweep';
 import type { CombatInput, Dodge, Fighter, Projectile, World } from './types';
 
 /** Further off than this, no rocket can arrive within the window. */

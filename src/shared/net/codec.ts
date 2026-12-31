@@ -1,5 +1,5 @@
-import type { WeaponId } from '../combat/config';
-import type { Fighter, Fire, Mine, Pickup, Projectile, RamPair, World } from '../combat/types';
+import { COMBAT, type WeaponId } from '../combat/config';
+import type { ChappalFlight, Fighter, Fire, Mine, Parcel, Pickup, Projectile, RamPair, ShotKind, World } from '../combat/types';
 import { ITEM_IDS } from '../combat/weapons';
 import { AT_REST, endFlight } from '../flight';
 import { createEvents, createKart } from '../kart';
@@ -56,6 +56,12 @@ const FIGHTER: Fields<Fighter> = [
 ];
 const FLAGS = ['alive', 'away', 'flaming', 'flameOn', 'announced', 'scorched', 'fireHeld'] as const satisfies readonly (keyof Fighter)[];
 const SHOT: Fields<Projectile> = [['id', 'u32'], ['owner', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['vx', 'f32'], ['vy', 'f32'], ['vz', 'f32'], ['age', 'u16'], ['launch', 'f32']];
+/** In the order of their numbers, so only ever add at the end. */
+const SHOTS: readonly ShotKind[] = ['rocket', 'grenade', 'chappal', 'parcel'];
+const CHAPPAL: Fields<ChappalFlight> = [['thrower', 'u32'], ['leg', 'u8'], ['catches', 'u8'], ['turned', 'u8']];
+const PARCEL: Fields<Parcel> = [['id', 'u32'], ['attacker', 'u32'], ['passer', 'u32'], ['carrier', 'u32'], ['due', 'u32'], ['lock', 'u8'], ['barred', 'u32'], ['passes', 'u8']];
+/** Only sent for one on the ground. Otherwise it is wherever its carrier is. */
+const PLACE: Fields<Parcel> = [['x', 'f32'], ['y', 'f32'], ['z', 'f32']];
 const MINE: Fields<Mine> = [['id', 'u32'], ['owner', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['vx', 'f32'], ['vz', 'f32'], ['age', 'u16']];
 const FIRE: Fields<Fire> = [['id', 'u32'], ['owner', 'u32'], ['victim', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['age', 'u8']];
 const PAIR: Fields<RamPair> = [['a', 'u32'], ['b', 'u32'], ['wait', 'u8']];
@@ -80,19 +86,30 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
     if (f.kart.air) write(w, FLIGHT, f.kart);
     w.put('u8', FLAGS.reduce((sum, key, i) => sum | Number(f[key]) << i, 0));
     w.put('u8', f.weapon ? ITEM_IDS.indexOf(f.weapon) + 1 : 0);
+    if (f.weapon === 'chappal') w.put('u8', f.catches);
     w.put('u8', bits.get(f.id) ?? 0);
     w.put('u8', f.struck.length);
     for (const id of f.struck) w.put('u32', id);
   }
   w.put('u8', world.projectiles.length);
   for (const p of world.projectiles) {
-    w.put('u8', p.kind === 'rocket' ? 0 : 1);
+    w.put('u8', SHOTS.indexOf(p.kind));
     write(w, SHOT, p);
+    if (!p.chappal) continue;
+    write(w, CHAPPAL, p.chappal);
+    w.put('u8', Number(p.chappal.fumbled));
+    w.put('u8', p.chappal.struck.length);
+    for (const id of p.chappal.struck) w.put('u32', id);
   }
   w.put('u8', world.mines.length);
   for (const m of world.mines) {
     write(w, MINE, m);
     w.put('u8', Number(m.ownerLeft));
+  }
+  w.put('u8', world.parcels.length);
+  for (const p of world.parcels) {
+    write(w, PARCEL, p);
+    if (!p.carrier) write(w, PLACE, p);
   }
   w.put('u8', world.fires.length);
   for (const f of world.fires) write(w, FIRE, f);
@@ -114,7 +131,7 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
 
 const blankFighter = (id: number): Fighter => ({
   id, name: '', kart: createKart(0, 0, 0), contact: createEvents(), hp: 0, alive: false, away: false, respawn: 0, manualRespawn: false, protection: 0, weapon: null, ammo: 0,
-  cooldown: 0, shield: 0, flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false, burn: 0, burnFrom: 0,
+  cooldown: 0, shield: 0, flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], catches: 0, uses: 0, announced: false, burn: 0, burnFrom: 0,
   trailing: 0, scorched: false, fireHeld: false, rammedBy: 0, rammedAt: 0, stunts: createStuntLog(), kos: 0, deaths: 0, collects: true, home: null,
 });
 
@@ -141,6 +158,7 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
     FLAGS.forEach((key, i) => { f[key] = (flags >> i & 1) === 1; });
     const weapon = r.get('u8');
     f.weapon = weapon ? (ITEM_IDS[weapon - 1] as WeaponId) : null;
+    f.catches = f.weapon === 'chappal' ? r.get('u8') : 0;
     bits.set(id, r.get('u8'));
     f.struck = Array.from({ length: r.get('u8') }, () => r.get('u32'));
     fighters.push(f);
@@ -148,13 +166,24 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
   world.fighters.splice(0, world.fighters.length, ...fighters);
   const list = <T>(one: () => T) => Array.from({ length: r.get('u8') }, one);
   world.projectiles = list(() => {
-    const kind = r.get('u8') ? 'grenade' as const : 'rocket' as const;
-    return { ...read(r, SHOT, {} as Projectile), kind };
+    const kind = SHOTS[r.get('u8')];
+    const p: Projectile = { ...read(r, SHOT, {} as Projectile), kind };
+    if (kind !== 'chappal') return p;
+    p.chappal = read(r, CHAPPAL, {} as ChappalFlight);
+    p.chappal.fumbled = r.get('u8') === 1;
+    p.chappal.struck = Array.from({ length: r.get('u8') }, () => r.get('u32'));
+    return p;
   });
   world.mines = list(() => {
     const m = read(r, MINE, {} as Mine);
     m.ownerLeft = r.get('u8') === 1;
     return m;
+  });
+  world.parcels = list(() => {
+    const p = read(r, PARCEL, {} as Parcel);
+    if (!p.carrier) return read(r, PLACE, p);
+    const k = fighters.find((f) => f.id === p.carrier)?.kart;
+    return Object.assign(p, { x: k?.x ?? 0, y: (k?.y ?? 0) + COMBAT.bodyHeight, z: k?.z ?? 0 });
   });
   world.fires = list(() => read(r, FIRE, {} as Fire));
   for (const p of world.pickups as Pickup[]) {

@@ -147,7 +147,7 @@ export function parkMine(world: World, owner: Fighter, x: number, z: number, y =
 
 /** Clears the floor and moves everyone into place, at full health. */
 export function startDrill(world: World, player: Fighter, dummies: Dummy[], drill: Drill) {
-  world.projectiles.length = world.mines.length = world.fires.length = 0;
+  world.projectiles.length = world.mines.length = world.fires.length = world.parcels.length = 0;
   // Knocked out, they come straight back to the drill.
   player.home = drill.player;
   spawnFighter(world, player, drill.player);
@@ -163,6 +163,7 @@ export function startDrill(world: World, player: Fighter, dummies: Dummy[], dril
 /** Puts every dummy back to its usual spot and route. */
 export function endDrill(world: World, player: Fighter, dummies: Dummy[], plans = DEPOT_DUMMIES) {
   player.home = null;
+  world.parcels.length = 0;
   dummies.forEach((d, i) => {
     const { route, speed } = plans[i];
     d.fighter.home = homeOf(plans[i]);

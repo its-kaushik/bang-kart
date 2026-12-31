@@ -52,6 +52,8 @@ export interface ExplosionOptions {
   owner: number;
   weapon: WeaponId;
   blast: Blast;
+  /** What went off, when that has an id of its own. */
+  source?: number;
   /** Kart struck directly, and what that costs it. */
   direct?: { target: Fighter; damage: number };
   /** The owner was still too close to launch safely. */
@@ -60,7 +62,7 @@ export interface ExplosionOptions {
 
 /** Damages and shoves every exposed kart once, using the highest damage that applies to it. */
 export function explode(world: World, x: number, y: number, z: number, o: ExplosionOptions) {
-  world.events.push({ type: 'explosion', weapon: o.weapon, x, y, z, radius: o.blast.radius });
+  world.events.push({ type: 'explosion', weapon: o.weapon, x, y, z, radius: o.blast.radius, ...(o.source && { source: o.source }) });
   for (const f of world.fighters) {
     if (!f.alive || (o.spareOwner && f.id === o.owner)) continue;
     const direct = o.direct?.target === f ? o.direct.damage : 0;
@@ -120,6 +122,7 @@ export function clearWeapon(f: Fighter) {
   f.heat = 0;
   f.swing = 0;
   f.struck = [];
+  f.catches = 0;
   f.announced = false;
 }
 

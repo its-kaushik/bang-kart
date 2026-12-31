@@ -6,6 +6,7 @@ import { button, slider } from './controls';
 import { DRIFT_CUES } from './driftSounds';
 import { GAME_SOUNDS, MAP_SOUNDS } from './gameSounds';
 import type { AudioManager, At } from './manager';
+import { MEME_CUES, MEME_SOUNDS, type MemeCueId } from './memeSounds';
 import type { Ears } from './mix';
 import { RAM_CUES } from './ramSounds';
 
@@ -22,6 +23,10 @@ const AIR_NAMES: Record<keyof typeof AIR_CUES, string> = {
 };
 const FLIGHT_NAMES: Record<keyof typeof FLIGHT_CUES, string> = {
   ignite: 'Air rocket lights', dry: 'Air thrust used up', stunt: 'Stunt landed', stuntDouble: 'Double rotation landed', perfect: 'Perfect landing', dodge: 'Perfect dodge', airKo: 'Airborne KO',
+};
+const MEME_NAMES: Record<MemeCueId, string> = {
+  throw: 'Chappal thrown', throwGold: 'Gold thrown', slap: 'Slap', slapBig: 'Big slap', catch: 'Caught', fumble: 'Pressed too early', miss: 'Own slipper: bonk', lost: 'Chappal lost', gold: 'Turns to gold', batted: 'Chappal batted away',
+  launch: 'Parcel launched', stick: 'Parcel sticks', whiff: 'Parcel misses', tick: 'Tick', tickFast: 'Tick, last seconds', pass: 'Parcel passed', drop: 'Parcel dropped', final: 'Last second', blast: 'Parcel explodes',
 };
 const heading = (text: string) => Object.assign(document.createElement('h3'), { textContent: text });
 
@@ -88,9 +93,12 @@ export class AudioTestPanel {
     air.className = 'mixes';
     air.append(...Object.entries(AIR_CUES).map(([id, cues]) => cue(AIR_NAMES[id as keyof typeof AIR_CUES], cues)),
       ...Object.entries(FLIGHT_CUES).map(([id, cues]) => cue(FLIGHT_NAMES[id as keyof typeof FLIGHT_CUES], cues)));
+    const meme = document.createElement('div');
+    meme.className = 'mixes';
+    meme.append(...Object.entries(MEME_CUES).map(([id, cues]) => cue(MEME_NAMES[id as MemeCueId], cues)));
     const game = document.createElement('div');
     game.className = 'rows';
-    for (const [key, s] of Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS })) {
+    for (const [key, s] of Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS, ...MEME_SOUNDS })) {
       game.append(this.row(key, s.loop ? `${s.label} (2 s)` : s.label, true, () => (s.loop ? this.hum(key) : this.effect(key))));
     }
     const voices = document.createElement('div');
@@ -101,7 +109,7 @@ export class AudioTestPanel {
       audio.settings.change((s) => { s.trim = {}; });
       for (const show of this.shows) show(1);
     });
-    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Drift and boost pads'), drift, heading('Ramming and heat'), ram, heading('Jumping and flying'), air, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
+    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Drift and boost pads'), drift, heading('Ramming and heat'), ram, heading('Jumping and flying'), air, heading('Chappal and parcel'), meme, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
     document.body.append(this.root);
     // Buttons and sliders give focus back, so Space and arrows keep driving the kart.
     this.root.addEventListener('click', (e) => { if (!(e.target instanceof HTMLSelectElement)) (document.activeElement as HTMLElement | null)?.blur(); });

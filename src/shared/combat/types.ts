@@ -42,6 +42,8 @@ export interface Fighter {
   swing: number;
   /** What this swing has already hit. */
   struck: number[];
+  /** Times the chappal in the slot has been caught. Its `ammo` is 1 in the hand and 0 in the air. */
+  catches: number;
   /** Counts pickups, so each one can be told apart. Never goes back. */
   uses: number;
   /** This item has had its activation cue. */
@@ -80,9 +82,47 @@ export interface StuntLog {
   paid: { tick: number; fuel: number }[];
 }
 
+export type ShotKind = 'rocket' | 'grenade' | 'chappal' | 'parcel';
+
+/** What a chappal in the air needs on top of any other shot. */
+export interface ChappalFlight {
+  /** Who first threw it, whoever owns it now. */
+  thrower: number;
+  /** Going out, coming back, or batted away for good. See LEG. */
+  leg: 0 | 1 | 2;
+  catches: number;
+  /** Its age when it turned back. */
+  turned: number;
+  /** Its thrower pressed too early, and cannot catch it any more. */
+  fumbled: boolean;
+  /** Karts this throw has already hit. */
+  struck: number[];
+}
+
+/** A bomb stuck to a kart, or lying where that kart was lost. Only the server sticks it on or passes it. */
+export interface Parcel {
+  /** The same as the shot that stuck. */
+  id: number;
+  attacker: number;
+  /** Who gets the credit: the last to pass it, or the attacker. */
+  passer: number;
+  /** Zero once it lies on the ground. */
+  carrier: number;
+  x: number;
+  y: number;
+  z: number;
+  /** The world tick at which it goes off. */
+  due: number;
+  /** Ticks until it can be passed. */
+  lock: number;
+  /** Who it came from, until the two have been apart. Zero for nobody. */
+  barred: number;
+  passes: number;
+}
+
 export interface Projectile {
   id: number;
-  kind: 'rocket' | 'grenade';
+  kind: ShotKind;
   owner: number;
   x: number;
   y: number;
@@ -93,6 +133,8 @@ export interface Projectile {
   age: number;
   /** Speed it was first launched at. Caps how far bats can speed it up. */
   launch: number;
+  /** Only on a chappal. */
+  chappal?: ChappalFlight;
 }
 
 export interface Mine {
@@ -201,11 +243,24 @@ export type CombatEvent =
   | { type: 'flip'; fighter: number; flip: FlipKind; x: number; y: number; z: number }
   /** Wheels down on the floor, a deck or a roof, after a jump or a fall. `speed` is how fast it met the ground, in m/s. */
   | { type: 'land'; fighter: number; speed: number; x: number; y: number; z: number }
-  | { type: 'fire'; fighter: number; weapon: WeaponId }
+  /** `shot` is the id of a thrown chappal or parcel. */
+  | { type: 'fire'; fighter: number; weapon: WeaponId; shot?: number }
   /** One machine-gun round, from the muzzle to where it stopped. */
   | { type: 'shot'; fighter: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: 'kart' | 'solid' | 'none' }
   | { type: 'bounce'; x: number; y: number; z: number; speed: number }
-  | { type: 'explosion'; weapon: WeaponId; x: number; y: number; z: number; radius: number }
+  /** `source` is the id of a parcel. */
+  | { type: 'explosion'; weapon: WeaponId; x: number; y: number; z: number; radius: number; source?: number }
+  /** A chappal met a rival. The harm it did comes as `damage` or `blocked`. */
+  | { type: 'chappalHit'; shot: number; attacker: number; target: number; catches: number; x: number; y: number; z: number }
+  /** `catches` includes this one. */
+  | { type: 'chappalCatch'; shot: number; fighter: number; catches: number; x: number; y: number; z: number }
+  /** It `missed` the hand and struck its thrower, was `lost` on the way, or was `spent`: gold, or batted, and done. */
+  | { type: 'chappalEnd'; shot: number; fighter: number; reason: 'missed' | 'lost' | 'spent'; catches: number; x: number; y: number; z: number }
+  | { type: 'parcelStick'; parcel: number; attacker: number; target: number; due: number; x: number; y: number; z: number }
+  /** `refused` by a shield, spawn protection or a kart that already has one. */
+  | { type: 'parcelMiss'; parcel: number; fighter: number; reason: 'solid' | 'expired' | 'refused'; x: number; y: number; z: number }
+  | { type: 'parcelPass'; parcel: number; from: number; to: number; passes: number; x: number; y: number; z: number }
+  | { type: 'parcelDrop'; parcel: number; fighter: number; x: number; y: number; z: number }
   | { type: 'mineExpired'; x: number; y: number; z: number }
   | { type: 'damage'; target: number; attacker: number; weapon: WeaponId; amount: number; x: number; z: number; burn: boolean }
   /** Damage stopped by a shield or spawn protection. */
@@ -215,10 +270,10 @@ export type CombatEvent =
   /** First use of an item. Exactly one per pickup. */
   | { type: 'activate'; fighter: number; weapon: WeaponId }
   /** `late` is seconds after the ideal moment, negative when early. Only a returned shot can be perfect. */
-  | { type: 'batHit'; fighter: number; target: 'rocket' | 'grenade' | 'kart'; perfect: boolean; late: number; x: number; y: number; z: number }
+  | { type: 'batHit'; fighter: number; target: ShotKind | 'kart'; shot?: number; perfect: boolean; late: number; x: number; y: number; z: number }
   | { type: 'batMiss'; fighter: number; early: boolean }
   /** One thing moved by a horn. The blast itself is its `fire` event. */
-  | { type: 'hornPush'; fighter: number; target: 'rocket' | 'grenade' | 'mine' | 'kart'; x: number; y: number; z: number }
+  | { type: 'hornPush'; fighter: number; target: ShotKind | 'mine' | 'kart'; shot?: number; x: number; y: number; z: number }
   | { type: 'flameStart'; fighter: number }
   | { type: 'flameStop'; fighter: number }
   | { type: 'ignite'; target: number; attacker: number; source: 'flame' | 'trail' }
@@ -266,6 +321,7 @@ export interface World {
   fighters: Fighter[];
   projectiles: Projectile[];
   mines: Mine[];
+  parcels: Parcel[];
   fires: Fire[];
   pickups: Pickup[];
   pads: Pad[];

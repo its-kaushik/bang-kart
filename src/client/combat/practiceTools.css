@@ -1,4 +1,4 @@
-#practice { position: fixed; top: 66px; left: 16px; width: 252px; padding: 8px; border-radius: 12px; background: #fff6e3ee; box-shadow: 0 4px 14px #1d273340; user-select: none; }
+#practice { position: fixed; top: 66px; left: 16px; width: 328px; padding: 8px; border-radius: 12px; background: #fff6e3ee; box-shadow: 0 4px 14px #1d273340; user-select: none; }
 #practice > button { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; padding: 3px 8px 1px; font-weight: 800; font-size: 14px; background: none; }
 #practice.closed { width: 128px; padding: 3px; }
 #practice.closed > :not(:first-child) { display: none; }
@@ -32,6 +32,8 @@
 .p-versus > .you { justify-content: flex-end; background: #fccb1a !important; }
 .p-versus b { font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
 body.sparring #practice-warning { top: 72px; }
+/* Below the time left on a bomb you carry. */
+body:has(#hud .timer:not([hidden])) #practice-warning { top: 124px; }
 #practice-result { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; }
 #practice-result[hidden] { display: none; }
 /* The keys do nothing once the match is decided, so do not ask for one. */

@@ -440,6 +440,7 @@ export class Room {
       if (now - m.droppedAt >= ROOM.grace * 1000) this.remove(m);
       else if (now - m.droppedAt >= ROOM.parkAfter * 1000) {
         const f = this.fighterOf(m);
+        // A parcel on board is left where the kart was, with the same fuse and credit. See stepParcels.
         if (f && !f.away) this.park(m, f);
       }
     }

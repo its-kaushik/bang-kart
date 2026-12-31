@@ -1,0 +1,505 @@
+diff --git a/e2e/memeView.spec.ts b/e2e/memeView.spec.ts
+new file mode 100644
+index 0000000..6d28d21
+--- /dev/null
++++ b/e2e/memeView.spec.ts
+@@ -0,0 +1,133 @@
++import { expect, test, type Page } from '@playwright/test';
++import { begin, finish, gather } from './online';
++
++/* eslint-disable @typescript-eslint/no-explicit-any */
++declare const kartDev: any;
++test.setTimeout(60_000);
++
++/** Notes every sound, and everything the chappal and parcel HUD said. */
++const listen = (page: Page) => page.evaluate(() => {
++  const w = window as any, { audio } = kartDev, { effect, voice } = audio;
++  w.heard = []; w.said = [];
++  audio.effect = function (key: string, ...rest: any[]) { w.heard.push(key); return effect.call(this, key, ...rest); };
++  audio.voice = function (cue: any, ...rest: any[]) { w.heard.push(`voice ${cue.key}`); return voice.call(this, cue, ...rest); };
++  const look = () => {
++    for (const s of ['.note.on b', '.catch:not([hidden]) b', '.return:not([hidden])']) for (const e of document.querySelectorAll(`#hud .meme ${s}`)) {
++      const text = e.textContent!.trim() || 'arrow';
++      if (w.said.at(-1) !== text) w.said.push(text);
++    }
++    requestAnimationFrame(look);
++  };
++  look();
++});
++const told = (page: Page): Promise<{ heard: string[]; said: string[] }> => page.evaluate(() => ({ heard: (window as any).heard, said: (window as any).said }));
++const count = (list: string[], what: string) => list.filter((s) => s === what).length;
++const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/meme-${name}.png` });
++
++test.describe('practice', () => {
++  const problems: string[] = [];
++  const start = async (page: Page, map = 'depot-07') => {
++    await page.goto(`/?practice&map=${map}`);
++    await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
++    await listen(page);
++  };
++  test.beforeEach(({ page }) => {
++    problems.length = 0;
++    page.on('pageerror', (e) => problems.push(e.message));
++    page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
++  });
++  test.afterEach(() => expect(problems).toEqual([]));
++  /** Throws, and catches as soon as the prompt turns green. */
++  const juggle = (page: Page, catches: number) => page.evaluate((most) => {
++    let was = false;
++    kartDev.equip('chappal');
++    kartDev.script((t: number) => {
++      const { me } = kartDev.combat(), open = !!document.querySelector('#hud .catch.open:not([hidden])');
++      const fire = !was && me.weapon === 'chappal' && (me.ammo ? t > 20 && !me.cooldown && me.catches <= most : open && me.catches < most);
++      was = fire;
++      return { throttle: false, brake: false, steer: 0, handbrake: false, fire };
++    });
++  }, catches);
++
++  test('five catches make gold, with one spoken line for the whole pickup', async ({ page }) => {
++    await start(page);
++    await page.evaluate(() => { kartDev.pose(0, -30, -20); kartDev.place(-24, 30, Math.PI / 2); });
++    await juggle(page, 5);
++    await page.waitForFunction(() => (window as any).said.includes('Golden Chappal'), null, { timeout: 15_000 });
++    await page.waitForTimeout(450);
++    await shot(page, 'gold');
++    await page.waitForFunction(() => !kartDev.combat().me.weapon, null, { timeout: 6000 });
++    const { heard, said } = await told(page);
++    expect(count(heard, 'voice chappal')).toBe(1);
++    expect(count(heard, 'chappal_catch')).toBe(5);
++    expect(count(heard, 'chappal_gold')).toBe(1);
++    expect(count(heard, 'chappal_whoosh')).toBe(6);
++    expect(count(said, 'Missed the catch!')).toBe(0);
++  });
++
++  test('an uncaught chappal bonks its thrower once', async ({ page }) => {
++    await start(page);
++    await page.evaluate(() => kartDev.place(-24, 30, Math.PI / 2));
++    await juggle(page, 0);
++    await page.waitForFunction(() => (window as any).said.includes('Missed the catch!'), null, { timeout: 6000 });
++    await shot(page, 'bonk');
++    const { heard } = await told(page);
++    expect(count(heard, 'chappal_bonk')).toBe(1);
++    expect((await page.evaluate(() => kartDev.combat().me)).hp).toBe(80);
++  });
++
++  for (const map of ['depot-07', 'bellshot-bay']) test(`a parcel sticks, ticks, is passed and goes off, on ${map}`, async ({ page }) => {
++    await start(page, map);
++    await page.evaluate(() => {
++      const { me } = kartDev.combat(), { x, z, yaw } = me.kart;
++      kartDev.pose(0, x + Math.sin(yaw) * 9, z + Math.cos(yaw) * 9, yaw, me.kart.y);
++      kartDev.dress(0, { body: 'viper' }); kartDev.dress(1, { body: 'bunker' });
++      kartDev.equip('parcel');
++      kartDev.script((t: number) => ({ throttle: t > 150 && t < 215, brake: false, steer: 0, handbrake: false, boost: t > 150 && t < 215, fire: t === 20 }));
++    });
++    await page.waitForFunction(() => kartDev.combat().parcels.length === 1, null, { timeout: 6000 });
++    await page.waitForTimeout(500);
++    await shot(page, `stuck-${map}`);
++    await page.waitForFunction(() => (window as any).said.includes('You\'ve got the bomb!'), null, { timeout: 8000 });
++    await page.waitForTimeout(400);
++    await shot(page, `mine-${map}`);
++    await expect(page.locator('#hud .timer')).toBeVisible();
++    await page.waitForFunction(() => { const c = kartDev.combat(); return c.parcels[0] && c.parcels[0].due - c.tick < 35; }, null, { timeout: 9000, polling: 'raf' });
++    await shot(page, `last-${map}`);
++    await page.waitForFunction(() => !kartDev.combat().parcels.length, null, { timeout: 4000, polling: 'raf' });
++    await shot(page, `blast-${map}`);
++    await expect(page.locator('#hud .timer')).toBeHidden();
++    const { heard } = await told(page);
++    for (const once of ['voice parcel', 'parcel_final', 'parcel_boom']) expect(count(heard, once), once).toBe(1);
++    expect(heard.filter((k) => k === 'parcel_tick').length).toBeGreaterThan(15);
++  });
++});
++
++test('online: both players see one pass, one bang and the right carrier, and hear one line', async ({ browser }) => {
++  const { all: [a, b] } = await gather(browser, ['Ravi', 'Mia']);
++  await begin([a, b]);
++  await a.dev({ do: 'place', member: await a.you(), x: -30, z: 31, yaw: Math.PI / 2 });
++  await a.dev({ do: 'place', member: await b.you(), x: -18, z: 31, yaw: 0 });
++  await expect.poll(async () => Math.abs((await b.fighter()).kart.x + 18)).toBeLessThan(0.5);
++  await expect.poll(async () => (await a.fighter()).protection + (await b.fighter()).protection, { timeout: 8000 }).toBe(0);
++  await a.dev({ do: 'equip', member: await a.you(), weapon: 'parcel' });
++  await expect.poll(async () => (await a.fighter()).weapon).toBe('parcel');
++  await Promise.all([listen(a.page), listen(b.page)]);
++  await a.tap();
++  await b.page.waitForFunction(() => (window as any).said.includes('You\'ve got the bomb!'), null, { timeout: 6000 });
++  await a.page.waitForTimeout(350);
++  await Promise.all([shot(b.page, 'online-carrier'), shot(a.page, 'online-rival')]);
++  // Mia turns the bomb over to Ravi by being driven into.
++  await a.page.evaluate(() => { let from = 0; kartDev.online.script((t: number) => { from ||= t; return { throttle: t - from < 70 }; }); });
++  await a.page.waitForFunction(() => (window as any).said.includes('You\'ve got the bomb!'), null, { timeout: 7000 });
++  await b.page.waitForTimeout(200);
++  await shot(b.page, 'online-passed');
++  await a.page.waitForFunction(() => !kartDev.online.state().parcels.length, null, { timeout: 9000 });
++  await a.page.waitForTimeout(500);
++  const [mine, theirs] = [await told(a.page), await told(b.page)];
++  console.log('online parcel:', JSON.stringify([mine.said, theirs.said]));
++  expect(theirs.said).toContain('Passed to Ravi!');
++  expect(mine.said).toContain('Stuck to Mia!');
++  for (const { heard } of [mine, theirs]) for (const once of ['voice parcel', 'parcel_boom', 'parcel_pass', 'grenade_throw']) expect(count(heard, once), once).toBe(1);
++  await finish([a, b]);
++});
+diff --git a/src/client/combat/combatView.ts b/src/client/combat/combatView.ts
+index 6167254..c62ba02 100644
+--- a/src/client/combat/combatView.ts
++++ b/src/client/combat/combatView.ts
+@@ -28,6 +28,9 @@ import { SpeedLines } from '../drift/speedLines';
+ import { Drifts } from '../drift/view';
+ import { HeatFx, rattleOf } from '../heat/heatFx';
+ import { readHeat, type HeatView } from '../heat/view';
++import type { ParcelScene } from '../meme/parcelFx';
++import { MemeShow } from '../meme/show';
++import { readMeme, readMemeNews } from '../meme/view';
+ import { BoostPads } from '../pads/pads';
+ import { readPads } from '../pads/view';
+ import { RamFx } from '../ram/ramFx';
+@@ -125,6 +128,8 @@ export class CombatView {
+   private pads: BoostPads;
+   private rams: RamFx;
+   private heat: HeatFx;
++  private meme: MemeShow;
++  private memeScene: ParcelScene;
+   private airs = new Airs();
+   private air: AirFx;
+   private mark: LandingMark;
+@@ -154,6 +159,14 @@ export class CombatView {
+     this.pads = new BoostPads(scene, this.flair, (x, y, z) => slopeAt(world.arena, x, y, z));
+     this.rams = new RamFx(this.flair);
+     this.heat = new HeatFx(this.flair);
++    this.meme = new MemeShow(scene, this.flair, hud.meme, (id) => fighterById(world, id)?.name ?? 'someone');
++    const here = (id: number) => !!fighterById(world, id)?.alive && this.views.has(id);
++    this.memeScene = {
++      get me() { return me.id; },
++      kart: (id) => (here(id) && this.shown.get(id)) || null,
++      mount: (id) => (here(id) ? this.views.get(id)!.kart.mount : null),
++      slope: (x, y, z) => slopeAt(world.arena, x, y, z),
++    };
+     this.air = new AirFx(this.flair);
+     this.mark = new LandingMark(scene);
+     this.flight = new FlightFx(this.flair);
+@@ -237,6 +250,7 @@ export class CombatView {
+     this.drift.clear();
+     this.rams.clear();
+     this.heat.clear();
++    this.meme.clear();
+     this.air.clear();
+     this.airs.clear();
+     this.mark.clear();
+@@ -284,6 +298,7 @@ export class CombatView {
+     if (!ids.length) return;
+     for (const id of ids) this.ready.add(id);
+     this.shows.clear();
++    this.meme.prepare(renderer, scene, this.chase.camera);
+     this.flair.prepare(renderer, scene, this.chase.camera, ids, this.views.get(this.me.id)?.kart);
+   }
+ 
+@@ -297,6 +312,7 @@ export class CombatView {
+     this.drifts.drop(id);
+     this.rams.drop(id);
+     this.heat.drop(id);
++    this.meme.drop(id);
+     this.air.drop(id);
+     this.airs.drop(id);
+     this.flight.drop(id);
+@@ -367,6 +383,7 @@ export class CombatView {
+     this.drifts.clear();
+     this.rams.clear();
+     this.heat.clear();
++    this.meme.clear();
+     this.air.clear();
+     this.airs.clear();
+     this.mark.clear();
+@@ -467,6 +484,8 @@ export class CombatView {
+     if (about.some((id) => !this.views.has(id as number))) return;
+     const news = readNews(e);
+     if (news) return this.flew(news);
++    const meme = readMemeNews(e, world);
++    if (meme) this.meme.play(meme, this.memeScene);
+     switch (e.type) {
+       case 'pickup': {
+         const k = fighter(e.fighter).kart;
+@@ -555,7 +574,8 @@ export class CombatView {
+         if (e.speed > 3) fx.impact(e.x, e.y, e.z, 0.3, 0xffffff);
+         break;
+       case 'explosion':
+-        fx.explosion(e.x, e.y, e.z, e.radius);
++        // The parcel has a blast of its own.
++        if (e.weapon !== 'parcel') fx.explosion(e.x, e.y, e.z, e.radius);
+         this.rumble(e.x, e.y, e.z, 0.75);
+         break;
+       case 'mineExpired':
+@@ -679,6 +699,7 @@ export class CombatView {
+       // On the road there is nothing under the wheels but the road, whatever a correction is doing to the height.
+       const { view: air, cue } = this.airs.update(dt, f.id, rules, rules.air ? shown.y - ground : 0, slopeAt(world.arena, shown.x, shown.y, shown.z), f.alive, from, alpha);
+       view.kart.air = air;
++      view.gilding = this.meme.chappals.gilding(f.id);
+       if (cue) {
+         view.kart.airCue(cue);
+         if (cue.kind === 'land' && f === this.me) {
+@@ -714,15 +735,17 @@ export class CombatView {
+     this.spot.update(dt, land ?? at, land && { ...flight!, above: LAND_RING, slope: slopeAt(world.arena, land.x, land.y - LAND_RING, land.z) }, world.arena);
+     this.lines.update(dt, mine, this.flair.calm, aloft?.thrust ?? 0);
+     this.pads.update(readPads(world), dt, this.chase.camera.position);
++    const back = (1 - alpha) * SIM.dt;
++    this.meme.update(dt, readMeme(world), back, this.memeScene);
+     this.flair.update(dt, this.chase.camera.position);
+     this.drift.frame(dt);
+     this.rams.frame(dt);
+     this.crates.update(world.pickups, dt, time);
+ 
+-    const back = (1 - alpha) * SIM.dt;
+     this.rockets.sync(world.projectiles.filter((p) => p.kind === 'rocket'));
+     this.grenades.sync(world.projectiles.filter((p) => p.kind === 'grenade'));
+     for (const p of world.projectiles) {
++      if (p.kind !== 'rocket' && p.kind !== 'grenade') continue;
+       const mesh = (p.kind === 'rocket' ? this.rockets : this.grenades).used.get(p.id)!;
+       mesh.position.set(p.x - p.vx * back, p.y - p.vy * back, p.z - p.vz * back);
+       if (p.kind === 'rocket') {
+@@ -781,6 +804,7 @@ export class CombatView {
+     const { camera } = this.chase;
+     const e = camera.matrixWorld.elements;
+     this.shake.apply(camera, dt);
++    this.meme.frame(dt, readMeme(this.world), camera, this.me.id, this.me.alive);
+     this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt, this.drifts.of(this.me.id), this.heatOf(this.me), !!this.inputs.get(this.me.id)?.boost, this.airs.of(this.me.id));
+   }
+ }
+diff --git a/src/client/combat/practiceMatch.ts b/src/client/combat/practiceMatch.ts
+index 0c6a210..5d82728 100644
+--- a/src/client/combat/practiceMatch.ts
++++ b/src/client/combat/practiceMatch.ts
+@@ -146,13 +146,16 @@ export class PracticeMatch {
+         if (d < PRACTICE_MATCH.grenade) return 'Grenade! Get clear';
+         continue;
+       }
++      // A chappal on its way back is its thrower's worry.
++      if (p.chappal && p.chappal.leg === 1) continue;
+       const [ux, uz] = [p.vx - k.vx, p.vz - k.vz];
+       const speed = Math.hypot(ux, uz) || 1;
+       const along = (dx * ux + dz * uz) / speed;
+       if (along <= 0 || along > speed * PRACTICE_MATCH.rocket || Math.abs(dx * uz - dz * ux) / speed > COMBAT.hitRadius + 2) continue;
+       // Yaw grows to the left.
+       const from = wrapAngle(Math.atan2(-dx, -dz) - k.yaw);
+-      return `Rocket ${Math.abs(from) < 0.8 ? 'ahead' : Math.abs(from) > 2.3 ? 'behind you' : from > 0 ? 'from the left' : 'from the right'}!`;
++      const what = p.kind === 'chappal' ? 'Chappal' : p.kind === 'parcel' ? 'Parcel' : 'Rocket';
++      return `${what} ${Math.abs(from) < 0.8 ? 'ahead' : Math.abs(from) > 2.3 ? 'behind you' : from > 0 ? 'from the left' : 'from the right'}!`;
+     }
+     return '';
+   }
+diff --git a/src/client/combat/practiceTools.css b/src/client/combat/practiceTools.css
+index 1cf6bc0..ae0d095 100644
+--- a/src/client/combat/practiceTools.css
++++ b/src/client/combat/practiceTools.css
+@@ -1,4 +1,4 @@
+-#practice { position: fixed; top: 66px; left: 16px; width: 252px; padding: 8px; border-radius: 12px; background: #fff6e3ee; box-shadow: 0 4px 14px #1d273340; user-select: none; }
++#practice { position: fixed; top: 66px; left: 16px; width: 296px; padding: 8px; border-radius: 12px; background: #fff6e3ee; box-shadow: 0 4px 14px #1d273340; user-select: none; }
+ #practice > button { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; padding: 3px 8px 1px; font-weight: 800; font-size: 14px; background: none; }
+ #practice.closed { width: 128px; padding: 3px; }
+ #practice.closed > :not(:first-child) { display: none; }
+@@ -32,6 +32,8 @@
+ .p-versus > .you { justify-content: flex-end; background: #fccb1a !important; }
+ .p-versus b { font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+ body.sparring #practice-warning { top: 72px; }
++/* Below the time left on a bomb you carry. */
++body:has(#hud .timer:not([hidden])) #practice-warning { top: 124px; }
+ #practice-result { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; }
+ #practice-result[hidden] { display: none; }
+ /* The keys do nothing once the match is decided, so do not ask for one. */
+diff --git a/src/client/combat/practiceTools.ts b/src/client/combat/practiceTools.ts
+index d7ded78..5d13be0 100644
+--- a/src/client/combat/practiceTools.ts
++++ b/src/client/combat/practiceTools.ts
+@@ -13,6 +13,12 @@ import { SIM } from '../../shared/tuning';
+ import type { Cue, Cues } from './cues';
+ import { PRACTICE_MATCH, PracticeMatch } from './practiceMatch';
+ 
++/** For items that need more than one press to understand. */
++const HELP: Partial<Record<WeaponId, string>> = {
++  chappal: 'Space throws. Space again when the ring turns green',
++  parcel: 'Space fires it at a rival. If you get it, ram someone',
++};
++
+ interface Setup {
+   scene: Object3D;
+   world: World;
+@@ -72,7 +78,7 @@ export class PracticeTools {
+     ITEM_IDS.forEach((id, i) => {
+       const { name, power } = WEAPONS[id];
+       // Number keys are handled with the rest of the development keys in main.ts.
+-      const b = this.button(String(i + 1), name, () => this.take(id), false);
++      const b = this.button(i < 9 ? String(i + 1) : '-', name, () => this.take(id), false);
+       if (power) b.className = 'special';
+       this.items.set(id, b);
+       items.append(b);
+@@ -234,6 +240,9 @@ export class PracticeTools {
+   /** Hands the player an item, or empties the slot. In a match, weapons come only from crates. */
+   take(weapon: WeaponId | null) {
+     if (this.s.player.alive && !this.refused()) equip(this.s.player, weapon);
++    else return;
++    const help = weapon && HELP[weapon];
++    if (help) this.say(help);
+   }
+ 
+   /** Orders and sparring do not mix: a dummy has one set of controls. */
+diff --git a/src/client/main.ts b/src/client/main.ts
+index dc919a4..eb44243 100644
+--- a/src/client/main.ts
++++ b/src/client/main.ts
+@@ -564,9 +564,9 @@ async function start() {
+   }
+   requestAnimationFrame(frame);
+ 
+-  // 1 to 8 equip an item, 0 empties the slot.
++  // 1 to 9 and the minus key equip an item, 0 empties the slot.
+   addEventListener('keydown', (event) => {
+-    const n = /^Digit([0-8])$/.exec(event.code)?.[1];
++    const n = event.code === 'Minus' ? '10' : /^Digit(\d)$/.exec(event.code)?.[1];
+     if (!n || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+     if (event.target instanceof HTMLInputElement || ui.menuOpen || mode !== 'practice' || !player.alive) return;
+     practice.take(n === '0' ? null : ITEM_IDS[Number(n) - 1]);
+diff --git a/src/client/meme/view.ts b/src/client/meme/view.ts
+index a4f3b24..bdfe3c2 100644
+--- a/src/client/meme/view.ts
++++ b/src/client/meme/view.ts
+@@ -1,4 +1,8 @@
++import { catchTiming, LEG, sizeOf } from '../../shared/combat/chappal';
++import { PARCEL } from '../../shared/combat/config';
++import { secondsLeft } from '../../shared/combat/parcels';
+ import type { CombatEvent, Fighter, World } from '../../shared/combat/types';
++import { SIM } from '../../shared/tuning';
+ 
+ /**
+  * What the pictures, HUD and sounds of the Legendary Chappal and Pass the Parcel need to know. This file is the only
+@@ -88,9 +92,48 @@ export class Once {
+   clear() { this.seen.length = 0; }
+ }
+ 
+-// The link to the rules. Until they are combined with this branch there is nothing to read.
++// The link to the rules. See phase-3d1/CONTRACT.md.
+ 
+-const NOTHING: MemeView = { chappals: [], shots: [], parcels: [] };
+-export const readMeme = (_world: World): MemeView => NOTHING;
+-export const readHeld = (_f: Fighter): HeldChappal | null => null;
+-export const readMemeNews = (_e: CombatEvent, _world: World): MemeNews | null => null;
++const LEGS: Record<0 | 1 | 2, Leg> = { [LEG.out]: 'out', [LEG.back]: 'back', [LEG.batted]: 'batted' };
++
++export function readMeme(world: World): MemeView {
++  const now: { chappals: ChappalView[]; shots: ParcelShotView[]; parcels: ParcelView[] } = { chappals: [], shots: [], parcels: [] };
++  for (const p of world.projectiles) {
++    const { id, owner, x, y, z, vx, vy, vz, chappal: c } = p;
++    if (p.kind === 'parcel') now.shots.push({ id, owner, x, y, z, vx, vy, vz });
++    if (!c) continue;
++    const timing = catchTiming(world, p);
++    now.chappals.push({ id, thrower: c.thrower, level: c.catches, leg: LEGS[c.leg], x, y, z, vx, vy, vz, size: sizeOf(c.catches), arrives: timing && timing.ticks * SIM.dt, open: !!timing?.open, fumbled: c.fumbled });
++  }
++  for (const p of world.parcels) now.parcels.push({ id: p.id, carrier: p.carrier || null, x: p.x, y: p.y, z: p.z, left: secondsLeft(world, p), radius: PARCEL.blast.radius });
++  return now;
++}
++export const readHeld = (f: Fighter): HeldChappal | null => (f.weapon === 'chappal' ? { level: f.catches, away: !f.ammo } : null);
++
++export function readMemeNews(e: CombatEvent, world: World): MemeNews | null {
++  switch (e.type) {
++    case 'fire':
++      if (e.shot === undefined) return null;
++      if (e.weapon === 'parcel') return { kind: 'launch', id: e.shot, fighter: e.fighter };
++      return e.weapon === 'chappal' ? { kind: 'throw', id: e.shot, fighter: e.fighter, level: world.fighters.find((f) => f.id === e.fighter)?.catches ?? 0 } : null;
++    case 'chappalHit': return { kind: 'slap', id: e.shot, by: e.attacker, target: e.target, level: e.catches, x: e.x, y: e.y, z: e.z };
++    case 'chappalCatch': return { kind: 'catch', id: e.shot, fighter: e.fighter, level: e.catches };
++    case 'chappalEnd': {
++      const at = { id: e.shot, fighter: e.fighter, level: e.catches, x: e.x, y: e.y, z: e.z };
++      return e.reason === 'missed' ? { kind: 'miss', ...at } : { kind: 'lost', ...at, spent: e.reason === 'spent' };
++    }
++    case 'batHit': case 'hornPush': {
++      if (e.target !== 'chappal' || e.shot === undefined) return null;
++      const p = world.projectiles.find((o) => o.id === e.shot), yaw = world.fighters.find((f) => f.id === e.fighter)?.kart.yaw ?? 0;
++      return { kind: 'batted', id: e.shot, by: e.fighter, level: p?.chappal?.catches ?? 0, x: e.x, y: e.y, z: e.z, dx: p?.vx ?? Math.sin(yaw), dz: p?.vz ?? Math.cos(yaw) };
++    }
++    case 'parcelStick': return { kind: 'stick', id: e.parcel, by: e.attacker, target: e.target };
++    case 'parcelMiss': return { kind: 'whiff', id: e.parcel, x: e.x, y: e.y, z: e.z };
++    case 'parcelPass': return { kind: 'pass', id: e.parcel, from: e.from, to: e.to, n: e.passes };
++    case 'parcelDrop': return { kind: 'drop', id: e.parcel, x: e.x, y: e.y, z: e.z };
++    case 'explosion':
++      if (e.weapon !== 'parcel' || e.source === undefined) return null;
++      return { kind: 'blast', id: e.source, carrier: world.fighters.find((f) => Math.hypot(f.kart.x - e.x, f.kart.z - e.z) < 0.5)?.id ?? null, x: e.x, y: e.y, z: e.z, radius: e.radius };
++    default: return null;
++  }
++}
+diff --git a/tests/memeLink.test.ts b/tests/memeLink.test.ts
+new file mode 100644
+index 0000000..8b8febc
+--- /dev/null
++++ b/tests/memeLink.test.ts
+@@ -0,0 +1,76 @@
++import { describe, expect, it } from 'vitest';
++import { readHeld, readMeme, readMemeNews, type MemeNews } from '../src/client/meme/view';
++import type { CombatInput, Fighter, World } from '../src/shared/combat/types';
++import { equip, stepWorld } from '../src/shared/combat/world';
++import { field, FIRE, join } from './combat/helpers';
++
++/** What the pictures and sounds are told by the real rules. */
++const play = (w: World, ticks: number, input: (i: number) => [Fighter, CombatInput][] = () => []) => {
++  const news: MemeNews[] = [];
++  for (let i = 0; i < ticks; i++) {
++    stepWorld(w, new Map(input(i).map(([f, c]) => [f.id, c])));
++    for (const e of w.events) { const n = readMemeNews(e, w); if (n) news.push(n); }
++  }
++  return news;
++};
++const kinds = (news: MemeNews[]) => news.map((n) => n.kind);
++const armed = (w: World, weapon: 'chappal' | 'parcel' | 'bat', x: number, z: number, yaw = 0) => { const f = join(w, x, z, yaw); equip(f, weapon); return f; };
++
++describe('the chappal', () => {
++  it('goes out, turns for home and says when it can be caught', () => {
++    const w = field(), f = armed(w, 'chappal', 0, 0);
++    expect(readHeld(f)).toEqual({ level: 0, away: false });
++    const first = play(w, 1, () => [[f, FIRE]]);
++    expect(first).toMatchObject([{ kind: 'throw', fighter: f.id, level: 0 }]);
++    expect(readHeld(f)).toEqual({ level: 0, away: true });
++    expect(readMeme(w).chappals).toMatchObject([{ id: first[0].id, thrower: f.id, leg: 'out', arrives: null, open: false, size: 1 }]);
++    let opened = false;
++    for (let i = 0; i < 90 && !opened; i++) {
++      play(w, 1);
++      const [c] = readMeme(w).chappals;
++      if (c.leg === 'back') expect(c.arrives).toBeGreaterThan(0);
++      opened = c.open;
++    }
++    expect(readMeme(w).chappals[0].arrives).toBeCloseTo(.25, 1);
++    expect(play(w, 1, () => [[f, FIRE]])).toMatchObject([{ kind: 'catch', level: 1 }]);
++    expect(readHeld(f)).toEqual({ level: 1, away: false });
++  });
++  it('missed, and lost, are told apart', () => {
++    const w = field(), f = armed(w, 'chappal', 0, 0);
++    expect(kinds(play(w, 100, (i) => (i ? [] : [[f, FIRE]])))).toEqual(['throw', 'miss']);
++  });
++  it('sent off by a bat, it says which way', () => {
++    const w = field(), f = armed(w, 'chappal', 0, 0), b = armed(w, 'bat', 0, 11, Math.PI);
++    f.protection = b.protection = 0;
++    const news = play(w, 40, (i) => (i === 0 ? [[f, FIRE]] : i === 14 ? [[b, FIRE]] : []));
++    const hit = news.find((n) => n.kind === 'batted');
++    expect(hit).toMatchObject({ by: b.id, level: 0 });
++    expect((hit as { dz: number }).dz).toBeLessThan(0);
++    expect(readHeld(f)).toBeNull();
++  });
++});
++
++describe('the parcel', () => {
++  const stuck = () => {
++    const w = field(), a = armed(w, 'parcel', 0, 0), b = join(w, 0, 10);
++    a.protection = b.protection = 0;
++    return { w, a, b, news: play(w, 30, (i) => (i ? [] : [[a, FIRE]])) };
++  };
++  it('has a carrier, a deadline and one bang', () => {
++    const { w, a, b, news } = stuck();
++    expect(news).toMatchObject([{ kind: 'launch', fighter: a.id }, { kind: 'stick', by: a.id, target: b.id }]);
++    const [p] = readMeme(w).parcels;
++    expect(p).toMatchObject({ id: news[0].id, carrier: b.id, radius: 6 });
++    expect(p.left).toBeGreaterThan(7);
++    expect(play(w, 480)).toMatchObject([{ kind: 'blast', id: p.id, carrier: b.id }]);
++    expect(readMeme(w).parcels).toEqual([]);
++  });
++  it('dropped, it lies where it fell with the same time left', () => {
++    const { w, b } = stuck(), before = readMeme(w).parcels[0].left;
++    b.alive = false; b.respawn = 600;
++    expect(kinds(play(w, 1))).toEqual(['drop']);
++    const [p] = readMeme(w).parcels;
++    expect(p.carrier).toBeNull();
++    expect(p.left).toBeCloseTo(before - 1 / 60, 5);
++  });
++});

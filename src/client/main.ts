@@ -564,9 +564,9 @@ async function start() {
   }
   requestAnimationFrame(frame);
 
-  // 1 to 8 equip an item, 0 empties the slot.
+  // 1 to 9 and the minus key equip an item, 0 empties the slot.
   addEventListener('keydown', (event) => {
-    const n = /^Digit([0-8])$/.exec(event.code)?.[1];
+    const n = event.code === 'Minus' ? '10' : /^Digit(\d)$/.exec(event.code)?.[1];
     if (!n || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.target instanceof HTMLInputElement || ui.menuOpen || mode !== 'practice' || !player.alive) return;
     practice.take(n === '0' ? null : ITEM_IDS[Number(n) - 1]);
