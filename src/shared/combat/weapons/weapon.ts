@@ -1,13 +1,17 @@
 import type { Hit } from '../sweep';
 import { createHit } from '../sweep';
 import { clearWeapon } from '../damage';
-import type { Fighter, World } from '../types';
+import type { Fighter, StrikeOrder, World } from '../types';
 
 export interface Trigger {
   /** Fire is down now. */
   held: boolean;
   /** Fire went down on this tick. */
   pressed: boolean;
+  /** An airstrike is being confirmed. */
+  order?: StrikeOrder;
+  /** Off in a browser that guesses ahead, for what only the server may decide. */
+  authority: boolean;
 }
 
 /** One equippable weapon. Add a file, then list it in `weapons/index.ts`. */

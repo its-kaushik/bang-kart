@@ -1,4 +1,5 @@
-import type { CombatInput } from '../shared/combat/types';
+import { strikeOrder } from '../shared/combat/airstrike';
+import type { CombatInput, Fighter, World } from '../shared/combat/types';
 
 const BINDINGS: Record<string, 'up' | 'down' | 'left' | 'right' | 'slide' | 'fire' | 'boost' | 'jump'> = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
@@ -19,6 +20,9 @@ export class Keyboard {
   private tapped = { fire: false, jump: false };
   /** Keys were let go for the player since the last tick. */
   private dropped = false;
+  private steersWithArrows = true;
+  /** Where Space was let go to call an airstrike since the last tick. */
+  private target: { x: number; z: number } | null = null;
 
   constructor(private actions: { reset(): void; menu(): void }) {
     addEventListener('keydown', this.down);
@@ -27,7 +31,28 @@ export class Keyboard {
     document.addEventListener('visibilitychange', () => this.clear());
   }
 
+  /** While false, the arrow keys aim instead of driving. One held through either change has to be pressed again. */
+  get arrows() { return this.steersWithArrows; }
+  set arrows(on: boolean) {
+    this.steersWithArrows = on;
+    for (const code of this.held) if (code.startsWith('Arrow')) this.held.delete(code);
+  }
+
+  /** Lets go of fire until it is pressed again. This puts an airstrike being aimed away. */
+  dropFire() {
+    this.held.delete('Space');
+    this.tapped.fire = false;
+    this.target = null;
+  }
+
+  /** Calls the airstrike being aimed, with the next tick. */
+  order(x: number, z: number) {
+    this.dropFire();
+    this.target = { x, z };
+  }
+
   clear() {
+    this.target = null;
     // With nothing held there is nothing to take away.
     this.dropped ||= this.held.size > 0;
     this.held.clear();
@@ -38,12 +63,15 @@ export class Keyboard {
   ticked() {
     this.tapped = { fire: false, jump: false };
     this.dropped = false;
+    this.target = null;
   }
 
-  read(): CombatInput {
+  /** `world` and `me` are needed to call an airstrike. */
+  read(world?: World, me?: Fighter): CombatInput {
     const on = { up: false, down: false, left: false, right: false, slide: false, boost: false, ...this.tapped };
     for (const code of this.held) on[BINDINGS[code]] = true;
-    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost, jump: on.jump, ...(this.dropped && { dropped: true }) };
+    const strike = this.target && world && me && strikeOrder(world, me, this.target.x, this.target.z);
+    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost, jump: on.jump, ...(this.dropped && { dropped: true }), ...(strike && { strike }) };
   }
 
   private down = (e: KeyboardEvent) => {
@@ -61,7 +89,7 @@ export class Keyboard {
     if (e.code in BINDINGS) {
       e.preventDefault();
       // A repeat without a fresh press means the key was cleared on blur or menu entry.
-      if (e.repeat) return;
+      if (e.repeat || (!this.steersWithArrows && e.code.startsWith('Arrow'))) return;
       this.held.add(e.code);
       const action = BINDINGS[e.code];
       if (action === 'fire' || action === 'jump') this.tapped[action] = true;

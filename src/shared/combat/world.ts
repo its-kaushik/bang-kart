@@ -6,7 +6,9 @@ import type { ArenaMap, Spawn } from '../map';
 import { driveKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, PICKUPS, ticks, type WeaponId } from './config';
+import { stepStrikes } from './airstrike';
 import { stepContacts } from './contacts';
+import { isReversed, stepControl } from './control';
 import { clearBurn, clearWeapon, settleDamage } from './damage';
 import { stepDodges, watchDodges } from './dodge';
 import { stepBurns, stepFires } from './fire';
@@ -39,7 +41,7 @@ const ground = (map: ArenaMap) => ({
 /** Moves a world to another map and clears its floor. Fighters stay, and must be placed again. */
 export function changeMap(world: World, map: ArenaMap) {
   Object.assign(world, ground(map));
-  world.projectiles.length = world.mines.length = world.parcels.length = world.fires.length = world.pending.length = world.rewards.length = world.rams.length = world.dodges.length = world.events.length = 0;
+  world.projectiles.length = world.mines.length = world.parcels.length = world.strikes.length = world.fires.length = world.pending.length = world.rewards.length = world.rams.length = world.dodges.length = world.events.length = 0;
 }
 
 export function createWorld(map: ArenaMap, seed = 1): World {
@@ -52,6 +54,7 @@ export function createWorld(map: ArenaMap, seed = 1): World {
     projectiles: [],
     mines: [],
     parcels: [],
+    strikes: [],
     fires: [],
     pending: [],
     rewards: [],
@@ -67,7 +70,7 @@ export function addFighter(world: World, o: FighterOptions): Fighter {
   const f: Fighter = {
     id: world.nextId++, name: o.name, kart: createKart(o.at.x, o.at.z, o.at.yaw, o.at.y), contact: createEvents(),
     hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, manualRespawn: o.manualRespawn ?? false, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
-    flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], catches: 0, uses: 0, announced: false,
+    flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], catches: 0, aim: null, aims: 0, control: null, uses: 0, announced: false,
     burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, rammedBy: 0, rammedAt: 0, stunts: createStuntLog(), kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
   };
   world.fighters.push(f);
@@ -93,6 +96,7 @@ export function spawnFighter(world: World, f: Fighter, at: Spawn, protection = 0
   Object.assign(f.contact, createEvents());
   clearWeapon(f);
   clearBurn(f);
+  f.control = null;
   f.hp = COMBAT.maxHp;
   f.alive = true;
   f.away = false;
@@ -197,7 +201,7 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
       const input = inputs.get(f.id) ?? NO_COMBAT_INPUT;
       // Only a fresh press can be a dodge.
       const before = authority && input.jump && !f.kart.jumpHeld && world.projectiles.length ? { ...f.kart } : null;
-      driveKart(f.kart, input, world.arena, SIM.dt, f.contact, recovery(f));
+      driveKart(f.kart, input, world.arena, SIM.dt, f.contact, recovery(f), isReversed(world, f));
       if (authority) restStunts(f);
       if (idle && f.kart.burst) world.events.push({ type: 'driftBoost', fighter: f.id, tier });
       const { leap, landed, trick, clean } = f.contact;
@@ -219,14 +223,17 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
   stepContacts(world);
 
   for (const f of world.fighters) {
-    const held = inputs.get(f.id)?.fire ?? false;
+    const input = inputs.get(f.id);
+    const held = input?.fire ?? false;
     f.flaming = false;
-    if (f.alive && f.weapon) WEAPONS[f.weapon].step(world, f, { held, pressed: held && !f.fireHeld });
+    if (f.alive && f.weapon) WEAPONS[f.weapon].step(world, f, { held, pressed: held && !f.fireHeld, order: input?.strike, authority });
     f.fireHeld = held;
   }
   stepFires(world);
   stepBurns(world);
+  stepStrikes(world);
   stepProjectiles(world, authority, guess);
+  stepControl(world, authority ? undefined : guess, authority);
   stepMines(world);
   stepParcels(world);
   if (authority) {

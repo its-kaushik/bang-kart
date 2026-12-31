@@ -1,0 +1,615 @@
+diff --git a/e2e/trickView.spec.ts b/e2e/trickView.spec.ts
+new file mode 100644
+index 0000000..e5063d7
+--- /dev/null
++++ b/e2e/trickView.spec.ts
+@@ -0,0 +1,188 @@
++import { expect, test, type Page } from '@playwright/test';
++import { begin, finish, gather } from './online';
++
++/* eslint-disable @typescript-eslint/no-explicit-any */
++declare const kartDev: any;
++test.setTimeout(60_000);
++
++/** Notes every sound, and everything the HUD of these two weapons said. */
++const listen = (page: Page) => page.evaluate(() => {
++  const w = window as any, { audio } = kartDev, { effect, voice } = audio;
++  w.heard = []; w.said = [];
++  audio.effect = function (key: string, ...rest: any[]) { w.heard.push(key); return effect.call(this, key, ...rest); };
++  audio.voice = function (cue: any, ...rest: any[]) { w.heard.push(`voice ${cue.key}`); return voice.call(this, cue, ...rest); };
++  const look = () => {
++    for (const s of ['.said.on', '.flip:not([hidden]) strong', '.danger:not([hidden]) strong', '.aiming:not([hidden]) strong']) for (const e of document.querySelectorAll(`#hud .tricks ${s}`)) {
++      const text = e.textContent!.trim();
++      if (!w.said.includes(text)) w.said.push(text);
++    }
++    requestAnimationFrame(look);
++  };
++  look();
++});
++const told = (page: Page): Promise<{ heard: string[]; said: string[] }> => page.evaluate(() => ({ heard: (window as any).heard, said: (window as any).said }));
++const count = (list: string[], what: string) => list.filter((s) => s === what).length;
++const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/trick-${name}.png` });
++const me = (page: Page) => page.evaluate(() => kartDev.combat().me);
++const above = (page: Page) => page.evaluate(() => document.body.classList.contains('from-above'));
++const height = (page: Page) => page.evaluate(() => kartDev.state().camera[1] as number);
++
++test.describe('practice', () => {
++  const problems: string[] = [];
++  const start = async (page: Page, map = 'depot-07') => {
++    await page.goto(`/?practice&map=${map}`);
++    await page.waitForFunction(() => 'kartDev' in window && kartDev.info().frame > 5);
++    await listen(page);
++    await page.evaluate(() => kartDev.equip('airstrike'));
++    await page.waitForTimeout(100);
++  };
++  test.beforeEach(({ page }) => {
++    problems.length = 0;
++    page.on('pageerror', (e) => problems.push(e.message));
++    page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()); });
++  });
++  test.afterEach(() => expect(problems).toEqual([]));
++
++  test('nothing but letting go of Space calls a strike, and every way out gives the camera and the arrows back', async ({ page }) => {
++    await start(page);
++    const quiet = async () => {
++      await expect.poll(() => above(page)).toBe(false);
++      await expect.poll(() => height(page)).toBeLessThan(8);
++      const { weapon } = await me(page);
++      expect(weapon).toBe('airstrike');
++      expect(await page.evaluate(() => kartDev.combat().strikes.length)).toBe(0);
++    };
++    // A tap.
++    await page.keyboard.down('Space');
++    await page.waitForTimeout(40);
++    await page.keyboard.up('Space');
++    await page.waitForTimeout(300);
++    await quiet();
++    await page.evaluate(() => { (window as any).heard.length = 0; });
++    // Escape, with an arrow and Space still down.
++    await page.keyboard.down('ArrowLeft');
++    await page.keyboard.down('Space');
++    await expect.poll(() => above(page)).toBe(true);
++    await expect.poll(() => height(page)).toBeGreaterThan(80);
++    expect((await page.evaluate(() => kartDev.input())).steer, 'the arrow aims now').toBe(0);
++    await page.keyboard.press('Escape');
++    await quiet();
++    expect((await page.evaluate(() => kartDev.state())).menu).toBe(false);
++    expect((await page.evaluate(() => kartDev.input())).steer, 'a held arrow does not leak into driving').toBe(0);
++    await page.keyboard.up('Space');
++    await page.keyboard.up('ArrowLeft');
++    await page.waitForTimeout(100);
++    await quiet();
++    await page.keyboard.down('ArrowLeft');
++    expect((await page.evaluate(() => kartDev.input())).steer, 'arrows drive again').toBe(-1);
++    await page.keyboard.up('ArrowLeft');
++    // The window loses focus.
++    await page.keyboard.down('Space');
++    await expect.poll(() => above(page)).toBe(true);
++    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
++    await quiet();
++    await page.keyboard.up('Space');
++    // Out of time.
++    await page.keyboard.down('Space');
++    await expect.poll(() => above(page)).toBe(true);
++    await page.waitForTimeout(5300);
++    await quiet();
++    await page.keyboard.up('Space');
++    await quiet();
++    // Knocked out while aiming.
++    await page.keyboard.down('Space');
++    await expect.poll(() => above(page)).toBe(true);
++    await page.evaluate(() => { const { me } = kartDev.combat(); kartDev.hurt(me.id, 500, 0, 0); });
++    await expect.poll(() => above(page)).toBe(false);
++    await expect.poll(() => height(page)).toBeLessThan(8);
++    await page.keyboard.up('Space');
++    expect(await page.evaluate(() => kartDev.combat().strikes.length)).toBe(0);
++    // The pause menu still opens with Escape.
++    await page.keyboard.press('Escape');
++    expect((await page.evaluate(() => kartDev.state())).menu).toBe(true);
++    const { heard } = await told(page);
++    expect(count(heard, 'strike_ok') + count(heard, 'voice strike')).toBe(0);
++    expect([count(heard, 'aim_open'), count(heard, 'aim_close')]).toEqual([4, 4]);
++  });
++
++  for (const [map, px, py] of [['depot-07', 640, 330], ['bellshot-bay', 640, 330]] as const) test(`aims with the arrows and the mouse, and calls one strike, on ${map}`, async ({ page }) => {
++    await start(page, map);
++    await page.keyboard.down('Space');
++    await expect.poll(() => above(page)).toBe(true);
++    await page.keyboard.down('ArrowRight');
++    await page.waitForTimeout(500);
++    await shot(page, `aim-keys-${map}`);
++    await page.keyboard.up('ArrowRight');
++    await page.mouse.move(px - 60, py);
++    await page.mouse.move(px, py, { steps: 5 });
++    await page.waitForTimeout(250);
++    await shot(page, `aim-mouse-${map}`);
++    await page.keyboard.up('Space');
++    await expect.poll(() => page.evaluate(() => kartDev.combat().strikes.length)).toBe(1);
++    const { x, z } = await page.evaluate(() => kartDev.combat().strikes[0]);
++    console.log(map, 'strike at', x.toFixed(1), z.toFixed(1));
++    expect(Math.hypot(x, z), 'the middle of the screen is the middle of the map').toBeLessThan(6);
++    expect((await me(page)).weapon).toBeNull();
++    await page.waitForTimeout(1200);
++    await shot(page, `warning-${map}`);
++    await page.waitForTimeout(1500);
++    await shot(page, `bombs-${map}`);
++    await page.waitForFunction(() => !kartDev.combat().strikes.length, null, { timeout: 6000 });
++    await page.waitForTimeout(300);
++    const { heard } = await told(page);
++    for (const once of ['voice strike', 'strike_ok', 'strike_jet']) expect(count(heard, once), once).toBe(1);
++    expect(count(heard, 'strike_boom')).toBe(8);
++  });
++
++  test('a dummy hit by the shot gets the question mark, and the player gets no fake crates', async ({ page }) => {
++    await start(page);
++    await page.evaluate(() => { kartDev.place(-24, 30, Math.PI / 2); kartDev.pose(0, -10, 30, Math.PI / 2); kartDev.equip('controlUday'); });
++    await page.waitForTimeout(1200);
++    await page.keyboard.press('Space', { delay: 60 });
++    await page.waitForFunction(() => kartDev.combat().fighters.some((f: any) => f.control), null, { timeout: 3000 });
++    await page.waitForTimeout(350);
++    await shot(page, 'dazed-dummy');
++    const { heard, said } = await told(page);
++    for (const once of ['voice control', 'uday_zap', 'uday_daze']) expect(count(heard, once), once).toBe(1);
++    expect(said.some((s) => /confused/.test(s))).toBe(true);
++    expect(said).not.toContain('Steering reversed');
++  });
++});
++
++test('online: only the victim is reversed and sees the fakes, and both hear one strike', async ({ browser }) => {
++  const { all: [a, b] } = await gather(browser, ['Ravi', 'Mia']);
++  await begin([a, b]);
++  await a.dev({ do: 'place', member: await a.you(), x: -34, z: 30, yaw: Math.PI / 2 });
++  await a.dev({ do: 'place', member: await b.you(), x: -22, z: 30, yaw: Math.PI / 2 });
++  await expect.poll(async () => Math.abs((await b.fighter()).kart.x + 22)).toBeLessThan(0.5);
++  await expect.poll(async () => (await a.fighter()).protection + (await b.fighter()).protection, { timeout: 8000 }).toBe(0);
++  await a.dev({ do: 'equip', member: await a.you(), weapon: 'controlUday' });
++  await expect.poll(async () => (await a.fighter()).weapon).toBe('controlUday');
++  await Promise.all([listen(a.page), listen(b.page)]);
++  await a.tap();
++  await b.page.waitForFunction(() => (window as any).said.includes('Steering reversed'), null, { timeout: 5000 });
++  await b.page.waitForTimeout(400);
++  await Promise.all([shot(b.page, 'online-victim'), shot(a.page, 'online-attacker')]);
++  await expect(b.page.locator('#hud .flip')).toBeHidden({ timeout: 5000 });
++  await a.dev({ do: 'equip', member: await a.you(), weapon: 'airstrike' });
++  await expect.poll(async () => (await a.fighter()).weapon).toBe('airstrike');
++  await a.page.evaluate(() => kartDev.online.script(null));
++  await a.page.bringToFront();
++  await a.page.keyboard.down('Space');
++  await expect.poll(() => above(a.page)).toBe(true);
++  await a.page.waitForTimeout(400);
++  await shot(a.page, 'online-aim');
++  await a.page.keyboard.up('Space');
++  await b.page.waitForFunction(() => (window as any).said.includes('Airstrike!'), null, { timeout: 5000 });
++  await shot(b.page, 'online-danger');
++  await a.page.waitForTimeout(4600);
++  const [mine, theirs] = [await told(a.page), await told(b.page)];
++  console.log('online:', JSON.stringify([mine.said, theirs.said]));
++  expect(mine.said).not.toContain('Steering reversed');
++  expect(theirs.said).not.toContain('Strike called!');
++  for (const { heard } of [mine, theirs]) {
++    for (const once of ['voice control', 'voice strike', 'uday_zap', 'uday_daze', 'strike_jet']) expect(count(heard, once), once).toBe(1);
++    expect(count(heard, 'strike_boom')).toBe(8);
++  }
++  await finish([a, b]);
++});
+diff --git a/src/client/combat/combatView.ts b/src/client/combat/combatView.ts
+index c62ba02..6dd9166 100644
+--- a/src/client/combat/combatView.ts
++++ b/src/client/combat/combatView.ts
+@@ -1,6 +1,7 @@
+ import type { Scene, WebGLRenderer } from 'three';
+ import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Object3D, Quaternion, ShaderMaterial, SphereGeometry, Color, Vector3 } from 'three';
+ import { BAT, FLAMETHROWER, GRENADE, HORN, LANDMINE, ticks } from '../../shared/combat/config';
++import { isLegal } from '../../shared/combat/airstrike';
+ import { fighterById } from '../../shared/combat/damage';
+ import { predictGrenade } from '../../shared/combat/projectiles';
+ import { createHit, sweepCover } from '../../shared/combat/sweep';
+@@ -28,11 +29,13 @@ import { SpeedLines } from '../drift/speedLines';
+ import { Drifts } from '../drift/view';
+ import { HeatFx, rattleOf } from '../heat/heatFx';
+ import { readHeat, type HeatView } from '../heat/view';
+-import type { ParcelScene } from '../meme/parcelFx';
+ import { MemeShow } from '../meme/show';
+ import { readMeme, readMemeNews } from '../meme/view';
+ import { BoostPads } from '../pads/pads';
+ import { readPads } from '../pads/view';
++import { AimControl, type AimKeys } from '../tricks/aim';
++import { TrickShow, type TrickScene } from '../tricks/show';
++import { aimRules, readTrickNews, readTricks } from '../tricks/view';
+ import { RamFx } from '../ram/ramFx';
+ import { severityOf, shakeOf } from '../ram/view';
+ import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
+@@ -129,7 +132,8 @@ export class CombatView {
+   private rams: RamFx;
+   private heat: HeatFx;
+   private meme: MemeShow;
+-  private memeScene: ParcelScene;
++  private memeScene: TrickScene;
++  private tricks: TrickShow;
+   private airs = new Airs();
+   private air: AirFx;
+   private mark: LandingMark;
+@@ -166,7 +170,9 @@ export class CombatView {
+       kart: (id) => (here(id) && this.shown.get(id)) || null,
+       mount: (id) => (here(id) ? this.views.get(id)!.kart.mount : null),
+       slope: (x, y, z) => slopeAt(world.arena, x, y, z),
++      everyone: () => world.fighters.filter((f) => f.alive).map((f) => f.id),
+     };
++    this.tricks = new TrickShow(scene, this.flair, hud.tricks, (id) => fighterById(world, id)?.name ?? 'someone', () => world.arena, (x, z) => isLegal(world.arena, x, z), (x, y, z) => slopeAt(world.arena, x, y, z));
+     this.air = new AirFx(this.flair);
+     this.mark = new LandingMark(scene);
+     this.flight = new FlightFx(this.flair);
+@@ -219,6 +225,15 @@ export class CombatView {
+     scene.add(this.aim, this.dots);
+   }
+ 
++  /** Hands the keys over for aiming an airstrike. Call once. */
++  steer(keys: AimKeys) {
++    const { tricks } = this;
++    tricks.aim = new AimControl(aimRules(this.world, () => this.me), keys, tricks.under, () => tricks.sky.axes);
++  }
++
++  /** Play stops for the player, or the line dropped: the camera goes back behind the kart, and nothing is being aimed. */
++  putAway() { this.tricks.cut(this.chase.camera); }
++
+   /** Matches the views to whoever is in the world now. */
+   sync() {
+     const { world, views } = this;
+@@ -251,6 +266,7 @@ export class CombatView {
+     this.rams.clear();
+     this.heat.clear();
+     this.meme.clear();
++    this.tricks.clear(this.chase.camera);
+     this.air.clear();
+     this.airs.clear();
+     this.mark.clear();
+@@ -299,6 +315,7 @@ export class CombatView {
+     for (const id of ids) this.ready.add(id);
+     this.shows.clear();
+     this.meme.prepare(renderer, scene, this.chase.camera);
++    this.tricks.prepare(renderer, scene, this.chase.camera);
+     this.flair.prepare(renderer, scene, this.chase.camera, ids, this.views.get(this.me.id)?.kart);
+   }
+ 
+@@ -384,6 +401,7 @@ export class CombatView {
+     this.rams.clear();
+     this.heat.clear();
+     this.meme.clear();
++    this.tricks.clear(this.chase.camera);
+     this.air.clear();
+     this.airs.clear();
+     this.mark.clear();
+@@ -486,6 +504,8 @@ export class CombatView {
+     if (news) return this.flew(news);
+     const meme = readMemeNews(e, world);
+     if (meme) this.meme.play(meme, this.memeScene);
++    const trick = readTrickNews(e, world);
++    if (trick) this.tricks.play(trick, this.memeScene);
+     switch (e.type) {
+       case 'pickup': {
+         const k = fighter(e.fighter).kart;
+@@ -574,9 +594,10 @@ export class CombatView {
+         if (e.speed > 3) fx.impact(e.x, e.y, e.z, 0.3, 0xffffff);
+         break;
+       case 'explosion':
+-        // The parcel has a blast of its own.
+-        if (e.weapon !== 'parcel') fx.explosion(e.x, e.y, e.z, e.radius);
+-        this.rumble(e.x, e.y, e.z, 0.75);
++        // The parcel and the airstrike have blasts of their own.
++        if (e.weapon !== 'parcel' && e.weapon !== 'airstrike') fx.explosion(e.x, e.y, e.z, e.radius);
++        // Eight in a row would shake the way out off the screen.
++        this.rumble(e.x, e.y, e.z, e.weapon === 'airstrike' ? 0.32 : 0.75);
+         break;
+       case 'mineExpired':
+         for (let i = 0; i < 4; i++) fx.puffs.add(PALETTE.smoke, e.x, e.y + 0.3, e.z, spread(1), 1, spread(1), 0.1, 0.3, 0.5);
+@@ -628,6 +649,7 @@ export class CombatView {
+         view(e.fighter).respawn(f.kart);
+         fx.ring(f.kart.x, f.kart.y, f.kart.z, 2.6, 0xffffff, 0x7fe9ff);
+         if (f === me) {
++          this.putAway();
+           this.chase.snap(f.kart);
+           this.shake.clear();
+         }
+@@ -737,6 +759,7 @@ export class CombatView {
+     this.pads.update(readPads(world), dt, this.chase.camera.position);
+     const back = (1 - alpha) * SIM.dt;
+     this.meme.update(dt, readMeme(world), back, this.memeScene);
++    this.tricks.update(dt, readTricks(world, this.me), back, this.memeScene);
+     this.flair.update(dt, this.chase.camera.position);
+     this.drift.frame(dt);
+     this.rams.frame(dt);
+@@ -775,6 +798,8 @@ export class CombatView {
+     this.blaze.update(world.fires, time);
+     this.waves.update(dt);
+     this.fx.update(dt);
++    // Last, once everything has been turned towards the camera, and before the chase camera moves on.
++    this.tricks.release(this.chase.camera);
+   }
+ 
+   /** Floor marking for what the bat or horn in hand can reach. */
+@@ -804,6 +829,7 @@ export class CombatView {
+     const { camera } = this.chase;
+     const e = camera.matrixWorld.elements;
+     this.shake.apply(camera, dt);
++    this.tricks.frame(dt, camera, this.memeScene);
+     this.meme.frame(dt, readMeme(this.world), camera, this.me.id, this.me.alive);
+     this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt, this.drifts.of(this.me.id), this.heatOf(this.me), !!this.inputs.get(this.me.id)?.boost, this.airs.of(this.me.id));
+   }
+diff --git a/src/client/combat/hud.ts b/src/client/combat/hud.ts
+index 5e70409..6e645eb 100644
+--- a/src/client/combat/hud.ts
++++ b/src/client/combat/hud.ts
+@@ -223,7 +223,7 @@ export class CombatHud {
+       if (spec) {
+         const small = document.createElement('small');
+         // The one thing here that is not used by a tap.
+-        const aimed = (id as string) === 'airstrike';
++        const aimed = id === 'airstrike';
+         small.textContent = aimed ? 'Hold Space to aim' : spec.unit === 'rounds' ? ` / ${spec.ammo}` : ' s left';
+         if (aimed) el.textContent = '';
+         el.append(small);
+diff --git a/src/client/combat/practiceMatch.ts b/src/client/combat/practiceMatch.ts
+index 5d82728..e058f0f 100644
+--- a/src/client/combat/practiceMatch.ts
++++ b/src/client/combat/practiceMatch.ts
+@@ -139,6 +139,8 @@ export class PracticeMatch {
+     if (!this.running || this.over || !player.alive) return '';
+     const k = player.kart;
+     for (const p of world.projectiles) {
++      // The airstrike has a warning of its own.
++      if (p.bomb) continue;
+       if (p.owner === player.id) continue;
+       const [dx, dz] = [k.x - p.x, k.z - p.z];
+       const d = Math.hypot(dx, dz);
+@@ -154,7 +156,7 @@ export class PracticeMatch {
+       if (along <= 0 || along > speed * PRACTICE_MATCH.rocket || Math.abs(dx * uz - dz * ux) / speed > COMBAT.hitRadius + 2) continue;
+       // Yaw grows to the left.
+       const from = wrapAngle(Math.atan2(-dx, -dz) - k.yaw);
+-      const what = p.kind === 'chappal' ? 'Chappal' : p.kind === 'parcel' ? 'Parcel' : 'Rocket';
++      const what = p.kind === 'chappal' ? 'Chappal' : p.kind === 'parcel' ? 'Parcel' : p.kind === 'controlUday' ? 'Confusion shot' : 'Rocket';
+       return `${what} ${Math.abs(from) < 0.8 ? 'ahead' : Math.abs(from) > 2.3 ? 'behind you' : from > 0 ? 'from the left' : 'from the right'}!`;
+     }
+     return '';
+diff --git a/src/client/combat/practiceTools.ts b/src/client/combat/practiceTools.ts
+index 5d13be0..ef8d21f 100644
+--- a/src/client/combat/practiceTools.ts
++++ b/src/client/combat/practiceTools.ts
+@@ -17,6 +17,8 @@ import { PRACTICE_MATCH, PracticeMatch } from './practiceMatch';
+ const HELP: Partial<Record<WeaponId, string>> = {
+   chappal: 'Space throws. Space again when the ring turns green',
+   parcel: 'Space fires it at a rival. If you get it, ram someone',
++  controlUday: 'Space fires it. Whoever it hits steers the wrong way for 4 s',
++  airstrike: 'Hold Space, aim with the mouse or arrows, then let go',
+ };
+ 
+ interface Setup {
+@@ -78,7 +80,7 @@ export class PracticeTools {
+     ITEM_IDS.forEach((id, i) => {
+       const { name, power } = WEAPONS[id];
+       // Number keys are handled with the rest of the development keys in main.ts.
+-      const b = this.button(i < 9 ? String(i + 1) : '-', name, () => this.take(id), false);
++      const b = this.button(i < 9 ? String(i + 1) : i < 10 ? '-' : '', name, () => this.take(id), false);
+       if (power) b.className = 'special';
+       this.items.set(id, b);
+       items.append(b);
+diff --git a/src/client/main.ts b/src/client/main.ts
+index eb44243..288a91a 100644
+--- a/src/client/main.ts
++++ b/src/client/main.ts
+@@ -166,6 +166,8 @@ async function start() {
+     },
+   });
+ 
++  combat.steer(keyboard);
++
+   const resize = () => {
+     const ratio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
+     renderer.setPixelRatio(ratio);
+@@ -350,6 +352,7 @@ async function start() {
+   };
+ 
+   const setMode = (next: Mode) => {
++    combat.putAway();
+     mode = next;
+     document.body.dataset.mode = next;
+     practiceRoot.visible = next === 'practice';
+@@ -462,7 +465,7 @@ async function start() {
+     ticks++;
+     // A tap counts once, even when several ticks share a frame.
+     keyboard.ticked();
+-    if (!script) input = keyboard.read();
++    if (!script) input = keyboard.read(world, player);
+   };
+ 
+   // Item picker, drills and dummy shots. Every build has them, so shared links play the same as a local one.
+@@ -519,7 +522,7 @@ async function start() {
+     const begin = performance.now();
+ 
+     if (mode === 'practice' && !ui.menuOpen) {
+-      if (!script) input = keyboard.read();
++      if (!script) input = keyboard.read(world, player);
+       const alpha = loop.advance(dt, tick);
+       combat.update(alpha, dt);
+       effects.frame(dt);
+diff --git a/src/client/net/online.ts b/src/client/net/online.ts
+index 60192af..9023282 100644
+--- a/src/client/net/online.ts
++++ b/src/client/net/online.ts
+@@ -58,6 +58,7 @@ export class Online {
+     this.root.visible = false;
+     const seat = (id: number) => p.connection.room?.members.find((m) => m.fighter === id);
+     this.combat = new CombatView(this.root, p.graphics, world, me, p.chase, p.hud, (f) => seatOf(seat(f.id)?.slot ?? 0));
++    this.combat.steer(p.keyboard);
+     this.combat.offset = (id) => this.predictor.offsets.get(id);
+     this.combat.boost = (f) => Number(this.predictor.firing(f));
+     this.combat.driving = (f) => this.predictor.shown(f);
+@@ -136,6 +137,7 @@ export class Online {
+ 
+   /** The line dropped. Everything holds still until it is back. */
+   hold() {
++    this.combat.putAway();
+     this.cues.silence();
+     this.driving.silence();
+     this.predictor.rejoin();
+diff --git a/src/client/tricks/view.ts b/src/client/tricks/view.ts
+index 285c5c3..7b71677 100644
+--- a/src/client/tricks/view.ts
++++ b/src/client/tricks/view.ts
+@@ -1,4 +1,8 @@
++import { aimLeft, aimStart, dropHeight, isAiming, isLegal, releaseTick, strikeMarks, strikeView, threatTo, toLegal } from '../../shared/combat/airstrike';
++import { AIRSTRIKE, CONTROL } from '../../shared/combat/config';
++import { decoysLeft, reversedLeft } from '../../shared/combat/control';
+ import type { CombatEvent, Fighter, World } from '../../shared/combat/types';
++import { SIM } from '../../shared/tuning';
+ 
+ /**
+  * What the pictures, HUD and sounds of Control Uday and the Airstrike need to know. This file is the only link to the
+@@ -118,9 +122,55 @@ export interface AimRules {
+   plan(x: number, z: number, yaw: number): { lane: Lane; spots: readonly Spot[] };
+ }
+ 
+-// The link to the rules. Empty until the integration patch fills it in, so nothing made up can reach a match.
++// The link to the rules.
++
++const secs = (n: number) => n / SIM.tickRate;
++const laneOf = (s: { x: number; z: number; yaw: number }): Lane => ({ x: s.x, z: s.z, yaw: s.yaw, long: AIRSTRIKE.length, wide: AIRSTRIKE.width, reach: AIRSTRIKE.blast.radius });
++/** Pictures, HUD and sounds all ask on every frame, and the answer only changes with a tick. */
++const asked = new WeakMap<World, { key: string; view: TrickView }>();
++
++export function readTricks(world: World, me: Fighter): TrickView {
++  const key = `${world.tick} ${me.id} ${me.alive} ${me.control?.popped} ${world.projectiles.length} ${world.strikes.length}`, old = asked.get(world);
++  if (old?.key === key) return old.view;
++  const { arena, projectiles, strikes, fighters, tick } = world, threat = strikes.length ? threatTo(world, me) : null;
++  const view: TrickView = {
++    shots: projectiles.filter((p) => p.kind === 'controlUday'),
++    dazes: fighters.flatMap((f) => { const left = f.alive ? reversedLeft(world, f) : 0; return left ? [{ id: f.control!.id, fighter: f.id, left, total: CONTROL.duration }] : []; }),
++    // Only the player's own. What others see is their business.
++    decoys: decoysLeft(world, me).map(({ index, x, y, z }) => ({ daze: me.control!.id, n: index, x, y, z })),
++    strikes: strikes.map((s) => ({
++      id: s.id, caller: s.owner, lane: laneOf(s), age: secs(tick - s.at), first: secs(releaseTick(s, 0) - s.at), last: secs(releaseTick(s, AIRSTRIKE.bombs - 1) - s.at), drop: dropHeight(arena),
++      marks: strikeView(world, s).map(({ index, x, y, z, ticks, falling }) => ({ n: index, x, y, z, left: secs(ticks), turned: falling && !!projectiles.find((p) => p.id === s.id + 1 + index)?.bomb?.turned })),
++    })),
++    bombs: projectiles.flatMap(({ id, x, y, z, vx, vy, vz, bomb: b }) => (b ? [{ id, strike: b.strike, n: b.index, x, y, z, vx, vy, vz, turned: b.turned }] : [])),
++    threat: threat && { strike: threat.strike, left: secs(threat.ticks) },
++  };
++  asked.set(world, { key, view });
++  return view;
++}
+ 
+-export const readTricks = (_world: World, _me: Fighter): TrickView => QUIET;
+ /** Null whenever the player is not aiming, whatever the reason. */
+-export const readAim = (_me: Fighter): AimNow | null => null;
+-export const readTrickNews = (_e: CombatEvent, _world: World): TrickNews | null => null;
++export const readAim = (me: Fighter): AimNow | null => (me.alive && isAiming(me) ? { yaw: me.aim!.yaw, left: aimLeft(me), total: AIRSTRIKE.aimTime } : null);
++
++/** The rules' own answers for aiming in this world. */
++export const aimRules = (world: World, me: () => Fighter): AimRules => ({
++  now: () => readAim(me()),
++  start: (yaw) => aimStart(world.arena, me().kart, yaw),
++  legal: (x, z) => isLegal(world.arena, x, z),
++  pull: (x, z) => toLegal(world.arena, x, z),
++  plan: (x, z, yaw) => ({ lane: laneOf({ x, z, yaw }), spots: strikeMarks(world.arena, { x, z, yaw }) }),
++});
++
++export function readTrickNews(e: CombatEvent, _world: World): TrickNews | null {
++  switch (e.type) {
++    case 'fire': return e.weapon === 'controlUday' && e.shot !== undefined ? { kind: 'shoot', id: e.shot, fighter: e.fighter } : null;
++    case 'controlHit': return { kind: 'daze', id: e.shot, by: e.attacker, target: e.target, x: e.x, y: e.y, z: e.z };
++    case 'controlMiss': return { kind: 'fizzle', id: e.shot, refused: e.reason === 'blocked' || e.reason === 'immune', x: e.x, y: e.y, z: e.z };
++    case 'decoyPop': return { kind: 'pop', id: e.control, n: e.index, fighter: e.fighter, x: e.x, y: e.y, z: e.z };
++    case 'strikeCall': return { kind: 'call', id: e.strike, caller: e.fighter };
++    case 'explosion': return e.weapon === 'airstrike' && e.source !== undefined ? { kind: 'boom', id: e.source, x: e.x, y: e.y, z: e.z, radius: e.radius } : null;
++    case 'batHit': case 'hornPush':
++      return (e.target === 'controlUday' || e.target === 'bomb') && e.shot !== undefined ? { kind: 'turn', id: e.shot, bomb: e.target === 'bomb', by: e.fighter, x: e.x, y: e.y, z: e.z } : null;
++    default: return null;
++  }
++}
+diff --git a/tests/trickLink.test.ts b/tests/trickLink.test.ts
+new file mode 100644
+index 0000000..ad99ec9
+--- /dev/null
++++ b/tests/trickLink.test.ts
+@@ -0,0 +1,83 @@
++import { describe, expect, it } from 'vitest';
++import { aimRules, readAim, readTrickNews, readTricks, type TrickNews } from '../src/client/tricks/view';
++import { BELLSHOT_BAY } from '../src/shared/arenas/bellshot/layout';
++import type { CombatInput } from '../src/shared/combat/types';
++import { addFighter, createWorld, equip, NO_COMBAT_INPUT, spawnFighter, stepWorld } from '../src/shared/combat/world';
++import { strikeOrder } from '../src/shared/combat/airstrike';
++import { DEPOT_07, type ArenaMap } from '../src/shared/map';
++
++/** The pictures, HUD and sounds on the real rules: nothing here is made up. */
++function duel(map: ArenaMap, a: { x: number; z: number; yaw: number; y?: number }, b: { x: number; z: number; yaw: number; y?: number }) {
++  const world = createWorld(map, 5), [me, you] = [a, b].map((at, i) => { const f = addFighter(world, { name: 'AB'[i], at }); spawnFighter(world, f, at); f.protection = 0; return f; });
++  const news: TrickNews[] = [];
++  const step = (n: number, input: Partial<CombatInput> = {}) => {
++    for (let i = 0; i < n; i++) {
++      stepWorld(world, new Map([[me.id, { ...NO_COMBAT_INPUT, ...input }], [you.id, NO_COMBAT_INPUT]]));
++      news.push(...world.events.flatMap((e) => readTrickNews(e, world) ?? []));
++    }
++  };
++  return { world, me, you, news, step };
++}
++const EAST = Math.PI / 2;
++
++describe('Control Uday', () => {
++  it('shows the flight, one hit, four seconds, and fakes to the victim alone, each popped once', () => {
++    const { world, me, you, news, step } = duel(DEPOT_07, { x: -34, z: 30, yaw: EAST }, { x: -24, z: 30, yaw: EAST });
++    equip(me, 'controlUday');
++    step(1);
++    step(1, { fire: true });
++    expect(readTricks(world, me).shots).toHaveLength(1);
++    while (!you.control) step(1);
++    expect(news.map((e) => e.kind)).toEqual(['shoot', 'daze']);
++    const seen = readTricks(world, you);
++    expect(seen.dazes[0]).toMatchObject({ fighter: you.id, total: 4 });
++    expect(seen.dazes[0].left).toBeCloseTo(4, 1);
++    expect(seen.decoys).toHaveLength(2);
++    expect(readTricks(world, me).decoys).toHaveLength(0);
++    const [first, second] = seen.decoys;
++    Object.assign(you.kart, { x: first.x, z: first.z, vx: 0, vz: 0 });
++    step(5);
++    expect(readTricks(world, you).decoys).toMatchObject([{ n: second.n }]);
++    expect(news.filter((e) => e.kind === 'pop')).toMatchObject([{ fighter: you.id, n: first.n }]);
++    step(60 * 4);
++    // Immune now, but neither dizzy nor seeing things.
++    expect(you.control).not.toBeNull();
++    expect(readTricks(world, you)).toMatchObject({ dazes: [], decoys: [] });
++  });
++});
++
++describe('Airstrike', () => {
++  for (const [name, map, at, level] of [['the depot floor', DEPOT_07, { x: 0, z: 30, yaw: EAST }, 0], ['the deck of the ship', BELLSHOT_BAY, { x: 0, z: 0, yaw: EAST }, BELLSHOT_BAY.relief!.deck.top], ['the sand beside the ship', BELLSHOT_BAY, { x: 0, z: 38, yaw: EAST }, 0]] as const) it(`goes off where the marks were, on ${name}`, () => {
++    const { world, me, news, step } = duel(map, { ...map.spawns[0] }, { ...map.spawns[1] }), rules = aimRules(world, () => me);
++    equip(me, 'airstrike');
++    step(1);
++    step(20, { fire: true });
++    expect(readAim(me)!.left).toBeGreaterThan(4.8);
++    const plan = rules.plan(at.x, at.z, me.aim!.yaw);
++    expect(rules.legal(at.x, at.z)).toBe(true);
++    expect(plan.spots.some((s) => Math.abs(s.y - level) < .1)).toBe(true);
++    step(1, { strike: strikeOrder(world, me, at.x, at.z)! });
++    expect(readAim(me)).toBeNull();
++    const [s] = readTricks(world, me).strikes;
++    expect(s.first).toBeCloseTo(2, 1);
++    expect(s.marks).toHaveLength(plan.spots.length);
++    const due = s.marks.map((m) => m.left);
++    let t = 0;
++    const landed: number[] = [];
++    while (world.strikes.length && t < 400) {
++      const before = news.length;
++      step(1);
++      t++;
++      if (news.slice(before).some((e) => e.kind === 'boom')) landed.push(t / 60);
++    }
++    const booms = news.filter((e) => e.kind === 'boom');
++    expect(news.filter((e) => e.kind === 'call')).toHaveLength(1);
++    expect(booms).toHaveLength(plan.spots.length);
++    booms.forEach((b, i) => {
++      expect(Math.hypot(b.x - plan.spots[i].x, b.z - plan.spots[i].z)).toBeLessThan(.05);
++      expect(Math.abs(b.y - plan.spots[i].y)).toBeLessThan(1);
++      expect(Math.abs(landed[i] - due[i]), 'the clock on the mark was right').toBeLessThan(.04);
++    });
++    expect(readTricks(world, me)).toMatchObject({ strikes: [], bombs: [], threat: null });
++  });
++});

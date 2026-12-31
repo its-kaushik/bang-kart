@@ -17,8 +17,8 @@ const BAY = 'bellshot-bay';
 const of = <T extends CombatEvent['type']>(events: CombatEvent[], type: T) => events.filter((e) => e.type === type) as Extract<CombatEvent, { type: T }>[];
 
 describe('on the wire', () => {
-  it('the eight earlier weapons keep their numbers', () => {
-    expect(ITEM_IDS).toEqual(['rocket', 'machineGun', 'grenade', 'landmine', 'flamethrower', 'shield', 'bat', 'horn', 'chappal', 'parcel']);
+  it('the earlier weapons keep their numbers', () => {
+    expect(ITEM_IDS).toEqual(['rocket', 'machineGun', 'grenade', 'landmine', 'flamethrower', 'shield', 'bat', 'horn', 'chappal', 'parcel', 'controlUday', 'airstrike']);
   });
 
   it('a copy taken at any moment of a throw, a pass or a drop plays on exactly the same', () => {

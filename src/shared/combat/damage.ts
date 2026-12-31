@@ -106,6 +106,7 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   f.kart.boostLock = 1;
   clearWeapon(f);
   clearBurn(f);
+  f.control = null;
   // Knocking yourself out scores nothing.
   const scorer = attacker === f.id ? undefined : fighterById(world, attacker);
   if (!scorer) return;
@@ -123,6 +124,7 @@ export function clearWeapon(f: Fighter) {
   f.swing = 0;
   f.struck = [];
   f.catches = 0;
+  f.aim = null;
   f.announced = false;
 }
 

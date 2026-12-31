@@ -10,6 +10,8 @@ import { Batch } from '../geometry';
 import { mattPaint } from '../kartView';
 import { mountedChappal, mountedParcel } from '../meme/shapes';
 import type { MemeWeapon } from '../meme/view';
+import { mountedStrike, mountedUday } from '../tricks/shapes';
+import type { TrickWeapon } from '../tricks/view';
 import { FONT } from '../textures';
 
 const QUARTER = Math.PI / 2;
@@ -65,7 +67,7 @@ function cricketBat() {
 }
 
 /** Kart-mounted models. Barrels point along +Z and each has its own outline at a glance. */
-const mounted: Record<WeaponId | MemeWeapon, () => Batch> = {
+const mounted: Record<WeaponId | MemeWeapon | TrickWeapon, () => Batch> = {
   rocket: () => {
     const b = new Batch();
     b.add(tube(0.23, 0.23, 0.95), 0x4c6fb8, 0, 0.12, 0);
@@ -136,6 +138,9 @@ const mounted: Record<WeaponId | MemeWeapon, () => Batch> = {
   // In flight, on a rival and in gold they are drawn by meme/.
   chappal: () => mountedChappal(),
   parcel: mountedParcel,
+  // In flight, overhead and on a rival they are drawn by tricks/.
+  controlUday: mountedUday,
+  airstrike: mountedStrike,
 };
 
 const solid = (graphics: Graphics, geometry: BufferGeometry) => {
@@ -157,7 +162,7 @@ export class WeaponModels {
     return g;
   }
 
-  mounted(id: WeaponId | MemeWeapon) {
+  mounted(id: WeaponId | MemeWeapon | TrickWeapon) {
     return solid(this.graphics, this.once(id, mounted[id]));
   }
 

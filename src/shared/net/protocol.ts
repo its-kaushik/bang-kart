@@ -91,6 +91,11 @@ export interface ClientToServer {
   botLevel(member: number, level: BotLevel): void;
   /** Match number, first tick, then one byte per tick. */
   i(match: number, first: number, bits: number[]): void;
+  /**
+   * Calls the airstrike being aimed: match number, the tick fire was let go on, `Fighter.aims`, the middle of the lane and its
+   * heading. Sent once, before the controls of that tick. The server ignores it unless that aim is still open.
+   */
+  strike(match: number, tick: number, token: number, x: number, z: number, yaw: number): void;
   dev(command: DevCommand): void;
 }
 

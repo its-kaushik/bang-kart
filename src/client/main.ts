@@ -166,6 +166,8 @@ async function start() {
     },
   });
 
+  combat.steer(keyboard);
+
   const resize = () => {
     const ratio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
     renderer.setPixelRatio(ratio);
@@ -350,6 +352,7 @@ async function start() {
   };
 
   const setMode = (next: Mode) => {
+    combat.putAway();
     mode = next;
     document.body.dataset.mode = next;
     practiceRoot.visible = next === 'practice';
@@ -462,7 +465,7 @@ async function start() {
     ticks++;
     // A tap counts once, even when several ticks share a frame.
     keyboard.ticked();
-    if (!script) input = keyboard.read();
+    if (!script) input = keyboard.read(world, player);
   };
 
   // Item picker, drills and dummy shots. Every build has them, so shared links play the same as a local one.
@@ -519,7 +522,7 @@ async function start() {
     const begin = performance.now();
 
     if (mode === 'practice' && !ui.menuOpen) {
-      if (!script) input = keyboard.read();
+      if (!script) input = keyboard.read(world, player);
       const alpha = loop.advance(dt, tick);
       combat.update(alpha, dt);
       effects.frame(dt);

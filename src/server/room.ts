@@ -4,7 +4,7 @@ import type { BotLevel } from '../shared/bots/skills';
 import { Squad } from '../shared/bots/squad';
 import { COMBAT } from '../shared/combat/config';
 import { clearWeapon, fighterById } from '../shared/combat/damage';
-import type { CombatEvent, CombatInput, Fighter, World } from '../shared/combat/types';
+import type { CombatEvent, CombatInput, Fighter, StrikeOrder, World } from '../shared/combat/types';
 import { addFighter, chooseSpawn, createWorld, equip, revealCrates, spawnFighter, stepWorld } from '../shared/combat/world';
 import { DEFAULT_MAP, findMap, isMap } from '../shared/maps';
 import { MATCH, NET, ROOM } from '../shared/net/config';
@@ -46,6 +46,8 @@ export interface Member {
   /** Controls received but not yet used, by the tick they are for. */
   inputs: Map<number, number>;
   newest: number;
+  /** An airstrike asked for, and the tick it is meant for. */
+  order: { tick: number; strike: StrikeOrder } | null;
   /** Controls in use, repeated while nothing newer has arrived. */
   bits: number;
   /** Ticks since anything arrived in time. */
@@ -152,7 +154,7 @@ export class Room {
     while (slots.has(slot)) slot++;
     const m: Member = {
       id: this.nextMember++, slot, name: uniqueName(name, this.members.map((o) => o.name)), look, autoLevel: 1, token: randomBytes(24).toString('base64url'),
-      link, bot, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, bits: 0, quiet: 0, tap: false, leap: 0, lean: false, heard: 0, used: 0, missed: 0,
+      link, bot, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, order: null, bits: 0, quiet: 0, tap: false, leap: 0, lean: false, heard: 0, used: 0, missed: 0,
     };
     this.members.push(m);
     return m;
@@ -364,6 +366,8 @@ export class Room {
 
   private freshInputs(m: Member) {
     m.inputs.clear();
+    // Nor is it confirming anything.
+    m.order = null;
     m.newest = m.quiet = m.missed = 0;
     // Losing the line is not letting go of Shift.
     m.bits = DROPPED;
@@ -401,6 +405,22 @@ export class Room {
       }
       m.newest = Math.max(m.newest, tick);
     });
+  }
+
+  /** Asks for an airstrike. Whether it is allowed is decided on the tick it is used. See `mayStrike`. */
+  strike(m: Member, match: number, tick: number, strike: StrikeOrder) {
+    const { world } = this;
+    if (!world || match !== this.match || m.order) return;
+    if (tick > world.tick + NET.maxAheadTicks || tick < world.tick - NET.inputTimeout * SIM.tickRate) return;
+    m.order = { tick, strike };
+  }
+
+  /** The order for this tick, once. One that arrived a little late counts on the next. */
+  private orderAt(m: Member, tick: number): StrikeOrder | undefined {
+    if (!m.order || m.order.tick > tick) return undefined;
+    const { strike } = m.order;
+    m.order = null;
+    return strike;
   }
 
   private take(m: Member, tick: number): number {
@@ -469,7 +489,7 @@ export class Room {
       // During the countdown a bot sits still like everyone else.
       const b = !m.bot ? this.take(m, tick) : held(tick) ? 0 : this.squad!.bits(m.fighter, world);
       this.bits.set(m.fighter, b);
-      this.controls.set(m.fighter, inputAt(tick, b));
+      this.controls.set(m.fighter, inputAt(tick, b, m.bot ? this.squad!.strike(m.fighter) : this.orderAt(m, tick)));
     }
     stepWorld(world, this.controls);
     for (const e of world.events) this.record(e);

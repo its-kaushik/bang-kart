@@ -19,7 +19,8 @@ function shoot(weapon: WeaponId, boost: boolean) {
 }
 
 describe('weapons while boosting', () => {
-  it.each(WEAPON_IDS.map((id) => [id]))('%s works on the same ticks, costs no fuel and hurts its owner no more than it always does', (id) => {
+  // Holding fire only aims an airstrike. See airstrike.test.ts.
+  it.each(WEAPON_IDS.filter((id) => id !== 'airstrike').map((id) => [id]))('%s works on the same ticks, costs no fuel and hurts its owner no more than it always does', (id) => {
     const [plain, boosted] = [shoot(id, false), shoot(id, true)];
     expect(boosted.uses.length).toBeGreaterThan(0);
     expect(boosted.uses).toEqual(plain.uses);
@@ -28,7 +29,7 @@ describe('weapons while boosting', () => {
     expect(boosted.a.kart.fuel).toBeCloseTo(50, 6);
     expect(boosted.a.kart.z).toBeGreaterThan(plain.a.kart.z + 5);
   });
-  it('covers all ten', () => expect(WEAPON_IDS).toHaveLength(10));
+  it('covers all twelve', () => expect(WEAPON_IDS).toHaveLength(12));
 
   it('a rocket fired at full boost still outruns the kart and hits once', () => {
     const w = field();

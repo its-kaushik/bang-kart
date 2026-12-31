@@ -8,6 +8,39 @@ import type { WeaponId } from './config';
 export interface CombatInput extends KartInput {
   /** True while the fire control is held. */
   fire: boolean;
+  /** Calls the airstrike being aimed. Only on the tick it is confirmed. Letting go of fire never does that by itself. */
+  strike?: StrikeOrder;
+}
+
+/** Where an airstrike should go, and which aim it belongs to. See `strikeOrder`. */
+export interface StrikeOrder { /** `Fighter.aims` at the time. */ token: number; x: number; z: number; yaw: number }
+
+/** Swapped steering. Kept through the immunity that follows. Only the server hands it out. */
+export interface ControlEffect {
+  /** The same as the shot that hit. */
+  id: number;
+  attacker: number;
+  /** The last world tick with steering reversed. */
+  until: number;
+  /** Where the victim was. The fake crates follow from this. */
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** One bit for each fake crate already driven through. */
+  popped: number;
+}
+
+/** An airstrike that has been called. Whoever called it can no longer stop it. */
+export interface Strike {
+  /** Bomb i is projectile id + 1 + i. */
+  id: number;
+  owner: number;
+  /** The world tick it was called on. */
+  at: number;
+  x: number;
+  z: number;
+  yaw: number;
 }
 
 export interface Fighter {
@@ -44,6 +77,11 @@ export interface Fighter {
   struck: number[];
   /** Times the chappal in the slot has been caught. Its `ammo` is 1 in the hand and 0 in the air. */
   catches: number;
+  /** Fire held with an airstrike in the slot, or null. `held` counts ticks since the press. `yaw` is set as aiming opens. */
+  aim: { held: number; yaw: number } | null;
+  /** Counts aims, so that a late confirmation cannot be taken for a new one. Never goes back. */
+  aims: number;
+  control: ControlEffect | null;
   /** Counts pickups, so each one can be told apart. Never goes back. */
   uses: number;
   /** This item has had its activation cue. */
@@ -82,7 +120,7 @@ export interface StuntLog {
   paid: { tick: number; fuel: number }[];
 }
 
-export type ShotKind = 'rocket' | 'grenade' | 'chappal' | 'parcel';
+export type ShotKind = 'rocket' | 'grenade' | 'chappal' | 'parcel' | 'controlUday' | 'bomb';
 
 /** What a chappal in the air needs on top of any other shot. */
 export interface ChappalFlight {
@@ -135,6 +173,8 @@ export interface Projectile {
   launch: number;
   /** Only on a chappal. */
   chappal?: ChappalFlight;
+  /** Only on a bomb from an airstrike. `turned` once a bat or a horn has sent it elsewhere. */
+  bomb?: { strike: number; index: number; turned: boolean };
 }
 
 export interface Mine {
@@ -243,12 +283,12 @@ export type CombatEvent =
   | { type: 'flip'; fighter: number; flip: FlipKind; x: number; y: number; z: number }
   /** Wheels down on the floor, a deck or a roof, after a jump or a fall. `speed` is how fast it met the ground, in m/s. */
   | { type: 'land'; fighter: number; speed: number; x: number; y: number; z: number }
-  /** `shot` is the id of a thrown chappal or parcel. */
+  /** `shot` is the id of a thrown chappal, parcel or control shot, or of an airstrike. */
   | { type: 'fire'; fighter: number; weapon: WeaponId; shot?: number }
   /** One machine-gun round, from the muzzle to where it stopped. */
   | { type: 'shot'; fighter: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: 'kart' | 'solid' | 'none' }
   | { type: 'bounce'; x: number; y: number; z: number; speed: number }
-  /** `source` is the id of a parcel. */
+  /** `source` is the id of a parcel or a bomb. */
   | { type: 'explosion'; weapon: WeaponId; x: number; y: number; z: number; radius: number; source?: number }
   /** A chappal met a rival. The harm it did comes as `damage` or `blocked`. */
   | { type: 'chappalHit'; shot: number; attacker: number; target: number; catches: number; x: number; y: number; z: number }
@@ -261,6 +301,13 @@ export type CombatEvent =
   | { type: 'parcelMiss'; parcel: number; fighter: number; reason: 'solid' | 'expired' | 'refused'; x: number; y: number; z: number }
   | { type: 'parcelPass'; parcel: number; from: number; to: number; passes: number; x: number; y: number; z: number }
   | { type: 'parcelDrop'; parcel: number; fighter: number; x: number; y: number; z: number }
+  | { type: 'controlHit'; shot: number; attacker: number; target: number; until: number; x: number; y: number; z: number }
+  /** `blocked` by a shield or spawn protection, or `immune` because it was affected already. `target` is 0 when it met nobody. */
+  | { type: 'controlMiss'; shot: number; fighter: number; target: number; reason: 'solid' | 'expired' | 'blocked' | 'immune'; x: number; y: number; z: number }
+  /** The victim drove through a fake crate. Nobody else is told. */
+  | { type: 'decoyPop'; fighter: number; control: number; index: number; x: number; y: number; z: number }
+  /** An airstrike was accepted. Exactly one per strike, only from the server. */
+  | { type: 'strikeCall'; strike: number; fighter: number; at: number; x: number; z: number; yaw: number }
   | { type: 'mineExpired'; x: number; y: number; z: number }
   | { type: 'damage'; target: number; attacker: number; weapon: WeaponId; amount: number; x: number; z: number; burn: boolean }
   /** Damage stopped by a shield or spawn protection. */
@@ -322,6 +369,7 @@ export interface World {
   projectiles: Projectile[];
   mines: Mine[];
   parcels: Parcel[];
+  strikes: Strike[];
   fires: Fire[];
   pickups: Pickup[];
   pads: Pad[];

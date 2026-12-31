@@ -2,6 +2,7 @@ import { VOICE_GAIN, type VoiceCue } from './catalog';
 import { assetOf, GAME_SOUNDS, MAP_SOUNDS, introOf, loopOf, RECORDINGS, type BuiltSound, type GameSound } from './gameSounds';
 import { FLAIR_SOUNDS, trackOf } from './flairSounds';
 import { MEME_SOUNDS } from './memeSounds';
+import { TRICK_SOUNDS } from './trickSounds';
 import { RATE } from './synth';
 import { place, RANGE, VoiceGate, type Ears } from './mix';
 import { BUSES, type Bus, type SettingsStore } from './settings';
@@ -22,7 +23,7 @@ export interface EffectShape {
 }
 
 const gameSounds: Record<string, GameSound> = GAME_SOUNDS;
-const builtSounds: Record<string, BuiltSound> = { ...MAP_SOUNDS, ...FLAIR_SOUNDS, ...MEME_SOUNDS };
+const builtSounds: Record<string, BuiltSound> = { ...MAP_SOUNDS, ...FLAIR_SOUNDS, ...MEME_SOUNDS, ...TRICK_SOUNDS };
 interface Loop { key: string; at: At; sound: Sound | null }
 
 const DUCK = 10 ** (-4 / 20);
@@ -280,6 +281,12 @@ export class AudioManager {
     sound.source.playbackRate.setValueAtTime(rate, c.currentTime);
     if (motion?.endRate) sound.source.playbackRate.linearRampToValueAtTime(rate * motion.endRate, c.currentTime + motion.seconds);
     if (tag) this.tagged.set(tag, sound);
+  }
+
+  /** Moves a tagged effect from left to right as whatever makes it goes by. Its loudness stays as it was. */
+  panEffect(tag: string, { x, z }: { x: number; z: number }) {
+    const pan = this.tagged.get(tag)?.pan;
+    if (pan) pan.pan.setTargetAtTime(place(this.ears, x, z, RANGE.effect).pan, this.context!.currentTime, 0.05);
   }
 
   /** Fades out a tagged effect. Does nothing once it has ended. */

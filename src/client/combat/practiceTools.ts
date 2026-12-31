@@ -17,6 +17,8 @@ import { PRACTICE_MATCH, PracticeMatch } from './practiceMatch';
 const HELP: Partial<Record<WeaponId, string>> = {
   chappal: 'Space throws. Space again when the ring turns green',
   parcel: 'Space fires it at a rival. If you get it, ram someone',
+  controlUday: 'Space fires it. Whoever it hits steers the wrong way for 4 s',
+  airstrike: 'Hold Space, aim with the mouse or arrows, then let go',
 };
 
 interface Setup {
@@ -78,7 +80,7 @@ export class PracticeTools {
     ITEM_IDS.forEach((id, i) => {
       const { name, power } = WEAPONS[id];
       // Number keys are handled with the rest of the development keys in main.ts.
-      const b = this.button(i < 9 ? String(i + 1) : '-', name, () => this.take(id), false);
+      const b = this.button(i < 9 ? String(i + 1) : i < 10 ? '-' : '', name, () => this.take(id), false);
       if (power) b.className = 'special';
       this.items.set(id, b);
       items.append(b);

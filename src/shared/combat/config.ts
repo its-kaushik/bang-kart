@@ -5,7 +5,7 @@ import { BOOST, SIM } from '../tuning';
  * Every combat balance number lives here.
  * Units are metres, seconds, radians and hit points unless a name says otherwise.
  */
-export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel';
+export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel' | 'controlUday' | 'airstrike';
 
 /** Full damage inside `inner`, then a straight fall to zero at `radius`. */
 export interface Blast {
@@ -46,7 +46,7 @@ export const PICKUPS = {
   radius: 1.9,
   respawn: 5,
   /** Relative odds of each weapon. Zero keeps it out of crates. */
-  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1, chappal: 1, parcel: 1 } as Record<WeaponId, number>,
+  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1, chappal: 1, parcel: 1, controlUday: 1, airstrike: 1 } as Record<WeaponId, number>,
 } as const;
 
 /** Boost pads. `radius` is from the middle of the pad to the middle of the kart. `cooldown` is in seconds. */
@@ -244,6 +244,50 @@ export const PARCEL = {
   /** To its carrier. Everyone else gets the blast. */
   damage: 100,
   blast: GRENADE.blast,
+} as const;
+
+/** #12 Control Uday, Control. */
+export const CONTROL = {
+  ammo: 1,
+  speed: 35,
+  life: 1.5,
+  /** From a rocket's height and muzzle. No damage, and no shove. */
+  muzzle: ROCKET.muzzle,
+  radius: ROCKET.radius,
+  /** Left and right are swapped for this long. After that, nobody can do it to the same kart again for `immunity`. */
+  duration: 4,
+  immunity: 2,
+  /** Fake crates, only for the victim's eyes. `near` and `far` are from where they were hit. The rest are gaps to other things, centre to centre. */
+  decoys: { count: 2, near: 8, far: 20, apart: 6, crate: 5, pad: 4.5, spawn: 4, wall: 2.2 },
+} as const;
+
+/** #7 Airstrike. */
+export const AIRSTRIKE = {
+  ammo: 1,
+  /** Fire has to be held this long to open the view from above, which closes by itself after `aimTime`. */
+  hold: 0.2,
+  aimTime: 5,
+  /** Where the target starts, ahead of the caller. */
+  ahead: 12,
+  length: 35,
+  width: 8,
+  bombs: 8,
+  /** From the call until the first bomb comes within reach of anyone, however high they fly. */
+  warning: 2,
+  /** From the first bomb to the last. */
+  run: 1.5,
+  /** How fast bombs come down, in m/s, and their size. */
+  fall: 40,
+  radius: 0.3,
+  directDamage: 100,
+  blast: { damage: 70, inner: 0, radius: 4, knockback: 11 } as Blast,
+  /** Once a bat or a horn has turned one: how it drops, and the longest it can last. */
+  gravity: GRENADE.gravity,
+  /** Upward angle of a batted one. A little down, so that it meets karts instead of passing over them. */
+  batLoft: -0.1,
+  turnedLife: 2,
+  /** Most the heading in a confirmation may differ from the server's, in radians. */
+  headingSlack: 0.25,
 } as const;
 
 /** Friction on a mine that has been pushed, in m/s². */
