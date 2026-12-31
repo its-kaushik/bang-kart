@@ -91,7 +91,15 @@ Known:
 
 - Standing still in the lane of an airstrike catches two of its eight bombs. More takes driving along it.
 
-Not checked: the full regression run, frame times, the sounds by ear, feel, people on real networks, other browsers.
+### Release check of 3D.3 and 3D.4 (2026-12-31)
+
+On `release/phase-3d-01-to-04`, with `main` merged in: a clean build from the files that Railway gets, all 1930 unit tests, all 213 network tests, and 35 of the 39 browser files, one worker. Before the merge the owner chose to leave out the four that this release does not touch: `flightView`, `garage`, `loadout` and `ramView`.
+
+- **The practice panel covered the top of the help card** on laptop screens, since sixteen items take two more rows. Its rows are closer, the smaller help cards start sooner, and the panel also closes itself when the window is made small later. The test covers 19 window sizes instead of 15.
+- Tests put right: the list of voice files is now all eleven, the garage trips get the time that spawn protection takes, and the bots of `trickMatch` find no crates in the test of two strikes at once, where one of them now and then fired a confusion or called a strike of its own.
+- `memeMatch` and `trickMatch` have tests that load source files, so those need `npm run dev`, not the built game. Keep a Mac awake during browser runs (`caffeinate -dimsu`): pages stop when it sleeps, and tests time out.
+
+Not checked: frame times, the sounds by ear, feel, people on real networks, other browsers.
 
 ## Phase 3D.3, Delhi Traffic Police and Maaro Mujhe Maaro (2026-12-31)
 
