@@ -16,9 +16,9 @@ const CLAIM = 1500;
 /** Ticks without a snapshot before the clock stops and waits. */
 const STALL = SIM.tickRate;
 /** Shown on a guess, and then not again when the server confirms it. */
-const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop']);
+const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop', 'towFling', 'maaroRelease']);
 /** A correction can make the same moment come round a second time. These happen once, whatever the replay says. */
-const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop']);
+const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop', 'towFling', 'maaroRelease']);
 const REPLAY = 500;
 
 /** Whether two reports are of the same moment, allowing for a slightly different place. */
@@ -33,6 +33,8 @@ function same(a: CombatEvent, b: CombatEvent) {
   }
   if (a.type === 'chappalCatch') return a.catches === (b as typeof a).catches;
   if (a.type === 'decoyPop') return a.control === (b as typeof a).control && a.index === (b as typeof a).index;
+  if (a.type === 'towFling') return a.tow === (b as typeof a).tow;
+  if (a.type === 'maaroRelease') return a.use === (b as typeof a).use;
   // One with an id goes off once, however far apart the guess and the truth are.
   if (a.type === 'explosion' && (a.source || (b as typeof a).source)) return a.source === (b as typeof a).source;
   if (a.type === 'jump') return a.second === (b as typeof a).second;
@@ -279,8 +281,12 @@ export class Predictor {
     const shown = world.events.filter((e) => {
       switch (e.type) {
         case 'bounce': case 'bump': return true;
-        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'jump': case 'flip': case 'land': case 'batHit': case 'hornPush': case 'chappalCatch': case 'decoyPop':
+        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'jump': case 'flip': case 'land': case 'batHit': case 'hornPush': case 'chappalCatch': case 'decoyPop': case 'towFling':
           if (e.fighter !== me.id) return false;
+          break;
+        // How much is in it is for the server to say. With nothing yet, it may still turn out to be more than a puff.
+        case 'maaroRelease':
+          if (e.fighter !== me.id || e.mode === 'fizzle') return false;
           break;
         // Only your own attack. Whether a rival was boosting into you is for the server to say.
         case 'ram':

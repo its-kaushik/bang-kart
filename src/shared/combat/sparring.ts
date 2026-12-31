@@ -5,11 +5,13 @@ import { meetsKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
 import { clearStrikes, HOLD, isAiming, strikeOrder, toLegal } from './airstrike';
 import { catchTiming, sizeOf, thrownBy } from './chappal';
-import { AIRSTRIKE, BAT, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, HORN, PARCEL, ROCKET, ticks } from './config';
+import { AIRSTRIKE, BAT, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, HORN, PARCEL, ROCKET, TOW, ticks } from './config';
 import { allied } from './damage';
+import { holdsMaaro, throwsNow } from './hands';
 import { carriedBy } from './parcels';
 import type { Dummy } from './practice';
 import { exposed } from './sweep';
+import { canHook, towOf } from './tow';
 import type { Arena, CombatInput, Fighter, World } from './types';
 import { chooseSpawn, NO_COMBAT_INPUT, spawnFighter } from './world';
 
@@ -293,14 +295,14 @@ export class Sparring {
     // Straight at the player to attack. In between, round to its own side of them, so they are never all in one place.
     // Someone else's bomb goes back to the player by the shortest way, whatever is in the slot.
     const hot = !!foe && !!carriedBy(world, f.id);
-    const ready = hot || (!!f.weapon && !!foe && mind.rest <= ticks(0.4));
+    const ready = hot || (!!f.absorb && !!foe) || (!!f.weapon && !!foe && mind.rest <= ticks(0.4));
     const goal = !f.weapon && !hot ? this.crate(f, mind) : ready ? player.kart : this.side(mind.seat);
 
     const seen = !!foe && sameLevel(k.y, foe.kart.y) && exposed(world.arena, k.x, k.y + COMBAT.bodyHeight, k.z, foe);
     const range = foe ? away(k, foe.kart) : Infinity;
     // Aim with the whole kart, as everyone must.
     const flight = f.weapon === 'rocket' ? range / ROCKET.speed : f.weapon === 'grenade' ? 0.8 : f.weapon === 'parcel' ? range / PARCEL.speed
-      : f.weapon === 'controlUday' ? range / CONTROL.speed
+      : f.weapon === 'controlUday' ? range / CONTROL.speed : f.weapon === 'tow' ? range / TOW.speed
       : f.weapon === 'chappal' ? range / (CHAPPAL.speed * sizeOf(f.catches) + Math.max(0, forwardSpeed(k))) : 0;
     const lead = foe ? flight * skill.lead : 0;
     const wander = Math.sin(world.tick * 0.021 + f.id * 2.4) * skill.wander;
@@ -394,6 +396,11 @@ export class Sparring {
       return skill.returns && !!due?.open && due.ticks <= ticks(CHAPPAL.window / 2) && !f.fireHeld;
     }
     const off = Math.abs(bearing);
+    if (weapon === 'tow' && !f.ammo) {
+      const on = towOf(this.world, f);
+      return on?.role === 'owner' && !f.fireHeld && throwsNow(this.world, on.tow, []);
+    }
+    if (f.absorb) return holdsMaaro(this.world, f, seen ? range : Infinity, off);
     // A shot at a protected player, or into the back of a friend, is wasted.
     const open = seen && !this.player.protection && !this.crowded(f, range);
     let good = false;
@@ -411,8 +418,10 @@ export class Sparring {
       case 'landmine': good = (seen && range < 11 && off > 2.2) || mind.carried > ticks(7); break;
       case 'shield': good = this.incoming(f, 1) || (seen && range < 12 && f.hp < 70) || mind.carried > ticks(6); break;
       case 'bat': good = open && range < BAT.reach && off < BAT.halfArc; break;
+      case 'tow': good = open && range < TOW.range * 0.85 && off < 0.08 && canHook(this.world, this.player) && !towOf(this.world, f); break;
+      case 'maaro': good = this.incoming(f, 0.6) || (seen && range < 14 && f.hp < 80) || mind.carried > ticks(7); break;
     }
-    const strikes = weapon !== 'shield' && weapon !== 'landmine';
+    const strikes = weapon !== 'shield' && weapon !== 'landmine' && weapon !== 'maaro';
     mind.aimed = strikes && good ? ticks(0.25) : Math.max(0, mind.aimed - 1);
     // Nobody saves an item for ever: a rough shot after a while, and later any shot, to be free for the next crate.
     if (weapon && mind.carried > ticks(10)) good ||= (open && range < 38 && off < 0.5) || mind.carried > ticks(16);

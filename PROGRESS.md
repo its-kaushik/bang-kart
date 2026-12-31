@@ -27,9 +27,12 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Respawning on Space, and longer spawn protection**: built on `feature/press-to-respawn`. Owner playtest pending. Deploy client and server together. See the section below.
 - **Phase 3D.1, Legendary Chappal and Pass the Parcel**: integrated on `feature/phase-3d-01-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. Merged to `main` in PR #19. Build 06 is not started.
 - **Phase 3D.2, Control Uday and Airstrike**: integrated on `feature/phase-3d-02-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.3 is not started.
+- **Phase 3D.3, Delhi Traffic Police and Maaro Mujhe Maaro**: integrated on `feature/phase-3d-03-integration`, and accepted by the owner on 2026-12-31 as the baseline for 3D.4, with every tuning value as it is. Tested as listed in its section below. Playtest with friends pending. Deploy client and server together. 3D.4 is being prepared, and is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
+
+Playtest Phase 3D.3 with a friend. Judge whether a first-time driver can hit a third kart on purpose after two or three swings, and whether players choose the aimed blast under pressure or burst by accident. Listen to the new sounds (F8).
 
 Playtest Phase 3D.2 with a friend. Judge whether a first-time player can aim and cancel without help, whether anyone falls for a fake crate, whether the caller and the rivals can get out of the lane in two seconds, and whether the horn should have longer to push a bomb. Listen to the new sounds (F8). Do not start 3D.3 before the owner asks.
 
@@ -58,6 +61,31 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3D.3, Delhi Traffic Police and Maaro Mujhe Maaro (2026-12-31)
+
+Fourteen items, each 1 in 14 of crates. Both are picked by name in the practice panel, and the number keys are as before. `PROTOCOL` is 12. Rules and events are in `phase-3d3/CONTRACT.md`, decisions in `RULES-HANDOFF.md`, looks and sounds in `HANDOFF.md`. All numbers are `TOW` and `MAARO` in `combat/config.ts`.
+
+- **Delhi Traffic Police** (power 5, `tow.wav`). Space hooks a rival up to 20 m away, for up to 4 s. Swing them, then Space again flings them. The first third kart they hit within 0.7 s, and before they land, takes 40, and the thrown kart 15.
+- **Maaro Mujhe Maaro** (power 9, `absorb.wav`). Space banks up to 100 damage for 4 s. A tap lets it out all round, holding for 0.25 s aims it along the nose.
+
+Changed at integration:
+
+- **Longer throws: `TOW.fling.up` is 6, not 3.** Same start, level ground: standing 4.5 to 8.8 m, half swing 6.5 to 12.6 m, full swing 8.5 to 16.4 m, and 0.28 to 0.55 s in the air. The 0.7 s are unchanged. In 3,450 random throws on both maps at each value, none passed the ceiling, a wall or the ship's deck. The kart rises 0.8 m, so from the ground it still meets the side of a container, and lands on top only when it was thrown in the air or from height.
+- **A rocket taken in by Maaro hid the screen in smoke for 0.8 s**, just when it is time to aim. A direct hit used to be a knockout, so nobody saw it. For the driver who takes it in, the explosion now keeps its flash, ring and sparks only.
+- `online.state()` reports what is on screen of both weapons, for tests.
+
+Checked: type checks and build. 515 unit and network tests around the change, and six new ones in `tests/combat/brawlTogether.test.ts`. In a browser, `e2e/brawlMatch.spec.ts` with three players on Depot 07 at 0 ms and Bellshot Bay at 150 ms: a swing into a third player, a parcel that moves on in the crash, a captive who turns Maaro on the towing kart, an airstrike taken in, two Maaros, joining during a tow and a lost line while charging. Also a cable cut by containers, the deck stopping a burst and a blast, seven bots with only these items, and a real 3D.2 page told to refresh. `brawlView` with real keys on both maps, F8, streamer mode, putting away the airstrike, and a chappal caught with steering reversed. Film: `phase-3d3/gameplay/tow-maaro-live.mp4`, scripted players in a real match.
+
+Measured online, over 51 throws: the arrow and the real throw differ by about 3 degrees, 6 at the 90th percentile, the same at 0, 80 and 150 ms.
+
+Known:
+
+- A direct rocket fills Maaro, and the blast it gives knocks out a kart at full health. This follows the brief.
+- A captive who jumps or boosts after being thrown goes further than the arrow says, up to 21 m.
+- A line lost before the server has heard the first press of Maaro starts nothing. The item is still there.
+
+Not checked: the full regression run, frame times, the sounds by ear, feel, people on real networks, other browsers.
 
 ## Phase 3D.2, Control Uday and Airstrike (2026-12-31)
 

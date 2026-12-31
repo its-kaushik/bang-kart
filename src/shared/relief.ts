@@ -123,12 +123,12 @@ const contact: Contact = { nx: 0, nz: 0, depth: 0, px: 0, pz: 0 };
  * Advances one kart by one tick: what Q does, whether the rocket fires, then the move itself, then what the slide has earned.
  * With `reversed`, left and right are swapped for everything but the direction of a flip, which Q takes from the keys as they are.
  */
-export function driveKart(k: KartState, raw: KartInput, ground: Ground, dt: number, ev: KartEvents, recover?: number, reversed = false) {
+export function driveKart(k: KartState, raw: KartInput, ground: Ground, dt: number, ev: KartEvents, recover?: number, reversed = false, towed = false) {
   stepJump(k, raw, ev);
   const input = reversed ? { ...raw, steer: -raw.steer } : raw;
   restThrust(k);
   stepBoost(k, input, !k.air, recover);
-  move(k, input, ground, dt, ev);
+  move(k, input, ground, dt, ev, towed);
   chargeDrift(k, input, ev);
 }
 
@@ -136,16 +136,16 @@ export function driveKart(k: KartState, raw: KartInput, ground: Ground, dt: numb
  * All steering, power, grip and wall response on the ground come from `stepKart`.
  * This only decides which solids are at the kart's height, and moves it up and down.
  */
-function move(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents) {
+function move(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents, towed: boolean) {
   if (k.air) return fly(k, input, ground, dt, ev);
   const { solids, relief } = ground;
   // Most driving is on a flat floor, where everything is at the kart's height.
-  if (!relief && k.y === 0) return stepKart(k, input, solids, dt, ev);
+  if (!relief && k.y === 0) return stepKart(k, input, solids, dt, ev, towed);
   near.length = 0;
   for (const s of solids) if (close(k, s) && meetsKart(s, k)) near.push(s);
 
   const onTop = !!relief?.over(k.x, k.z) && k.y >= relief.height(k.x) - RELIEF.step;
-  stepKart(k, input, near, dt, ev);
+  stepKart(k, input, near, dt, ev, towed);
   const under = relief?.over(k.x, k.z) ? relief.height(k.x) : 0;
   if (onTop && under > 0) {
     k.vy = (under - k.y) / dt;

@@ -60,6 +60,13 @@ const SPECS = {
   wave: { shape: S.hoop, count: 40, finish: 'glow', ink: null },
   billow: { shape: S.cloud, count: 130, ink: 0x3a3550, weight: .8 },
   confetti: { shape: S.star, count: 90, finish: 'glow', ink: 0x3b1a80, weight: .7 },
+  // The tow and the bank. A crash, a burst and a string of bombs can all come in the same second.
+  slam: { shape: S.pow, count: 40, finish: 'glow', ink: null },
+  sliver: { shape: S.spark, count: 280, finish: 'glow', ink: null },
+  hoopla: { shape: S.hoop, count: 48, finish: 'glow', ink: null },
+  poof: { shape: S.cloud, count: 130, ink: 0x3a3550, weight: .8 },
+  medal: { shape: S.star, count: 90, finish: 'glow', ink: 0x3b1a80, weight: .7 },
+  bits: { shape: S.clod, count: 60, weight: .7, shadow: true },
 } satisfies Record<string, PoolSpec>;
 export type PoolId = keyof typeof SPECS;
 

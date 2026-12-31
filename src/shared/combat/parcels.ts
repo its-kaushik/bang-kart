@@ -4,6 +4,7 @@ import { COMBAT, PARCEL as P, ticks } from './config';
 import { allied, explode, fighterById } from './damage';
 import type { From } from './pads';
 import { exposed, sweepCircle } from './sweep';
+import { passing } from './tow';
 import type { Fighter, Parcel, Projectile, World } from './types';
 
 /** Where a kart was at the start of the tick, with its height. */
@@ -73,7 +74,7 @@ export function passParcels(world: World, from: ReadonlyMap<number, Start>) {
     const a = p.carrier && !p.lock && world.tick < p.due ? fighterById(world, p.carrier) : undefined;
     if (!a?.alive) continue;
     for (const b of world.fighters) {
-      if (b === a || b.id === p.barred || !canCarry(world, b) || allied(world, b, a.id)) continue;
+      if (b === a || b.id === p.barred || !canCarry(world, b) || allied(world, b, a.id) || passing(a, b)) continue;
       const t = meeting(a, b, from);
       if (t >= 0 && exposed(world.arena, a.kart.x, a.kart.y + COMBAT.bodyHeight, a.kart.z, b)) met.push({ p, to: b, t });
     }

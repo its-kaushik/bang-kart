@@ -14,12 +14,17 @@ import { HeatGauge } from '../heat/gauge';
 import { readQuick, type HeatView } from '../heat/view';
 import { MemeHud } from '../meme/hud';
 import { readHeld } from '../meme/view';
+import { BrawlHud } from '../brawl/hud';
+import type { BrawlWeapon } from '../brawl/view';
 import { TrickHud } from '../tricks/hud';
 import { WEAPONS } from '../../shared/combat/weapons';
 import { SIM } from '../../shared/tuning';
 import { ICONS, NO_ICON } from './icons';
 
 const HIT_TIME = 0.9;
+
+/** Items that stay in the slot after their last round, until they are over. */
+const LASTING = new Set<string>(['tow', 'maaro'] satisfies BrawlWeapon[]);
 
 /** Temporary combat HUD. Reads the simulation and only touches the page when something changed. */
 export class CombatHud {
@@ -41,6 +46,8 @@ export class CombatHud {
   readonly meme = new MemeHud();
   /** Reversed steering, aiming from above, and bombs overhead. */
   readonly tricks = new TrickHud();
+  /** Both ends of the tow cable, and the bank of damage. */
+  readonly brawl = new BrawlHud();
   /** Where the boost meter gets its numbers. Tests and previews may replace it. */
   boost: ReadBoost = readBoost;
   /** Whether low health is speeding up your fuel. Tests and previews may replace it too. */
@@ -60,7 +67,7 @@ export class CombatHud {
     this.find('.gear').append(this.meter.root);
     this.meter.root.append(this.rewards.root);
     this.gauge.root.append(this.heat.root, this.air.root);
-    this.root.append(this.gauge.root, this.stunts.root, this.meme.root, this.tricks.root);
+    this.root.append(this.gauge.root, this.stunts.root, this.meme.root, this.tricks.root, this.brawl.root);
     this.find('.count').after(this.meme.pips);
     this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
     this.root.hidden = false;
@@ -145,6 +152,7 @@ export class CombatHud {
     this.meter.reset();
     this.meme.reset();
     this.tricks.reset();
+    this.brawl.reset();
   }
 
   /** `trying` is whether you hold the boost key, so that a locked boost can say why nothing happens. */
@@ -224,8 +232,9 @@ export class CombatHud {
         const small = document.createElement('small');
         // The one thing here that is not used by a tap.
         const aimed = id === 'airstrike';
-        small.textContent = aimed ? 'Hold Space to aim' : spec.unit === 'rounds' ? ` / ${spec.ammo}` : ' s left';
-        if (aimed) el.textContent = '';
+        const running = spec.unit === 'rounds' && !ammo && LASTING.has(id!);
+        small.textContent = aimed ? 'Hold Space to aim' : running ? 'In use' : spec.unit === 'rounds' ? ` / ${spec.ammo}` : ' s left';
+        if (aimed || running) el.textContent = '';
         el.append(small);
       }
       if (spec?.unit === 'ticks') this.find('.fuel i').style.transform = `scaleX(${ammo / spec.ammo})`;

@@ -218,16 +218,24 @@ test('seven bots throw, catch and pass, all at once, on Bellshot Bay', async ({ 
 
 test('a page from before the update is told to refresh', async ({ browser }) => {
   const c = await Client.open(browser, 'Old');
+  // One version behind the server, whichever that is now.
+  let now = 0;
   await c.page.route('**/src/shared/net/config.ts*', async (route) => {
-    const r = await route.fetch(), body = await r.text();
-    expect(body).toContain('PROTOCOL = 10');
-    await route.fulfill({ response: r, body: body.replace('PROTOCOL = 10', 'PROTOCOL = 9') });
+    const r = await route.fetch(), body = await r.text(), found = body.match(/\bPROTOCOL = (\d+)/g);
+    expect(found, 'the version is written in one place').toHaveLength(1);
+    now = Number(found![0].split(' = ')[1]);
+    await route.fulfill({ response: r, body: body.replace(found![0], `PROTOCOL = ${now - 1}`) });
   });
   await c.goto('/');
   await c.page.getByRole('button', { name: 'Create room' }).click();
   await c.page.getByLabel('Your name').fill('Old');
   await c.page.getByRole('button', { name: 'Create room' }).click();
   await expect(c.page.getByText('The game has been updated. Refresh the page to get the new version.')).toBeVisible();
+  expect(now, 'the page really was an old one').toBeGreaterThan(1);
+  expect(await c.page.evaluate(() => kartDev.online.room()), 'and got no room').toBeNull();
+  await c.page.unroute('**/src/shared/net/config.ts*');
+  // The same page after the refresh it asked for.
+  await c.create();
   await finish([c]);
 });
 

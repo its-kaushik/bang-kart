@@ -2,7 +2,7 @@ import { CanvasTexture, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, typ
 import { FONT } from '../textures';
 
 /** Sound effects as comics print them. Original lettering, drawn once at the start. */
-const PRINT = { 'THAPP!': [0xffe14a, 0xff5a1f], 'CHAPAAK!': [0xffd21c, 0xff2f5a], 'BONK!': [0x8ff0ff, 0x2f7dff] } as const;
+const PRINT = { 'THAPP!': [0xffe14a, 0xff5a1f], 'CHAPAAK!': [0xffd21c, 0xff2f5a], 'BONK!': [0x8ff0ff, 0x2f7dff], 'DHADAAM!': [0xffe14a, 0xff3a1c], 'SATAAK!': [0xfff3a0, 0xff8a14], 'BHADAAK!': [0xffd9f2, 0xff2f7a], 'PHUSSS…': [0xe8f6ff, 0x8fb4d8] } as const;
 export type Word = keyof typeof PRINT;
 const W = 512, H = 224;
 const css = (hex: number) => '#' + hex.toString(16).padStart(6, '0');
@@ -51,12 +51,12 @@ export class Words {
   private next = 0;
   private art = new Map<Word, Texture>();
 
-  constructor(parent: Object3D) {
-    for (const word of Object.keys(PRINT) as Word[]) this.art.set(word, draw(word));
+  constructor(parent: Object3D, words: readonly Word[] = ['THAPP!', 'CHAPAAK!', 'BONK!']) {
+    for (const word of words) this.art.set(word, draw(word));
     const shape = new PlaneGeometry(1, H / W);
     for (let i = 0; i < MOST; i++) {
       const mesh = new Mesh(shape, new ShaderMaterial({
-        transparent: true, depthWrite: false, depthTest: false, uniforms: { map: { value: this.art.get('THAPP!') }, turn: { value: 0 } },
+        transparent: true, depthWrite: false, depthTest: false, uniforms: { map: { value: this.art.get(words[0]) }, turn: { value: 0 } },
         vertexShader: /* glsl */ `
           varying vec2 p; uniform float turn;
           void main() {

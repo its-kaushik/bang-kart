@@ -48,5 +48,5 @@ body:has(#practice-result:not([hidden])) #hud .down { display: none; }
 #practice-result button:hover { filter: brightness(1.06); }
 #practice-result kbd { padding: 1px 7px 0; border-radius: 6px; background: #14172e; color: #fff; font: inherit; font-size: 13px; }
 @media (max-width: 760px) { .p-versus { grid-template-columns: 84px 84px; gap: 96px; } .p-versus > div { height: 36px; padding: 3px 8px 0; gap: 6px; font-size: 12px; } .p-versus b { font-size: 22px; } }
-/* Six rows of items only just fit above the help card on a laptop. */
-@media (max-height: 780px) { #practice div { gap: 2px 3px; margin-top: 3px; } }
+/* Seven rows of items only just fit above the help card on a laptop. */
+@media (max-height: 780px) { #practice { padding: 5px 8px; } #practice div { gap: 2px 3px; margin-top: 2px; } #practice div button { padding: 1px 5px 0; } }

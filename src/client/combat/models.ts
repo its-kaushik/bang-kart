@@ -5,6 +5,8 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { WeaponId } from '../../shared/combat/config';
+import { mountedMaaro, mountedTow } from '../brawl/shapes';
+import type { BrawlWeapon } from '../brawl/view';
 import type { Graphics } from '../cel';
 import { Batch } from '../geometry';
 import { mattPaint } from '../kartView';
@@ -67,7 +69,7 @@ function cricketBat() {
 }
 
 /** Kart-mounted models. Barrels point along +Z and each has its own outline at a glance. */
-const mounted: Record<WeaponId | MemeWeapon | TrickWeapon, () => Batch> = {
+const mounted: Record<WeaponId | MemeWeapon | TrickWeapon | BrawlWeapon, () => Batch> = {
   rocket: () => {
     const b = new Batch();
     b.add(tube(0.23, 0.23, 0.95), 0x4c6fb8, 0, 0.12, 0);
@@ -141,6 +143,9 @@ const mounted: Record<WeaponId | MemeWeapon | TrickWeapon, () => Batch> = {
   // In flight, overhead and on a rival they are drawn by tricks/.
   controlUday: mountedUday,
   airstrike: mountedStrike,
+  // The hook, the cable and the shell are drawn by brawl/.
+  tow: mountedTow,
+  maaro: mountedMaaro,
 };
 
 const solid = (graphics: Graphics, geometry: BufferGeometry) => {
@@ -162,7 +167,7 @@ export class WeaponModels {
     return g;
   }
 
-  mounted(id: WeaponId | MemeWeapon | TrickWeapon) {
+  mounted(id: WeaponId | MemeWeapon | TrickWeapon | BrawlWeapon) {
     return solid(this.graphics, this.once(id, mounted[id]));
   }
 

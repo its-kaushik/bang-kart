@@ -362,3 +362,49 @@ describe('swapped steering and the airstrike', () => {
     expect(hard).toBeLessThan(60);
   });
 });
+
+describe('the tow and Maaro', () => {
+  it('hook a rival, throw them before time is up, and let out what they took in', () => {
+    let [latched, thrown, late, filled, out, hit] = [0, 0, 0, 0, 0, 0];
+    for (let n = 0; n < 16; n++) {
+      const w = createWorld(DEPOT_07, n);
+      const squad = new Squad(DEPOT_07, random(n));
+      const foe = addFighter(w, { name: 'Foe', at: { x: -8 + (n % 4), z: 33, yaw: 0 }, collects: false });
+      const bot = addFighter(w, { name: 'Bot', at: { x: -22, z: 33, yaw: Math.PI / 2 }, collects: false });
+      squad.add(bot.id, 'hard');
+      equip(bot, 'tow');
+      for (let t = 0; t < 420; t++) {
+        drive(w, squad, new Map([[foe.id, NO_COMBAT_INPUT]]));
+        for (const e of w.events) {
+          if (e.type === 'towLatch') latched++;
+          if (e.type === 'towFling') thrown++;
+          if (e.type === 'towEnd' && e.reason === 'timeout') late++;
+        }
+      }
+      const v = createWorld(DEPOT_07, n);
+      const crew = new Squad(DEPOT_07, random(n));
+      const enemy = addFighter(v, { name: 'Foe', at: { x: -12 + (n % 4) * 2, z: 33, yaw: -Math.PI / 2 }, collects: false });
+      // It never fires, but the bot cannot know that.
+      equip(enemy, 'machineGun');
+      const me = addFighter(v, { name: 'Bot', at: { x: -22, z: 33, yaw: Math.PI / 2 }, collects: false });
+      crew.add(me.id, 'hard');
+      equip(me, 'maaro');
+      me.hp = 60;
+      for (let t = 0; t < 420; t++) {
+        drive(v, crew, new Map([[enemy.id, NO_COMBAT_INPUT]]));
+        if (me.absorb && !me.absorb.charge) { me.absorb.charge = 60; filled++; }
+        for (const e of v.events) {
+          if (e.type === 'maaroRelease') out += Number(!e.auto);
+          if (e.type === 'damage' && e.weapon === 'maaro') hit++;
+        }
+      }
+    }
+    console.log(`Tow from a bot: ${latched} of 16 hooked, ${thrown} thrown. Maaro: ${filled} filled, ${out} let out by hand, ${hit} hits`);
+    expect(latched).toBeGreaterThan(8);
+    // Round here a wall cuts some of them.
+    expect(thrown).toBeGreaterThan(5);
+    expect(late).toBe(0);
+    expect(out).toBeGreaterThan(filled / 2);
+    expect(hit).toBeGreaterThan(filled / 2);
+  });
+});

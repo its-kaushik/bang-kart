@@ -8,6 +8,12 @@ export interface Trigger {
   held: boolean;
   /** Fire went down on this tick. */
   pressed: boolean;
+  /** The same, but not for a key that was held all through a menu or a lost line. */
+  fresh: boolean;
+  /** The keys were taken away on this tick, rather than let go. */
+  dropped: boolean;
+  /** Ticks by which news of fire going down or up on this tick was late. 0 except on the server. */
+  late: number;
   /** An airstrike is being confirmed. */
   order?: StrikeOrder;
   /** Off in a browser that guesses ahead, for what only the server may decide. */

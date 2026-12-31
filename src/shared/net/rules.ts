@@ -31,8 +31,8 @@ export const endTick = (seconds: number) => GO_TICK + Math.round(seconds * SIM.t
 
 /** Nobody can move or fire until the countdown ends. `tick` is the one about to run. */
 export const held = (tick: number) => tick <= GO_TICK;
-/** An airstrike is not part of the byte. It is called by a message of its own. */
-export const inputAt = (tick: number, bits: number, strike?: StrikeOrder): CombatInput => (held(tick) ? { ...NO_COMBAT_INPUT } : { ...unpackInput(bits), ...(strike && { strike }) });
+/** An airstrike is not part of the byte. It is called by a message of its own. `late` is only known to the server. */
+export const inputAt = (tick: number, bits: number, strike?: StrikeOrder, late = 0): CombatInput => (held(tick) ? { ...NO_COMBAT_INPUT } : { ...unpackInput(bits), ...(strike && { strike }), ...(late && { late }) });
 
 export interface Score { kos: number; deaths: number }
 

@@ -19,6 +19,8 @@ const HELP: Partial<Record<WeaponId, string>> = {
   parcel: 'Space fires it at a rival. If you get it, ram someone',
   controlUday: 'Space fires it. Whoever it hits steers the wrong way for 4 s',
   airstrike: 'Hold Space, aim with the mouse or arrows, then let go',
+  tow: 'Space hooks a rival. Swing them, then Space again to fling',
+  maaro: 'Space, get hit, then tap Space to burst or hold it to aim',
 };
 
 interface Setup {

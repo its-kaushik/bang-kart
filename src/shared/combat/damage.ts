@@ -2,9 +2,10 @@ import { cancelDrift } from '../drift';
 import { endFlight } from '../flight';
 import { endFlip } from '../jump';
 import { DRIFT } from '../tuning';
-import { COMBAT, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
+import { dropTow } from './cable';
+import { COMBAT, MAARO, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
 import { exposed } from './sweep';
-import type { Fighter, World } from './types';
+import type { Fighter, PendingDamage, World } from './types';
 
 export const fighterById = (world: World, id: number) => world.fighters.find((f) => f.id === id);
 
@@ -74,6 +75,19 @@ export function explode(world: World, x: number, y: number, z: number, o: Explos
   }
 }
 
+/** Puts as much of a rival's hit as still fits into Maaro, and says how much that was. What came out of another Maaro never goes in. */
+function absorb(world: World, f: Fighter, { attacker, weapon, amount, x, z }: PendingDamage): number {
+  const a = f.absorb;
+  if (!a || weapon === 'maaro' || attacker === f.id) return 0;
+  const taken = Math.min(amount, MAARO.most - a.charge);
+  if (taken <= 0) return 0;
+  a.charge += taken;
+  // Flames come in fractions, so absorb the rounding.
+  if (a.charge > MAARO.most - 1e-6) a.charge = MAARO.most;
+  world.events.push({ type: 'absorb', target: f.id, attacker, weapon, amount: taken, charge: a.charge, x, z });
+  return taken;
+}
+
 /** Applies all damage found this tick at once, so two karts can knock each other out. */
 export function settleDamage(world: World) {
   for (const p of world.pending) {
@@ -84,10 +98,12 @@ export function settleDamage(world: World) {
       world.events.push({ type: 'blocked', target, attacker, weapon, x, z });
       continue;
     }
-    f.hp -= p.amount;
+    const amount = p.amount - absorb(world, f, p);
+    if (amount <= 0) continue;
+    f.hp -= amount;
     // Per-tick flame damage adds up in fractions, so absorb the rounding.
     if (f.hp < 1e-6) f.hp = 0;
-    world.events.push({ type: 'damage', target, attacker, weapon, amount: p.amount, x, z, burn: p.burn });
+    world.events.push({ type: 'damage', target, attacker, weapon, amount, x, z, burn: p.burn });
     if (f.hp === 0) knockOut(world, f, attacker, weapon);
   }
   world.pending.length = 0;
@@ -106,6 +122,7 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   f.kart.boostLock = 1;
   clearWeapon(f);
   clearBurn(f);
+  dropTow(world, f);
   f.control = null;
   // Knocking yourself out scores nothing.
   const scorer = attacker === f.id ? undefined : fighterById(world, attacker);
@@ -125,6 +142,7 @@ export function clearWeapon(f: Fighter) {
   f.struck = [];
   f.catches = 0;
   f.aim = null;
+  f.absorb = null;
   f.announced = false;
 }
 

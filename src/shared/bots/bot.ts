@@ -1,8 +1,10 @@
 import { clearLine, sweepCover, createHit } from '../combat/sweep';
 import { dropHeight, HOLD as AIM_HOLD, isAiming, strikeOrder, threatTo, toLegal } from '../combat/airstrike';
 import { catchTiming, sizeOf, thrownBy } from '../combat/chappal';
-import { AIRSTRIKE, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, GRENADE, HORN, LANDMINE, MACHINE_GUN, PARCEL, ROCKET, ticks } from '../combat/config';
+import { AIRSTRIKE, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, GRENADE, HORN, LANDMINE, MAARO, MACHINE_GUN, PARCEL, ROCKET, TOW, ticks } from '../combat/config';
+import { holdsMaaro, throwsNow } from '../combat/hands';
 import { carriedBy } from '../combat/parcels';
+import { canHook, towOf } from '../combat/tow';
 import type { CombatInput, Fighter, Projectile, StrikeOrder, World } from '../combat/types';
 import { NO_COMBAT_INPUT } from '../combat/world';
 import { forwardSpeed } from '../kart';
@@ -118,6 +120,8 @@ export class Bot {
     const hot = !!carriedBy(world, me.id);
     /** Thrown, and on its way out or back. */
     const away = me.weapon === 'chappal' && !me.ammo;
+    /** Hook out or somebody on it, or taking hits in. */
+    const busy = (me.weapon === 'tow' && !me.ammo) || !!me.absorb;
     if ((me.weapon || hot) && foe && rival && seen) {
       const at = this.lead(me, seen);
       const to = hot ? this.lead(me, seen, false) : at;
@@ -126,23 +130,32 @@ export class Bot {
         goal = to;
         aiming = !hot;
       } else goal = this.chase(world, me, seen);
-      fire = !!me.weapon && !away && this.shoot(world, me, foe, rival, seen, at);
+      fire = !!me.weapon && !away && !busy && this.shoot(world, me, foe, rival, seen, at);
     } else if (this.crate >= 0) {
       const p = world.pickups[this.crate];
       goal = Math.hypot(p.x - me.kart.x, p.z - me.kart.z) < 5 && this.nav.straight(me.kart.x, me.kart.y, me.kart.z, p.x, p.z) ? [p.x, p.z]
         : this.nav.ahead(this.here(me), this.nav.route(p.x, p.y, p.z), LOOK_AHEAD);
     }
     // A bat has three swings. Everything else that never found its moment makes room for something better.
-    if (me.weapon && !away && world.tick - this.armedAt > ticks(me.weapon === 'shield' || me.weapon === 'horn' || me.weapon === 'bat' ? IDLE_PATIENCE : PATIENCE) && !(me.weapon === 'bat' && this.fired) && (me.weapon !== 'rocket' && me.weapon !== 'grenade' || this.roomToFire(world, me))) fire = true;
+    if (me.weapon && !away && !busy && world.tick - this.armedAt > ticks(me.weapon === 'shield' || me.weapon === 'horn' || me.weapon === 'bat' ? IDLE_PATIENCE : PATIENCE) && !(me.weapon === 'bat' && this.fired) && (me.weapon !== 'rocket' && me.weapon !== 'grenade' || this.roomToFire(world, me))) fire = true;
 
     if (away) fire = this.catches(world, me);
+    const on = me.weapon === 'tow' ? towOf(world, me) : undefined;
+    if (on?.role === 'owner') {
+      // Round in a bend, for a swing.
+      goal = this.sidestep(me, Math.sin(me.kart.yaw), Math.cos(me.kart.yaw), on.tow.id % 2 ? 1 : -1, 8, 6) ?? goal;
+      aiming = false;
+      fire = !me.fireHeld && throwsNow(world, on.tow, this.others(world, on.tow.target));
+    }
+    if (me.absorb) fire = holdsMaaro(world, me, seen && rival?.clear ? Math.hypot(seen.x - me.kart.x, seen.z - me.kart.z) : Infinity, seen ? Math.abs(bearing(me, seen.x, seen.z) + this.error) : Math.PI);
 
     // Held down to aim, and let go by calling it. See `bomb`.
     let strike: StrikeOrder | null = null;
     if (me.weapon === 'airstrike') ({ fire, strike } = this.bomb(world, me, seen ?? null));
 
-    const danger = this.danger(world, me);
-    if (danger?.fire) fire = true;
+    // With room left in it, being hit is the idea.
+    const danger = me.absorb && me.absorb.charge < MAARO.most ? null : this.danger(world, me);
+    if (danger?.fire && !busy) fire = true;
     if (danger?.goal) {
       goal = danger.goal;
       aiming = false;
@@ -152,6 +165,11 @@ export class Bot {
     // Its way of driving is no guide to where the bombs should go.
     const controls = { ...this.drive(world, me, goal, aiming && me.weapon !== 'airstrike', fire), ...(strike && { strike }) };
     return danger?.jump && canJump(me.kart) && !me.kart.air ? { ...controls, jump: true, boost: false } : controls;
+  }
+
+  /** Where it last saw everyone but this one. */
+  private others(world: World, except: number): Seen[] {
+    return [...this.rivals].flatMap(([id, r]) => (id !== except && r.clear && r.seen && world.tick - r.seen.at < ticks(1) ? [r.seen] : []));
   }
 
   private forget() {
@@ -289,7 +307,7 @@ export class Bot {
   private lead(me: Fighter, seen: Seen, shot = true): [number, number] {
     const far = Math.hypot(seen.x - me.kart.x, seen.z - me.kart.z);
     const flight = !shot ? 0 : me.weapon === 'rocket' ? far / ROCKET.speed : me.weapon === 'grenade' ? GRENADE.fuse : me.weapon === 'parcel' ? far / PARCEL.speed
-      : me.weapon === 'controlUday' ? far / CONTROL.speed
+      : me.weapon === 'controlUday' ? far / CONTROL.speed : me.weapon === 'tow' ? far / TOW.speed
       : me.weapon === 'chappal' ? far / (CHAPPAL.speed * sizeOf(me.catches) + Math.max(0, forwardSpeed(me.kart))) : 0;
     // What it knows is as old as its reaction time. It allows for that too, but not perfectly.
     const t = flight + this.skill.react * 0.85;
@@ -315,6 +333,8 @@ export class Bot {
       return forwardSpeed(kart) > 6 && (chased || busy) && !world.mines.some((m) => Math.hypot(m.x - kart.x, m.z - kart.z) < LANDMINE.blast.radius);
     }
     if (me.weapon === 'shield') return rival.clear && far < 25 && (me.hp < 55 || (me.hp < 85 && far < FLAMETHROWER.range + 3));
+    // Somebody in plain view with their nose this way and a weapon that keeps on hitting. A single shot is seen coming. See `rocket`.
+    if (me.weapon === 'maaro') return rival.clear && far < 24 && (foe.weapon === 'machineGun' || (foe.weapon === 'flamethrower' && far < 14)) && !foe.protection && Math.abs(bearing(foe, kart.x, kart.z)) < 0.3;
     // Hearing one behind a wall is not enough, nor is having only just come into view.
     if (!rival.clear || seen.at < rival.clearAt || !level || foe.protection > 0) return false;
     switch (me.weapon) {
@@ -329,6 +349,7 @@ export class Bot {
         return Math.abs(Math.hypot(at[0] - kart.x, at[1] - kart.z) - lands) < 4.5 && lands > GRENADE.blast.radius + 4 && off < trigger + 0.1 && this.roomToFire(world, me);
       }
       case 'horn': return far < HORN.range * 0.6 && off < HORN.halfAngle * 0.7;
+      case 'tow': return Math.max(far, Math.hypot(at[0] - kart.x, at[1] - kart.z)) < TOW.range * 0.8 && off < Math.min(trigger, Math.atan2(COMBAT.hitRadius, far)) && canHook(world, foe) && !towOf(world, me);
       case 'bat': return far < 3 && off < 0.9;
       default: return false;
     }
@@ -448,6 +469,7 @@ export class Bot {
     if (me.weapon === 'horn' && front < 0.7 && time < 0.25) return { time, fire: true };
     // Too early to raise it, which must not hide a nearer one.
     if (me.weapon === 'shield') return time < 0.5 ? { time, fire: true } : null;
+    if (me.weapon === 'maaro' && me.ammo && time < 0.5 && p.kind !== 'hook') return { time, fire: true };
     if (time < LEAP) return { time, jump: true };
     const away = this.sidestep(me, rx / speed, rz / speed, miss > 0 ? 1 : -1, 2, 7);
     return away && { time, goal: away };
@@ -475,7 +497,7 @@ export class Bot {
     const { tick } = world;
     const speed = forwardSpeed(kart);
     // Machine guns and flames are held. Everything else needs a fresh press.
-    const press = fire && (me.weapon === 'machineGun' || me.weapon === 'flamethrower' || me.weapon === 'airstrike' || !this.fired);
+    const press = fire && (me.weapon === 'machineGun' || me.weapon === 'flamethrower' || me.weapon === 'airstrike' || !!me.absorb || !this.fired);
     this.fired = press;
     // In the air there is nothing to steer with but the rocket, and it lands on its wheels by itself.
     if (kart.air) return { ...NO_COMBAT_INPUT, fire: press };

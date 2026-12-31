@@ -1,8 +1,8 @@
 import { LEG } from './chappal';
 import type { Projectile } from './types';
 
-/** A chappal or a bomb can be turned round once. After that it is on its last flight. */
-export const canRedirect = (p: Projectile) => p.chappal?.leg !== LEG.batted && !p.bomb?.turned;
+/** A chappal or a bomb can be turned round once. After that it is on its last flight. A hook is only ever knocked away. */
+export const canRedirect = (p: Projectile) => !p.swatted && p.chappal?.leg !== LEG.batted && !p.bomb?.turned;
 
 /**
  * Turns a shot around and hands its credit to whoever did it.

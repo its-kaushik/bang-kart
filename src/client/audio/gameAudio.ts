@@ -16,6 +16,7 @@ import { DriftWatch } from '../drift/watch';
 import type { HeatView } from '../heat/view';
 import { HeatWatch } from '../heat/watch';
 import { readMeme, readMemeNews } from '../meme/view';
+import { readBrawl, readBrawlNews } from '../brawl/view';
 import { readAim, readTrickNews, readTricks } from '../tricks/view';
 import { severityOf, type RamView } from '../ram/view';
 import { isElimination, isTrail, KEEPS, type EliminationId } from '../flair';
@@ -26,6 +27,7 @@ import type { GameSoundKey } from './gameSounds';
 import type { AudioManager, At, EffectShape } from './manager';
 import { MemeAudio } from './memeAudio';
 import { TrickAudio } from './trickAudio';
+import { BrawlAudio } from './brawlAudio';
 import { HISS, RAM_CUES, REWARD_CUE, STRAIN, type RamCueId } from './ramSounds';
 
 /** Bat, horn and flamethrower come with voice lines, so CombatAudio plays them. */
@@ -66,6 +68,7 @@ export class GameAudio {
   private warnedLow = false;
   private meme = new MemeAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id));
   private tricks = new TrickAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id), (tag, at) => this.audio.panEffect(tag, at));
+  private brawl = new BrawlAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id));
 
   constructor(private audio: AudioManager, private world: World, private me: Fighter, private from: Source) {}
 
@@ -232,6 +235,8 @@ export class GameAudio {
     if (meme) this.meme.play(meme, (id) => this.at(id));
     const trick = readTrickNews(e, this.world);
     if (trick) this.tricks.play(trick, (id) => this.at(id));
+    const brawl = readBrawlNews(e, this.world);
+    if (brawl) this.brawl.play(brawl, (id) => this.at(id));
     switch (e.type) {
       case 'pickup': this.play('crate_pickup', this.at(e.fighter), { range: 18 }); break;
       case 'padTaken': this.padTaken(this.world.pads[e.pad].kind, e.fighter); break;
@@ -310,6 +315,7 @@ export class GameAudio {
     this.audio.stopStream('wind');
     this.meme.silence();
     this.tricks.silence();
+    this.brawl.silence();
     this.stopEngine('preview');
     this.rigs.clear();
     this.rockets.clear();
@@ -336,6 +342,7 @@ export class GameAudio {
     this.meme.frame(readMeme(this.world), this.me.id, paused, (id) => this.at(id));
     this.tricks.frame(readTricks(this.world, this.me), this.me.id, paused, dt);
     this.tricks.aim(readAim(this.me));
+    this.brawl.frame(readBrawl(this.world, this.me), this.me.id, paused, (id) => this.at(id));
     if (!this.me.alive || this.me.hp > LOW_HP) {
       this.warnedLow = false;
     } else if (!paused && !this.warnedLow && this.me.hp > 0) {

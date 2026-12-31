@@ -6,6 +6,7 @@ import { stepChappal } from './chappal';
 import { stepControlShot } from './control';
 import { allied, explode, fighterById } from './damage';
 import { stickParcel } from './parcels';
+import { stepHooks } from './tow';
 import { createHit, exposed, meetKarts, meetsBody, sweepCircle, sweepCover } from './sweep';
 import type { Arena, Fighter, Mine, Projectile, World } from './types';
 import { ROCKET_LIFE, ROCKET_SAFE } from './weapons/rocket';
@@ -166,8 +167,11 @@ export function stepProjectiles(world: World, authority = true, guess?: Fighter)
       case 'parcel': return stepParcelShot(world, p, authority);
       case 'controlUday': return stepControlShot(world, p, authority);
       case 'bomb': return stepBomb(world, p);
+      // Together, below.
+      case 'hook': return true;
     }
   });
+  stepHooks(world, authority);
 }
 
 /** Slides a pushed mine, stopping it against cover. */
