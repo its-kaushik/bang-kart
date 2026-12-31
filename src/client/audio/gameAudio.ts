@@ -15,6 +15,7 @@ import type { DriftView, Tier } from '../drift/view';
 import { DriftWatch } from '../drift/watch';
 import type { HeatView } from '../heat/view';
 import { HeatWatch } from '../heat/watch';
+import { readMeme, readMemeNews } from '../meme/view';
 import { severityOf, type RamView } from '../ram/view';
 import { isElimination, isTrail, KEEPS, type EliminationId } from '../flair';
 import { AIR_CUES, AIR_RIVAL, AIR_WIND, FLIGHT_CUES, FLIGHT_LOOPS, FLIGHT_RIVAL, FLIGHT_WIND, FLIP_CUE, LANDS, type AirCueId, type FlightCueId } from './airSounds';
@@ -22,6 +23,7 @@ import { BITE, CHARGE_HUM, DRIFT_CUES, RELEASE_KICK, RIVAL_RANGE, type DriftCueI
 import { blend, ENGINES, MOST_LAYERS, shift, targetRevs } from './engines';
 import type { GameSoundKey } from './gameSounds';
 import type { AudioManager, At, EffectShape } from './manager';
+import { MemeAudio } from './memeAudio';
 import { HISS, RAM_CUES, REWARD_CUE, STRAIN, type RamCueId } from './ramSounds';
 
 /** Bat, horn and flamethrower come with voice lines, so CombatAudio plays them. */
@@ -60,6 +62,7 @@ export class GameAudio {
   private rockets = new Set<number>();
   private preview: { body: BodyId; age: number } | null = null;
   private warnedLow = false;
+  private meme = new MemeAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id));
 
   constructor(private audio: AudioManager, private world: World, private me: Fighter, private from: Source) {}
 
@@ -222,6 +225,8 @@ export class GameAudio {
   private hear(e: CombatEvent) {
     const me = this.me.id, news = readNews(e);
     if (news) return this.flew(news);
+    const meme = readMemeNews(e, this.world);
+    if (meme) this.meme.play(meme, (id) => this.at(id));
     switch (e.type) {
       case 'pickup': this.play('crate_pickup', this.at(e.fighter), { range: 18 }); break;
       case 'padTaken': this.padTaken(this.world.pads[e.pad].kind, e.fighter); break;
@@ -298,6 +303,7 @@ export class GameAudio {
     for (const id of this.rigs.keys()) this.stop(id);
     for (const id of this.rockets) this.audio.stopStream(`rocket${id}`);
     this.audio.stopStream('wind');
+    this.meme.silence();
     this.stopEngine('preview');
     this.rigs.clear();
     this.rockets.clear();
@@ -321,6 +327,7 @@ export class GameAudio {
     }
     for (const f of this.world.fighters) this.kart(f, dt, paused || !f.alive);
     this.flights(paused);
+    this.meme.frame(readMeme(this.world), this.me.id, paused, (id) => this.at(id));
     if (!this.me.alive || this.me.hp > LOW_HP) {
       this.warnedLow = false;
     } else if (!paused && !this.warnedLow && this.me.hp > 0) {

@@ -10,8 +10,9 @@ import { stepContacts } from './contacts';
 import { clearBurn, clearWeapon, settleDamage } from './damage';
 import { stepDodges, watchDodges } from './dodge';
 import { stepBurns, stepFires } from './fire';
-import { stepPads, type From } from './pads';
+import { stepPads } from './pads';
 import { recovery, settleRewards } from './rewards';
+import { dropParcels, passParcels, stepParcels, type Start } from './parcels';
 import { stepMines, stepProjectiles } from './projectiles';
 import { createStuntLog, restStunts } from './stunts';
 import type { CombatInput, Fighter, World } from './types';
@@ -38,7 +39,7 @@ const ground = (map: ArenaMap) => ({
 /** Moves a world to another map and clears its floor. Fighters stay, and must be placed again. */
 export function changeMap(world: World, map: ArenaMap) {
   Object.assign(world, ground(map));
-  world.projectiles.length = world.mines.length = world.fires.length = world.pending.length = world.rewards.length = world.rams.length = world.dodges.length = world.events.length = 0;
+  world.projectiles.length = world.mines.length = world.parcels.length = world.fires.length = world.pending.length = world.rewards.length = world.rams.length = world.dodges.length = world.events.length = 0;
 }
 
 export function createWorld(map: ArenaMap, seed = 1): World {
@@ -50,6 +51,7 @@ export function createWorld(map: ArenaMap, seed = 1): World {
     fighters: [],
     projectiles: [],
     mines: [],
+    parcels: [],
     fires: [],
     pending: [],
     rewards: [],
@@ -65,7 +67,7 @@ export function addFighter(world: World, o: FighterOptions): Fighter {
   const f: Fighter = {
     id: world.nextId++, name: o.name, kart: createKart(o.at.x, o.at.z, o.at.yaw, o.at.y), contact: createEvents(),
     hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, manualRespawn: o.manualRespawn ?? false, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
-    flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], uses: 0, announced: false,
+    flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], catches: 0, uses: 0, announced: false,
     burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, rammedBy: 0, rammedAt: 0, stunts: createStuntLog(), kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
   };
   world.fighters.push(f);
@@ -82,6 +84,8 @@ export function equip(f: Fighter, weapon: WeaponId | null) {
 
 /** Returns a kart to play with full health and an empty slot. */
 export function spawnFighter(world: World, f: Fighter, at: Spawn, protection = 0) {
+  // Moved while still alive, it leaves its parcel behind.
+  dropParcels(world, f.id);
   // A boost cut short by a knockout or a reset does not carry on in the next life. It takes a fresh press. So does Q.
   const boostLock = Number(f.kart.boosting > 0 || f.kart.boostLock > 0);
   const { autoLevel } = f.kart;
@@ -168,7 +172,7 @@ function stepPickups(world: World, guess?: Fighter) {
 }
 
 /** Scratch for one tick: where each kart started it. */
-const from = new Map<number, From>();
+const from = new Map<number, Start>();
 
 /**
  * Advances everything by one tick. The same world and inputs always give the same result.
@@ -186,7 +190,7 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
     if (f.alive) {
       if (f.cooldown > 0) f.cooldown--;
       if (f.protection > 0) f.protection--;
-      from.set(f.id, { x: f.kart.x, z: f.kart.z });
+      from.set(f.id, { x: f.kart.x, y: f.kart.y, z: f.kart.z });
       const tier = driftTier(f.kart);
       const idle = !f.kart.burst;
       const { x, y, z } = f.kart;
@@ -211,6 +215,7 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
       if (authority && (f.manualRespawn ? asked : !f.respawn)) spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
     }
   }
+  if (authority) passParcels(world, from);
   stepContacts(world);
 
   for (const f of world.fighters) {
@@ -221,8 +226,9 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
   }
   stepFires(world);
   stepBurns(world);
-  stepProjectiles(world);
+  stepProjectiles(world, authority, guess);
   stepMines(world);
+  stepParcels(world);
   if (authority) {
     stepDodges(world);
     settleDamage(world);

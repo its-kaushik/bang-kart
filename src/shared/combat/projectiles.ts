@@ -1,9 +1,10 @@
-import type { KartState } from '../kart';
 import { floorAt, fallTo, hug, mineLift, slopeAt } from '../relief';
 import { SIM } from '../tuning';
-import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, ROCKET as R, ticks } from './config';
+import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, PARCEL, ROCKET as R, ticks } from './config';
+import { stepChappal } from './chappal';
 import { allied, explode, fighterById } from './damage';
-import { createHit, exposed, inBody, sweepCircle, sweepCover } from './sweep';
+import { stickParcel } from './parcels';
+import { createHit, exposed, meetKarts, meetsBody, sweepCircle, sweepCover } from './sweep';
 import type { Arena, Fighter, Mine, Projectile, World } from './types';
 import { ROCKET_LIFE, ROCKET_SAFE } from './weapons/rocket';
 import { throwGrenade } from './weapons/grenade';
@@ -12,13 +13,6 @@ const hit = createHit();
 const FUSE = ticks(G.fuse);
 const ARMED = ticks(L.armTime);
 const MINE_LIFE = ticks(L.life);
-
-/** When a shot meets a kart's hit volume this tick, from 0 to 1, or -1. Karts have already moved, so step them back to where they started it. */
-export function meetsBody(p: Projectile, k: KartState, radius: number): number {
-  const { dt } = SIM;
-  const t = sweepCircle(p.x - (k.x - k.vx * dt), p.z - (k.z - k.vz * dt), (p.vx - k.vx) * dt, (p.vz - k.vz) * dt, radius);
-  return t >= 0 && inBody(p.y + p.vy * dt * t, k.y - k.vy * dt * (1 - t)) ? t : -1;
-}
 
 /** Earliest kart met this tick, allowing for the kart's own movement. Returns its time or -1. */
 function sweepKarts(world: World, p: Projectile, radius: number, limit: number, found: { fighter: Fighter | null }) {
@@ -143,8 +137,33 @@ export function predictGrenade(arena: Arena, f: Fighter, path: { x: number; y: n
   return p;
 }
 
-export function stepProjectiles(world: World) {
-  world.projectiles = world.projectiles.filter((p) => (p.kind === 'rocket' ? stepRocket(world, p) : stepGrenade(world, p)));
+const PARCEL_LIFE = ticks(PARCEL.life);
+
+/** Flies like a rocket, and sticks to the first rival it meets. */
+function stepParcelShot(world: World, p: Projectile, authority: boolean): boolean {
+  const { blocked, end, go } = flyRocket(world.arena, p);
+  const [met] = meetKarts(world, p, COMBAT.hitRadius, end);
+  go(met ? met.t : end);
+  p.age++;
+  if (!met && !blocked && p.age < PARCEL_LIFE) return true;
+  const stuck = met && authority && stickParcel(world, p, met.fighter);
+  if (!stuck) {
+    const { id, owner, x, y, z } = p;
+    world.events.push({ type: 'parcelMiss', parcel: id, fighter: owner, reason: met ? 'refused' : blocked ? 'solid' : 'expired', x, y, z });
+  }
+  return false;
+}
+
+/** Without `authority`, only `guess` can be struck by their own chappal, and a parcel sticks to nobody. */
+export function stepProjectiles(world: World, authority = true, guess?: Fighter) {
+  world.projectiles = world.projectiles.filter((p) => {
+    switch (p.kind) {
+      case 'rocket': return stepRocket(world, p);
+      case 'grenade': return stepGrenade(world, p);
+      case 'chappal': return stepChappal(world, p, authority || p.owner === guess?.id);
+      case 'parcel': return stepParcelShot(world, p, authority);
+    }
+  });
 }
 
 /** Slides a pushed mine, stopping it against cover. */

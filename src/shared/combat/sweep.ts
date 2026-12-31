@@ -1,7 +1,10 @@
 import { segmentHitsBox, underside, type Box } from '../collision';
 import { inRamp } from '../relief';
+import type { KartState } from '../kart';
+import { SIM } from '../tuning';
 import { COMBAT } from './config';
-import type { Arena, Fighter } from './types';
+import { allied } from './damage';
+import type { Arena, Fighter, Projectile, World } from './types';
 
 export interface Hit {
   /** Fraction of the movement completed before contact. */
@@ -94,3 +97,22 @@ export const inBody = (height: number, y: number): boolean => height - y <= COMB
 /** True when no cover stands between a point and a kart's body. */
 export const exposed = (arena: Arena, x: number, y: number, z: number, f: Fighter): boolean =>
   clearLine(arena, x, y, z, f.kart.x, f.kart.y + COMBAT.bodyHeight, f.kart.z);
+
+/** When a shot meets a kart's hit volume this tick, from 0 to 1, or -1. Karts have already moved, so step them back to where they started it. */
+export function meetsBody(p: Projectile, k: KartState, radius: number): number {
+  const { dt } = SIM;
+  const t = sweepCircle(p.x - (k.x - k.vx * dt), p.z - (k.z - k.vz * dt), (p.vx - k.vx) * dt, (p.vz - k.vz) * dt, radius);
+  return t >= 0 && inBody(p.y + p.vy * dt * t, k.y - k.vy * dt * (1 - t)) ? t : -1;
+}
+
+/** Everyone a shot can touch this tick, first to last: rivals it meets by `limit`, with no cover in between. */
+export function meetKarts(world: World, p: Projectile, radius: number, limit: number): { fighter: Fighter; t: number }[] {
+  const met: { fighter: Fighter; t: number }[] = [];
+  for (const f of world.fighters) {
+    if (!f.alive || f.id === p.owner || allied(world, f, p.owner)) continue;
+    const t = meetsBody(p, f.kart, radius);
+    const go = t * SIM.dt;
+    if (t >= 0 && t <= limit && exposed(world.arena, p.x + p.vx * go, p.y + p.vy * go, p.z + p.vz * go, f)) met.push({ fighter: f, t });
+  }
+  return met.sort((a, b) => a.t - b.t || a.fighter.id - b.fighter.id);
+}

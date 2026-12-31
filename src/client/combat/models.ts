@@ -8,6 +8,8 @@ import type { WeaponId } from '../../shared/combat/config';
 import type { Graphics } from '../cel';
 import { Batch } from '../geometry';
 import { mattPaint } from '../kartView';
+import { mountedChappal, mountedParcel } from '../meme/shapes';
+import type { MemeWeapon } from '../meme/view';
 import { FONT } from '../textures';
 
 const QUARTER = Math.PI / 2;
@@ -63,7 +65,7 @@ function cricketBat() {
 }
 
 /** Kart-mounted models. Barrels point along +Z and each has its own outline at a glance. */
-const mounted: Record<WeaponId, () => Batch> = {
+const mounted: Record<WeaponId | MemeWeapon, () => Batch> = {
   rocket: () => {
     const b = new Batch();
     b.add(tube(0.23, 0.23, 0.95), 0x4c6fb8, 0, 0.12, 0);
@@ -131,6 +133,9 @@ const mounted: Record<WeaponId, () => Batch> = {
     b.box(STEEL, 0.07, 0.2, 0.07, 0, -0.06, 0.1);
     return b;
   },
+  // In flight, on a rival and in gold they are drawn by meme/.
+  chappal: () => mountedChappal(),
+  parcel: mountedParcel,
 };
 
 const solid = (graphics: Graphics, geometry: BufferGeometry) => {
@@ -152,8 +157,13 @@ export class WeaponModels {
     return g;
   }
 
-  mounted(id: WeaponId) {
+  mounted(id: WeaponId | MemeWeapon) {
     return solid(this.graphics, this.once(id, mounted[id]));
+  }
+
+  /** The chappal on its rack once it has turned to gold. */
+  goldenMount() {
+    return solid(this.graphics, this.once('goldenMount', () => mountedChappal(true)));
   }
 
   rocket() {

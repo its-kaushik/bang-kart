@@ -1,5 +1,7 @@
 import { clearLine, sweepCover, createHit } from '../combat/sweep';
-import { COMBAT, FLAMETHROWER, GRENADE, HORN, LANDMINE, MACHINE_GUN, ROCKET, ticks } from '../combat/config';
+import { catchTiming, sizeOf, thrownBy } from '../combat/chappal';
+import { CHAPPAL, COMBAT, FLAMETHROWER, GRENADE, HORN, LANDMINE, MACHINE_GUN, PARCEL, ROCKET, ticks } from '../combat/config';
+import { carriedBy } from '../combat/parcels';
 import type { CombatInput, Fighter, Projectile, World } from '../combat/types';
 import { NO_COMBAT_INPUT } from '../combat/world';
 import { forwardSpeed } from '../kart';
@@ -111,21 +113,28 @@ export class Bot {
     let fire = false;
     let goal: [number, number] | null = null;
     let aiming = false;
-    if (me.weapon && foe && rival && seen) {
+    // With a parcel on board it runs into whoever is nearest. It still uses what it has.
+    const hot = !!carriedBy(world, me.id);
+    /** Thrown, and on its way out or back. */
+    const away = me.weapon === 'chappal' && !me.ammo;
+    if ((me.weapon || hot) && foe && rival && seen) {
       const at = this.lead(me, seen);
-      const line = rival.clear && this.nav.straight(me.kart.x, me.kart.y, me.kart.z, at[0], at[1]);
+      const to = hot ? this.lead(me, seen, false) : at;
+      const line = rival.clear && this.nav.straight(me.kart.x, me.kart.y, me.kart.z, to[0], to[1]);
       if (line) {
-        goal = at;
-        aiming = true;
+        goal = to;
+        aiming = !hot;
       } else goal = this.chase(world, me, seen);
-      fire = this.shoot(world, me, foe, rival, seen, at);
+      fire = !!me.weapon && !away && this.shoot(world, me, foe, rival, seen, at);
     } else if (this.crate >= 0) {
       const p = world.pickups[this.crate];
       goal = Math.hypot(p.x - me.kart.x, p.z - me.kart.z) < 5 && this.nav.straight(me.kart.x, me.kart.y, me.kart.z, p.x, p.z) ? [p.x, p.z]
         : this.nav.ahead(this.here(me), this.nav.route(p.x, p.y, p.z), LOOK_AHEAD);
     }
     // A bat has three swings. Everything else that never found its moment makes room for something better.
-    if (me.weapon && world.tick - this.armedAt > ticks(me.weapon === 'shield' || me.weapon === 'horn' || me.weapon === 'bat' ? IDLE_PATIENCE : PATIENCE) && !(me.weapon === 'bat' && this.fired) && (me.weapon !== 'rocket' && me.weapon !== 'grenade' || this.roomToFire(world, me))) fire = true;
+    if (me.weapon && !away && world.tick - this.armedAt > ticks(me.weapon === 'shield' || me.weapon === 'horn' || me.weapon === 'bat' ? IDLE_PATIENCE : PATIENCE) && !(me.weapon === 'bat' && this.fired) && (me.weapon !== 'rocket' && me.weapon !== 'grenade' || this.roomToFire(world, me))) fire = true;
+
+    if (away) fire = this.catches(world, me);
 
     const danger = this.danger(world, me);
     if (danger?.fire) fire = true;
@@ -194,7 +203,8 @@ export class Bot {
     const { hunting } = this.huddle;
     this.target = 0;
     let least = Infinity;
-    if (me.weapon) {
+    const hot = carriedBy(world, me.id);
+    if (me.weapon || hot) {
       for (const f of world.fighters) {
         const r = this.rivals.get(f.id);
         if (f === me || !f.alive || !r?.seen || world.tick - r.seenAt > ticks(this.skill.memory)) continue;
@@ -203,7 +213,9 @@ export class Bot {
         for (const [bot, prey] of hunting) if (prey === f.id && bot !== me.id) crowd++;
         const worth = Math.hypot(s.x - kart.x, s.z - kart.z) + Math.abs(s.y - kart.y) * 5 + f.hp * 0.08
           // Spread out, rather than all going for the same player.
-          + crowd * 14 + (f.shield > 0 || f.protection > 0 ? 18 : 0) - (hunting.get(me.id) === f.id ? 7 : 0);
+          + crowd * 14 + (f.shield > 0 || f.protection > 0 ? 18 : 0) - (hunting.get(me.id) === f.id ? 7 : 0)
+          // Not one who cannot be given the parcel.
+          + (hot && (hot.barred === f.id || carriedBy(world, f.id)) ? 40 : 0);
         if (worth < least) [least, this.target] = [worth, f.id];
       }
     }
@@ -267,10 +279,11 @@ export class Bot {
 
   // Fighting
 
-  /** Where to point so that the shot and the rival arrive together, as far as this bot can tell. */
-  private lead(me: Fighter, seen: Seen): [number, number] {
+  /** Where to point so that the shot and the rival arrive together, as far as this bot can tell. Without `shot`, where the rival is. */
+  private lead(me: Fighter, seen: Seen, shot = true): [number, number] {
     const far = Math.hypot(seen.x - me.kart.x, seen.z - me.kart.z);
-    const flight = me.weapon === 'rocket' ? far / ROCKET.speed : me.weapon === 'grenade' ? GRENADE.fuse : 0;
+    const flight = !shot ? 0 : me.weapon === 'rocket' ? far / ROCKET.speed : me.weapon === 'grenade' ? GRENADE.fuse : me.weapon === 'parcel' ? far / PARCEL.speed
+      : me.weapon === 'chappal' ? far / (CHAPPAL.speed * sizeOf(me.catches) + Math.max(0, forwardSpeed(me.kart))) : 0;
     // What it knows is as old as its reaction time. It allows for that too, but not perfectly.
     const t = flight + this.skill.react * 0.85;
     return [seen.x + seen.vx * t, seen.z + seen.vz * t];
@@ -299,6 +312,8 @@ export class Bot {
     if (!rival.clear || seen.at < rival.clearAt || !level || foe.protection > 0) return false;
     switch (me.weapon) {
       case 'rocket': return far > ROCKET.blast.radius + 3 && far < 42 && off < trigger && this.roomToFire(world, me);
+      case 'parcel': return far < 42 && off < trigger && foe.shield === 0 && !carriedBy(world, foe.id);
+      case 'chappal': return far < CHAPPAL.range && off < trigger + Math.atan2(COMBAT.hitRadius, far);
       case 'machineGun': return far < MACHINE_GUN.range - 4 && off < trigger + Math.atan2(COMBAT.hitRadius, far);
       case 'flamethrower': return far < FLAMETHROWER.range + 0.8 && off < 0.42;
       case 'grenade': {
@@ -309,6 +324,13 @@ export class Bot {
       case 'bat': return far < 3 && off < 0.9;
       default: return false;
     }
+  }
+
+  /** Whether to press for its own chappal now. How often it is quick enough depends on how alert it is. */
+  private catches(world: World, me: Fighter): boolean {
+    const p = thrownBy(world, me);
+    const due = p && catchTiming(world, p);
+    return !!due?.open && due.ticks <= ticks(CHAPPAL.window / 2) && this.notices(p!.id);
   }
 
   private notices(id: number) {

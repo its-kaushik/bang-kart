@@ -25,9 +25,12 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Practice match against the dummies**: merged to `main` in PR #14 and combined with Build 05.5. Owner playtest pending. See the section below.
 - **Bots in online rooms**: merged to `main` in PR #16. Owner playtest pending. See the section below.
 - **Respawning on Space, and longer spawn protection**: built on `feature/press-to-respawn`. Owner playtest pending. Deploy client and server together. See the section below.
+- **Phase 3D.1, Legendary Chappal and Pass the Parcel**: integrated on `feature/phase-3d-01-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.2 and Build 06 are not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
+
+Playtest Phase 3D.1 with a friend. Judge whether people discover the catch, whether they can tell who has the bomb, whether a last-second pass feels earned on both screens, and whether a Golden Chappal can be batted at all over a slow line. Listen to the new sounds. Do not start 3D.2 before the owner asks.
 
 Playtest Build 05.5 with a friend. Judge whether 1.5 seconds of thrust is enough, whether a fourth repeat paying nothing reads as a rule or a bug, whether people hide in the palm fort, and whether landing on the double containers feels right. Do not start Build 06 before the owner asks.
 
@@ -52,6 +55,23 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3D.1, Legendary Chappal and Pass the Parcel (2026-12-31)
+
+Ten items, each 10% of crates. Practice keys: 1 to 8 as before, 9 chappal, minus parcel, 0 empties the slot. `PROTOCOL` is 10. Rules and events are in `phase-3d1/CONTRACT.md`, decisions in `RULES-HANDOFF.md`, looks and sounds in `HANDOFF.md`. All numbers are `CHAPPAL` and `PARCEL` in `combat/config.ts`.
+
+- **Chappal** (power 2, `chappal.wav`). 28 m/s on top of the kart's speed, out 14 m and back. One press in the last 0.25 s catches it, an earlier one on the way back spoils it. 30 damage, +10 a catch up to 70, 8% larger and faster each time up to 1.4x. The fifth catch makes gold: one throw, 100 damage, through everyone, harmless on return. A miss costs 20 health and the item. A blocked one is gone after 2.5 s.
+- **Bat or horn** turns it once, for the new owner's credit. It never comes back, and frees the thrower's slot. Gold stays gold, so it goes on through others until a wall or 2.5 s.
+- **Parcel** (power 3, `parcel.wav`). 42 m/s, sticks to the first rival, 8 s that never restart. Passed by a new contact at 2 m/s or more, not for 0.35 s after it moved, nor straight back before the two were 3 m apart. 100 to the carrier, grenade falloff to 6 m for the rest. The last to pass it gets the credit.
+- **Carrier drops out.** Up to 3 s changes nothing. Then the kart is taken off as usual and the parcel lies there with its fuse and credit. The rules branch had kept the kart on the track instead.
+
+Fixed at integration: that, the return arrow being hidden behind the practice panel, and the practice panel touching the help card at 1024x700 and 1280x756.
+
+Checked: type checks and build. Unit and network tests for the chappal, parcel, combat, weapons, bots, audio, rooms and reconnection. In a browser (`e2e/memeView.spec.ts`, `memeMatch.spec.ts`), on Depot 07 and on Bellshot Bay with 150 ms: five catches, gold batted back for a knockout, a miss, a parcel passed back with 20 and 11 ticks left, a third player joining mid-fuse, a drop and a return, seven bots, an outdated page, catching while boosting, drifting and flying, and the return arrow. `tests/net/memeDuel.test.ts` runs the two duels on both maps at 0 and 150 ms. Film of both screens: `phase-3d1/gameplay/chappal-parcel-live.mp4`.
+
+Not checked: the full regression run, feel, the sounds by ear, people on real networks, slower laptops.
+
+Known limits: over 150 ms a gold thrown from about 11 m shows on the other screen only as it arrives, so batting it takes a guess (rockets are the same). Action sounds are synthetic or reuse existing effects.
 
 ## Respawning on Space (2026-12-31)
 

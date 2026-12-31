@@ -13,6 +13,12 @@ import { SIM } from '../../shared/tuning';
 import type { Cue, Cues } from './cues';
 import { PRACTICE_MATCH, PracticeMatch } from './practiceMatch';
 
+/** For items that need more than one press to understand. */
+const HELP: Partial<Record<WeaponId, string>> = {
+  chappal: 'Space throws. Space again when the ring turns green',
+  parcel: 'Space fires it at a rival. If you get it, ram someone',
+};
+
 interface Setup {
   scene: Object3D;
   world: World;
@@ -72,7 +78,7 @@ export class PracticeTools {
     ITEM_IDS.forEach((id, i) => {
       const { name, power } = WEAPONS[id];
       // Number keys are handled with the rest of the development keys in main.ts.
-      const b = this.button(String(i + 1), name, () => this.take(id), false);
+      const b = this.button(i < 9 ? String(i + 1) : '-', name, () => this.take(id), false);
       if (power) b.className = 'special';
       this.items.set(id, b);
       items.append(b);
@@ -234,6 +240,9 @@ export class PracticeTools {
   /** Hands the player an item, or empties the slot. In a match, weapons come only from crates. */
   take(weapon: WeaponId | null) {
     if (this.s.player.alive && !this.refused()) equip(this.s.player, weapon);
+    else return;
+    const help = weapon && HELP[weapon];
+    if (help) this.say(help);
   }
 
   /** Orders and sparring do not mix: a dummy has one set of controls. */

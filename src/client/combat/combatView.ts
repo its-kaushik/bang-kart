@@ -28,6 +28,9 @@ import { SpeedLines } from '../drift/speedLines';
 import { Drifts } from '../drift/view';
 import { HeatFx, rattleOf } from '../heat/heatFx';
 import { readHeat, type HeatView } from '../heat/view';
+import type { ParcelScene } from '../meme/parcelFx';
+import { MemeShow } from '../meme/show';
+import { readMeme, readMemeNews } from '../meme/view';
 import { BoostPads } from '../pads/pads';
 import { readPads } from '../pads/view';
 import { RamFx } from '../ram/ramFx';
@@ -125,6 +128,8 @@ export class CombatView {
   private pads: BoostPads;
   private rams: RamFx;
   private heat: HeatFx;
+  private meme: MemeShow;
+  private memeScene: ParcelScene;
   private airs = new Airs();
   private air: AirFx;
   private mark: LandingMark;
@@ -154,6 +159,14 @@ export class CombatView {
     this.pads = new BoostPads(scene, this.flair, (x, y, z) => slopeAt(world.arena, x, y, z));
     this.rams = new RamFx(this.flair);
     this.heat = new HeatFx(this.flair);
+    this.meme = new MemeShow(scene, this.flair, hud.meme, (id) => fighterById(world, id)?.name ?? 'someone');
+    const here = (id: number) => !!fighterById(world, id)?.alive && this.views.has(id);
+    this.memeScene = {
+      get me() { return me.id; },
+      kart: (id) => (here(id) && this.shown.get(id)) || null,
+      mount: (id) => (here(id) ? this.views.get(id)!.kart.mount : null),
+      slope: (x, y, z) => slopeAt(world.arena, x, y, z),
+    };
     this.air = new AirFx(this.flair);
     this.mark = new LandingMark(scene);
     this.flight = new FlightFx(this.flair);
@@ -237,6 +250,7 @@ export class CombatView {
     this.drift.clear();
     this.rams.clear();
     this.heat.clear();
+    this.meme.clear();
     this.air.clear();
     this.airs.clear();
     this.mark.clear();
@@ -284,6 +298,7 @@ export class CombatView {
     if (!ids.length) return;
     for (const id of ids) this.ready.add(id);
     this.shows.clear();
+    this.meme.prepare(renderer, scene, this.chase.camera);
     this.flair.prepare(renderer, scene, this.chase.camera, ids, this.views.get(this.me.id)?.kart);
   }
 
@@ -297,6 +312,7 @@ export class CombatView {
     this.drifts.drop(id);
     this.rams.drop(id);
     this.heat.drop(id);
+    this.meme.drop(id);
     this.air.drop(id);
     this.airs.drop(id);
     this.flight.drop(id);
@@ -367,6 +383,7 @@ export class CombatView {
     this.drifts.clear();
     this.rams.clear();
     this.heat.clear();
+    this.meme.clear();
     this.air.clear();
     this.airs.clear();
     this.mark.clear();
@@ -467,6 +484,8 @@ export class CombatView {
     if (about.some((id) => !this.views.has(id as number))) return;
     const news = readNews(e);
     if (news) return this.flew(news);
+    const meme = readMemeNews(e, world);
+    if (meme) this.meme.play(meme, this.memeScene);
     switch (e.type) {
       case 'pickup': {
         const k = fighter(e.fighter).kart;
@@ -555,7 +574,8 @@ export class CombatView {
         if (e.speed > 3) fx.impact(e.x, e.y, e.z, 0.3, 0xffffff);
         break;
       case 'explosion':
-        fx.explosion(e.x, e.y, e.z, e.radius);
+        // The parcel has a blast of its own.
+        if (e.weapon !== 'parcel') fx.explosion(e.x, e.y, e.z, e.radius);
         this.rumble(e.x, e.y, e.z, 0.75);
         break;
       case 'mineExpired':
@@ -679,6 +699,7 @@ export class CombatView {
       // On the road there is nothing under the wheels but the road, whatever a correction is doing to the height.
       const { view: air, cue } = this.airs.update(dt, f.id, rules, rules.air ? shown.y - ground : 0, slopeAt(world.arena, shown.x, shown.y, shown.z), f.alive, from, alpha);
       view.kart.air = air;
+      view.gilding = this.meme.chappals.gilding(f.id);
       if (cue) {
         view.kart.airCue(cue);
         if (cue.kind === 'land' && f === this.me) {
@@ -714,15 +735,17 @@ export class CombatView {
     this.spot.update(dt, land ?? at, land && { ...flight!, above: LAND_RING, slope: slopeAt(world.arena, land.x, land.y - LAND_RING, land.z) }, world.arena);
     this.lines.update(dt, mine, this.flair.calm, aloft?.thrust ?? 0);
     this.pads.update(readPads(world), dt, this.chase.camera.position);
+    const back = (1 - alpha) * SIM.dt;
+    this.meme.update(dt, readMeme(world), back, this.memeScene);
     this.flair.update(dt, this.chase.camera.position);
     this.drift.frame(dt);
     this.rams.frame(dt);
     this.crates.update(world.pickups, dt, time);
 
-    const back = (1 - alpha) * SIM.dt;
     this.rockets.sync(world.projectiles.filter((p) => p.kind === 'rocket'));
     this.grenades.sync(world.projectiles.filter((p) => p.kind === 'grenade'));
     for (const p of world.projectiles) {
+      if (p.kind !== 'rocket' && p.kind !== 'grenade') continue;
       const mesh = (p.kind === 'rocket' ? this.rockets : this.grenades).used.get(p.id)!;
       mesh.position.set(p.x - p.vx * back, p.y - p.vy * back, p.z - p.vz * back);
       if (p.kind === 'rocket') {
@@ -781,6 +804,7 @@ export class CombatView {
     const { camera } = this.chase;
     const e = camera.matrixWorld.elements;
     this.shake.apply(camera, dt);
+    this.meme.frame(dt, readMeme(this.world), camera, this.me.id, this.me.alive);
     this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt, this.drifts.of(this.me.id), this.heatOf(this.me), !!this.inputs.get(this.me.id)?.boost, this.airs.of(this.me.id));
   }
 }

@@ -3,7 +3,7 @@ import { sameLevel } from '../../relief';
 import { SIM } from '../../tuning';
 import { BAT as B, COMBAT, ticks } from '../config';
 import { push } from '../damage';
-import { redirect } from '../deflect';
+import { canRedirect, redirect } from '../deflect';
 import { clearLine, exposed, sweepCircle, sweepCover } from '../sweep';
 import type { Fighter, Projectile, World } from '../types';
 import type { Weapon } from './weapon';
@@ -25,6 +25,7 @@ function incoming(world: World, f: Fighter): boolean {
 
 /** Returns one projectile if the bat meets it during this tick. */
 function returnShot(world: World, f: Fighter, p: Projectile) {
+  if (!canRedirect(p)) return;
   const { dt } = SIM;
   const k = f.kart;
   // The kart has already moved this tick and the shot has not, so step the kart back.
@@ -33,7 +34,7 @@ function returnShot(world: World, f: Fighter, p: Projectile) {
   const mx = (p.vx - k.vx) * dt;
   const mz = (p.vz - k.vz) * dt;
   const closing = rx * mx + rz * mz < 0;
-  if (!closing && (p.kind === 'rocket' || p.owner === f.id)) return;
+  if (!closing && (p.kind !== 'grenade' || p.owner === f.id)) return;
   const t = sweepCircle(rx, rz, mx, mz, B.reach);
   if (t < 0) return;
   if (Math.abs(wrapAngle(Math.atan2(rx + mx * t, rz + mz * t) - k.yaw)) > B.halfArc) return;
@@ -48,7 +49,8 @@ function returnShot(world: World, f: Fighter, p: Projectile) {
   // Ticks from contact to the middle of the swing. A shot met before the middle means the swing came late.
   const late = CENTRE - (f.swing - 1 + t);
   const perfect = Math.abs(late) <= PERFECT;
-  const arriving = Math.hypot(p.vx, p.vy, p.vz);
+  // A chappal coming back moves with its thrower, and may even hang still. It is sent off no slower than it was thrown.
+  const arriving = Math.max(Math.hypot(p.vx, p.vy, p.vz), p.chappal ? p.launch : 0);
   let speed = perfect ? Math.min(arriving * B.perfectBoost, p.launch * B.maxBoost) : arriving;
   if (p.kind === 'grenade') speed = Math.max(speed, B.minGrenadeSpeed);
   const loft = p.kind === 'grenade' ? B.grenadeLoft : 0;
@@ -57,7 +59,7 @@ function returnShot(world: World, f: Fighter, p: Projectile) {
   if (perfect && p.owner !== f.id) world.rewards.push({ fighter: f.id, reason: 'deflect' });
   redirect(p, f.id, Math.sin(k.yaw) * flat, Math.sin(loft) * speed, Math.cos(k.yaw) * flat);
   f.struck.push(p.id);
-  world.events.push({ type: 'batHit', fighter: f.id, target: p.kind, perfect, late: late / SIM.tickRate, x, y, z });
+  world.events.push({ type: 'batHit', fighter: f.id, target: p.kind, ...(p.chappal || p.kind === 'parcel' ? { shot: p.id } : {}), perfect, late: late / SIM.tickRate, x, y, z });
 }
 
 function knockKart(world: World, f: Fighter, other: Fighter) {

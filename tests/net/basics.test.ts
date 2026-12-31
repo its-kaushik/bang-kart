@@ -64,7 +64,8 @@ describe('shared network rules', () => {
   it('a decoded world carries on exactly like the original, to within rounding', () => {
     const world = createWorld(DEPOT_07, 5);
     const input = (id: number, t: number): CombatInput => ({ throttle: true, brake: false, steer: Math.sin(t / 20 + id) > 0 ? 1 : -1, handbrake: t % 50 < 10, fire: t % 9 < 5, boost: t % 70 < 40 });
-    ITEM_IDS.forEach((weapon, i) => equip(addFighter(world, { name: `f${i}`, at: DEPOT_07.spawns[i] }), weapon));
+    // More weapons than starting places, so the rest wait in the open.
+    ITEM_IDS.forEach((weapon, i) => equip(addFighter(world, { name: `f${i}`, at: DEPOT_07.spawns[i] ?? { x: -20 + (i - 8) * 15, z: 33, yaw: 0 } }), weapon));
     const inputs = new Map<number, CombatInput>();
     const bits = new Map<number, number>();
     const drive = (w: typeof world, t: number) => {
@@ -75,7 +76,7 @@ describe('shared network rules', () => {
     };
     for (let t = 1; t <= 90; t++) { drive(world, t); stepWorld(world, inputs, false); }
     const data = encodeWorld(world, bits);
-    expect(data.byteLength).toBeLessThan(1600);
+    expect(data.byteLength).toBeLessThan(200 * ITEM_IDS.length);
     const copy = createWorld(DEPOT_07, 999);
     const got = new Map<number, number>();
     decodeWorld(data, copy, got);

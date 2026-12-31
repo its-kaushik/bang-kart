@@ -1,10 +1,16 @@
+import { LEG } from './chappal';
 import type { Projectile } from './types';
+
+/** A chappal can be turned round once. After that it is on its last flight. */
+export const canRedirect = (p: Projectile) => p.chappal?.leg !== LEG.batted;
 
 /**
  * Turns a shot around and hands its credit to whoever did it.
- * A grenade keeps its fuse. A rocket has none, so its flight starts again, with the usual moment of safety.
+ * A grenade keeps its fuse. A rocket or a parcel has none, so its flight starts again, with the usual moment of safety.
+ * A chappal is lost to its thrower and flies on straight, and may now hit anyone but its new owner.
  */
 export function redirect(p: Projectile, owner: number, vx: number, vy: number, vz: number) {
   Object.assign(p, { owner, vx, vy, vz });
-  if (p.kind === 'rocket') p.age = 0;
+  if (p.kind !== 'grenade') p.age = 0;
+  if (p.chappal) Object.assign(p.chappal, { leg: LEG.batted, struck: [] });
 }

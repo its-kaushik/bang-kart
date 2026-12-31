@@ -5,7 +5,7 @@ import { BOOST, SIM } from '../tuning';
  * Every combat balance number lives here.
  * Units are metres, seconds, radians and hit points unless a name says otherwise.
  */
-export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn';
+export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel';
 
 /** Full damage inside `inner`, then a straight fall to zero at `radius`. */
 export interface Blast {
@@ -46,7 +46,7 @@ export const PICKUPS = {
   radius: 1.9,
   respawn: 5,
   /** Relative odds of each weapon. Zero keeps it out of crates. */
-  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1 } as Record<WeaponId, number>,
+  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1, chappal: 1, parcel: 1 } as Record<WeaponId, number>,
 } as const;
 
 /** Boost pads. `radius` is from the middle of the pad to the middle of the kart. `cooldown` is in seconds. */
@@ -196,6 +196,54 @@ export const HORN = {
   grenadeSpeed: 15,
   grenadeUp: 4,
   mineSpeed: 13,
+} as const;
+
+/** #2 Legendary Chappal. */
+export const CHAPPAL = {
+  /** Speed ahead of its thrower, so that it takes as long to come back however fast they drive. */
+  speed: 28,
+  /** How far it gets from its thrower's pace before it turns back. */
+  range: 14,
+  /** Its own size, for walls and karts. Grows with each catch, like its speed, up to `maxGrow` times. */
+  radius: 0.35,
+  grow: 0.08,
+  maxGrow: 1.4,
+  height: 0.75,
+  muzzle: 1.3,
+  damage: 30,
+  perCatch: 10,
+  maxDamage: 70,
+  /** Catches that turn it to gold, for one last throw through everybody. */
+  gold: 5,
+  goldDamage: 100,
+  /** A press this long before it arrives catches it. An earlier one on its way back is a miss. */
+  window: 0.25,
+  /** It never arrives sooner than this after turning, so one thrown at a near wall can still be caught. */
+  minReturn: 0.35,
+  /** From throw to fizzle, whatever is in its way. A batted one starts again. */
+  life: 2.5,
+  selfDamage: 20,
+  /** Pause between a catch and the next throw. */
+  rest: 0.2,
+} as const;
+
+/** #3 Pass the Parcel. */
+export const PARCEL = {
+  ammo: 1,
+  speed: ROCKET.speed,
+  life: ROCKET.life,
+  muzzle: ROCKET.muzzle,
+  /** From sticking to someone until it goes off. Passing it on changes nothing. */
+  fuse: 8,
+  /** It cannot be passed for this long after it has moved. */
+  lock: 0.35,
+  /** Slowest two karts must meet for it to be passed. */
+  closing: 2,
+  /** How far apart two karts must have been before it can go back the way it came, centre to centre. */
+  clear: 3,
+  /** To its carrier. Everyone else gets the blast. */
+  damage: 100,
+  blast: GRENADE.blast,
 } as const;
 
 /** Friction on a mine that has been pushed, in m/s². */

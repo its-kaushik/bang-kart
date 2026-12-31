@@ -12,6 +12,8 @@ import { DriftGauge } from '../drift/gauge';
 import type { DriftView } from '../drift/view';
 import { HeatGauge } from '../heat/gauge';
 import { readQuick, type HeatView } from '../heat/view';
+import { MemeHud } from '../meme/hud';
+import { readHeld } from '../meme/view';
 import { WEAPONS } from '../../shared/combat/weapons';
 import { SIM } from '../../shared/tuning';
 import { ICONS, NO_ICON } from './icons';
@@ -34,6 +36,8 @@ export class CombatHud {
   private heat = new HeatGauge();
   private air = new AirGauge();
   private stunts = new Stunts();
+  /** Everything about the chappal and the parcel. */
+  readonly meme = new MemeHud();
   /** Where the boost meter gets its numbers. Tests and previews may replace it. */
   boost: ReadBoost = readBoost;
   /** Whether low health is speeding up your fuel. Tests and previews may replace it too. */
@@ -53,7 +57,8 @@ export class CombatHud {
     this.find('.gear').append(this.meter.root);
     this.meter.root.append(this.rewards.root);
     this.gauge.root.append(this.heat.root, this.air.root);
-    this.root.append(this.gauge.root, this.stunts.root);
+    this.root.append(this.gauge.root, this.stunts.root, this.meme.root);
+    this.find('.count').after(this.meme.pips);
     this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
     this.root.hidden = false;
   }
@@ -135,6 +140,7 @@ export class CombatHud {
     this.air.reset();
     this.stunts.reset();
     this.meter.reset();
+    this.meme.reset();
   }
 
   /** `trying` is whether you hold the boost key, so that a locked boost can say why nothing happens. */
@@ -152,6 +158,10 @@ export class CombatHud {
       box.classList.toggle('low', hp <= 30);
     }
     this.weapon(f.weapon, f.ammo);
+    const chappal = readHeld(f);
+    this.meme.held(chappal);
+    // Its catches say more than "1 / 1".
+    if (this.changed('pips', String(!!chappal))) this.find('.count').hidden = !!chappal;
     const boost = this.boost(f);
     if (!f.alive) drift = heat = null;
     this.meter.update(boost && !f.alive ? { ...boost, power: 0, spent: false } : boost, drift, dt, heat, f.alive && this.quick(f));
