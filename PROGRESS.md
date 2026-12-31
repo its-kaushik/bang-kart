@@ -97,6 +97,7 @@ On `release/phase-3d-01-to-04`, with `main` merged in: a clean build from the fi
 
 - **The practice panel covered the top of the help card** on laptop screens, since sixteen items take two more rows. Its rows are closer, the smaller help cards start sooner, and the panel also closes itself when the window is made small later. The test covers 19 window sizes instead of 15.
 - Tests put right: the list of voice files is now all eleven, the garage trips get the time that spawn protection takes, and the bots of `trickMatch` find no crates in the test of two strikes at once, where one of them now and then fired a confusion or called a strike of its own.
+- `ramLines` failed once on GitHub: its kart drove in circles until it overheated, and in 1 of 16 tries here it crossed energy pads instead. It now drives at a wall, which took 6.00 s in 16 of 16.
 - `memeMatch` and `trickMatch` have tests that load source files, so those need `npm run dev`, not the built game. Keep a Mac awake during browser runs (`caffeinate -dimsu`): pages stop when it sleeps, and tests time out.
 
 Not checked: frame times, the sounds by ear, feel, people on real networks, other browsers.
