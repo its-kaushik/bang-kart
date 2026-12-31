@@ -5,6 +5,7 @@ import { MEME_SOUNDS } from './memeSounds';
 import { TRICK_SOUNDS } from './trickSounds';
 import { BRAWL_SOUNDS } from './brawlSounds';
 import { HUSTLE_SOUNDS } from './hustleSounds';
+import { UTHA_SOUNDS } from './uthaSounds';
 import { RATE } from './synth';
 import { place, RANGE, VoiceGate, type Ears } from './mix';
 import { BUSES, type Bus, type SettingsStore } from './settings';
@@ -25,7 +26,7 @@ export interface EffectShape {
 }
 
 const gameSounds: Record<string, GameSound> = GAME_SOUNDS;
-const builtSounds: Record<string, BuiltSound> = { ...MAP_SOUNDS, ...FLAIR_SOUNDS, ...MEME_SOUNDS, ...TRICK_SOUNDS, ...BRAWL_SOUNDS, ...HUSTLE_SOUNDS };
+const builtSounds: Record<string, BuiltSound> = { ...MAP_SOUNDS, ...FLAIR_SOUNDS, ...MEME_SOUNDS, ...TRICK_SOUNDS, ...BRAWL_SOUNDS, ...HUSTLE_SOUNDS, ...UTHA_SOUNDS };
 interface Loop { key: string; at: At; sound: Sound | null }
 
 const DUCK = 10 ** (-4 / 20);

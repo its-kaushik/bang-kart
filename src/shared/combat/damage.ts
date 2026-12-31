@@ -3,6 +3,7 @@ import { endFlight } from '../flight';
 import { endFlip } from '../jump';
 import { DRIFT } from '../tuning';
 import { dropTow } from './cable';
+import { dropLift } from './lift';
 import { COMBAT, MAARO, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
 import { exposed } from './sweep';
 import type { Fighter, PendingDamage, World } from './types';
@@ -129,6 +130,7 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   clearWeapon(f);
   clearBurn(f);
   dropTow(world, f);
+  dropLift(world, f, 'ko');
   f.control = null;
   // Knocking yourself out scores nothing.
   const scorer = attacker === f.id ? undefined : fighterById(world, attacker);

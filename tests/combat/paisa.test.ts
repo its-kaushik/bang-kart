@@ -393,7 +393,7 @@ describe.each([2, 4])('%i copies', (n) => {
 });
 
 it('covers every weapon there is to win', () => {
-  expect(PRIZES).toEqual(['rocket', 'machineGun', 'grenade', 'landmine', 'flamethrower', 'shield', 'bat', 'horn', 'chappal', 'parcel', 'controlUday', 'airstrike', 'tow', 'maaro', 'ruko']);
+  expect(PRIZES).toEqual(['rocket', 'machineGun', 'grenade', 'landmine', 'flamethrower', 'shield', 'bat', 'horn', 'chappal', 'parcel', 'controlUday', 'airstrike', 'tow', 'maaro', 'ruko', 'utha']);
 });
 
 it('practice rivals invest, keep two, use both, and send back what they catch', () => {

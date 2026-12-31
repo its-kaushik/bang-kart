@@ -1,8 +1,9 @@
 import { clearLine, sweepCover, createHit } from '../combat/sweep';
 import { dropHeight, HOLD as AIM_HOLD, isAiming, strikeOrder, threatTo, toLegal } from '../combat/airstrike';
 import { catchTiming, sizeOf, thrownBy } from '../combat/chappal';
-import { AIRSTRIKE, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, GRENADE, HORN, LANDMINE, MAARO, MACHINE_GUN, PARCEL, ROCKET, RUKO, TOW, ticks } from '../combat/config';
-import { holdsMaaro, holdsOffer, holdsRuko, throwsNow } from '../combat/hands';
+import { AIRSTRIKE, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, GRENADE, HORN, LANDMINE, MAARO, MACHINE_GUN, PARCEL, ROCKET, RUKO, TOW, UTHA, ticks } from '../combat/config';
+import { holdsMaaro, holdsOffer, holdsRuko, slamsNow, throwsNow } from '../combat/hands';
+import { liftLeft, liftOf, ownLift } from '../combat/lift';
 import { canCollect, isOffered, strikeWaits } from '../combat/paisa';
 import { carriedBy } from '../combat/parcels';
 import { catchable } from '../combat/ruko';
@@ -65,6 +66,9 @@ const RISK = 0.35;
 const ALONE = 16;
 /** Once it has begun, somebody has to come this near before it settles for two. */
 const CLOSE = 6;
+/** With this long left in its own lift, and somebody this near, it jumps again for a slam. */
+const AGAIN = 1.2;
+const NEARBY = 12;
 const hit = createHit();
 
 const bearing = (f: Fighter, x: number, z: number) => wrapAngle(Math.atan2(x - f.kart.x, z - f.kart.z) - f.kart.yaw);
@@ -129,8 +133,9 @@ export class Bot {
     const hot = !!carriedBy(world, me.id);
     /** Thrown, and on its way out or back. */
     const away = me.weapon === 'chappal' && !me.ammo;
-    /** Hook out or somebody on it, or taking hits in. */
-    const busy = (me.weapon === 'tow' && !me.ammo) || !!me.absorb || !!me.ruko || isOffered(me);
+    const lift = ownLift(world, me);
+    /** Hook out or somebody on it, a lift going on, or taking hits in. */
+    const busy = ((me.weapon === 'tow' || me.weapon === 'utha') && !me.ammo) || !!me.absorb || !!me.ruko || isOffered(me);
     if ((this.armed(me) || hot) && foe && rival && seen) {
       const at = this.lead(me, seen);
       const to = hot ? this.lead(me, seen, false) : at;
@@ -159,6 +164,7 @@ export class Bot {
     if (me.absorb) fire = holdsMaaro(world, me, seen && rival?.clear ? Math.hypot(seen.x - me.kart.x, seen.z - me.kart.z) : Infinity, seen ? Math.abs(bearing(me, seen.x, seen.z) + this.error) : Math.PI);
 
     if (me.ruko) fire = holdsRuko(world, me, seen && rival?.clear ? Math.hypot(seen.x - me.kart.x, seen.z - me.kart.z) : Infinity, foe && seen ? Math.abs(wrapAngle(bearing(me, ...this.lead(me, seen)) + this.error)) : Math.PI);
+    if (lift) fire = slamsNow(world, me, this.others(world, 0), this.skill.react * 0.85);
     // Nothing to wait for before the next crate.
     if (me.weapon === 'paisa') fire = me.ammo > 0 && !me.fireHeld;
 
@@ -180,7 +186,8 @@ export class Bot {
     // One press, on the ground. It comes down on its wheels by itself.
     // Its way of driving is no guide to where the bombs should go.
     const controls = { ...this.drive(world, me, goal, aiming && me.weapon !== 'airstrike', fire), ...(strike && { strike }) };
-    return danger?.jump && canJump(me.kart) && !me.kart.air ? { ...controls, jump: true, boost: false } : controls;
+    const again = !!lift && !lift.slam && !danger && liftLeft(world, lift) > AGAIN && !!seen && Math.hypot(seen.x - me.kart.x, seen.z - me.kart.z) < NEARBY;
+    return (danger?.jump || again) && canJump(me.kart) && !me.kart.air ? { ...controls, jump: true, boost: false } : controls;
   }
 
   /** Something in hand to fight with. An investment is not: it is out for a crate. */
@@ -263,6 +270,8 @@ export class Bot {
     this.target = 0;
     let least = Infinity;
     const hot = carriedBy(world, me.id);
+    // Without the caster everybody drops.
+    const caster = liftOf(world, me)?.owner;
     if (this.armed(me) || hot) {
       for (const f of world.fighters) {
         const r = this.rivals.get(f.id);
@@ -272,7 +281,7 @@ export class Bot {
         for (const [bot, prey] of hunting) if (prey === f.id && bot !== me.id) crowd++;
         const worth = Math.hypot(s.x - kart.x, s.z - kart.z) + Math.abs(s.y - kart.y) * 5 + f.hp * 0.08
           // Spread out, rather than all going for the same player.
-          + crowd * 14 + (f.shield > 0 || f.protection > 0 ? 18 : 0) - (hunting.get(me.id) === f.id ? 7 : 0)
+          + crowd * 14 + (f.shield > 0 || f.protection > 0 ? 18 : 0) - (hunting.get(me.id) === f.id ? 7 : 0) - (f.id === caster ? 20 : 0)
           // Not one who cannot be given the parcel.
           + (hot && (hot.barred === f.id || carriedBy(world, f.id)) ? 40 : 0);
         if (worth < least) [least, this.target] = [worth, f.id];
@@ -387,6 +396,7 @@ export class Bot {
       }
       case 'horn': return far < HORN.range * 0.6 && off < HORN.halfAngle * 0.7;
       case 'tow': return Math.max(far, Math.hypot(at[0] - kart.x, at[1] - kart.z)) < TOW.range * 0.8 && off < Math.min(trigger, Math.atan2(COMBAT.hitRadius, far)) && canHook(world, foe) && !towOf(world, me);
+      case 'utha': return far < UTHA.radius * 0.75 && !liftOf(world, me);
       case 'bat': return far < 3 && off < 0.9;
       default: return false;
     }
@@ -435,6 +445,24 @@ export class Bot {
     return away && { time, goal: away };
   }
 
+  /** Away from where a rival's slam is about to land, once it has seen the mark. */
+  private clearOut(world: World, me: Fighter): Answer | null {
+    for (const l of world.lifts) {
+      const { slam } = l;
+      if (!slam || l.owner === me.id || world.tick - slam.at < ticks(this.skill.react)) continue;
+      const { x, y, z, yaw } = me.kart;
+      const [dx, dz] = [x - slam.x, z - slam.z];
+      const far = Math.hypot(dx, dz);
+      if (Math.hypot(far, y - slam.y) > UTHA.slam.far + 1 || !this.notices(l.id)) continue;
+      const time = Math.max(0, slam.go - world.tick) / SIM.tickRate + 0.1;
+      if (me.weapon === 'shield') return { time, fire: true };
+      const [ux, uz] = far > 0.1 ? [dx / far, dz / far] : [Math.sin(yaw), Math.cos(yaw)];
+      const away = me.kart.air ? [x + ux * 8, z + uz * 8] as [number, number] : this.sidestep(me, ux, uz, 1, 8, 0) ?? this.sidestep(me, ux, uz, 1, 3, 7);
+      if (away) return { time, goal: away };
+    }
+    return null;
+  }
+
   /** Whether to press for its own chappal now. How often it is quick enough depends on how alert it is. */
   private catches(world: World, me: Fighter): boolean {
     const p = thrownBy(world, me);
@@ -462,6 +490,7 @@ export class Bot {
       consider(p.kind === 'grenade' ? this.grenade(me, p) : this.rocket(me, p));
     }
     consider(this.flee(world, me));
+    if (world.lifts.length) consider(this.clearOut(world, me));
     for (const m of world.mines) {
       const [dx, dz] = [m.x - x, m.z - z];
       const far = Math.hypot(dx, dz);
@@ -540,6 +569,7 @@ export class Bot {
     // Machine guns and flames are held. Everything else needs a fresh press.
     const press = fire && (me.weapon === 'machineGun' || me.weapon === 'flamethrower' || me.weapon === 'airstrike' || !!me.absorb || !!me.ruko || isOffered(me) || !this.fired);
     this.fired = press;
+    if (kart.air && liftOf(world, me)) return this.glide(me, goal, aiming, press, tick);
     // In the air there is nothing to steer with but the rocket, and it lands on its wheels by itself.
     if (kart.air) return { ...NO_COMBAT_INPUT, fire: press };
 
@@ -577,5 +607,21 @@ export class Bot {
       ...NO_COMBAT_INPUT, throttle: speed < top || this.boosting, brake: speed > Math.min(top + 4, circling ? Infinity : reach + 1) && !this.boosting, steer: this.steer,
       handbrake: wide > 1.1 && speed > 9 && !circling, boost: this.boosting, fire: press,
     };
+  }
+
+  /** Lifted, there is time to turn towards the goal and push that way. It keeps its nose level. */
+  private glide(me: Fighter, goal: [number, number] | null, aiming: boolean, fire: boolean, tick: number): CombatInput {
+    const { kart } = me;
+    if (!goal) return { ...NO_COMBAT_INPUT, fire };
+    const turn = wrapAngle(bearing(me, ...goal) + (aiming ? this.error : 0));
+    if (tick >= this.steerAt) {
+      const next = Math.abs(turn) < 0.07 ? 0 : turn > 0 ? -1 : 1;
+      if (next !== this.steer) [this.steer, this.steerAt] = [next, tick + HOLD];
+    } else if (this.steer && Math.sign(turn) !== -this.steer) this.steer = 0;
+    const [dx, dz] = [goal[0] - kart.x, goal[1] - kart.z];
+    const far = Math.hypot(dx, dz);
+    const closing = (kart.vx * dx + kart.vz * dz) / Math.max(0.1, far);
+    const boost = Math.abs(turn) < 0.4 && far > 3 && closing < far * 1.5 && kart.fuel > this.skill.reserve;
+    return { ...NO_COMBAT_INPUT, steer: this.steer, boost, fire };
   }
 }

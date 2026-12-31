@@ -42,6 +42,11 @@ import { looseMarks } from '../../shared/combat/airstrike';
 import { readHustle, readHustleNews } from '../hustle/link';
 import { HustleShow } from '../hustle/show';
 import type { HustleScene } from '../hustle/view';
+import { gravityAt } from '../../shared/combat/lift';
+import { slamLanding, slamSpot } from '../../shared/combat/slam';
+import { readUtha, readUthaNews } from '../utha/link';
+import { UthaShow } from '../utha/show';
+import { SLAM_FALL } from '../utha/view';
 import { RamFx } from '../ram/ramFx';
 import { severityOf, shakeOf } from '../ram/view';
 import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
@@ -142,6 +147,7 @@ export class CombatView {
   private tricks: TrickShow;
   private brawl: BrawlShow;
   private hustle: HustleShow;
+  private utha: UthaShow;
   private airs = new Airs();
   private air: AirFx;
   private mark: LandingMark;
@@ -186,6 +192,7 @@ export class CombatView {
     this.tricks = new TrickShow(scene, this.flair, hud.tricks, (id) => fighterById(world, id)?.name ?? 'someone', () => world.arena, (x, z) => isLegal(world.arena, x, z), (x, y, z) => slopeAt(world.arena, x, y, z));
     this.brawl = new BrawlShow(scene, this.flair, hud.brawl, (id) => fighterById(world, id)?.name ?? 'someone', (x, y, z, n) => this.rumble(x, y, z, n));
     this.hustle = new HustleShow(scene, this.flair, hud.hustle, (x, y, z) => slopeAt(world.arena, x, y, z), (x, y, z, n) => this.rumble(x, y, z, n));
+    this.utha = new UthaShow(scene, this.flair, hud.utha, (id) => fighterById(world, id)?.name ?? 'someone', () => world.arena, (x, y, z, n) => this.rumble(x, y, z, n));
     this.air = new AirFx(this.flair);
     this.mark = new LandingMark(scene);
     this.flight = new FlightFx(this.flair);
@@ -256,6 +263,10 @@ export class CombatView {
   /** What is on screen of Ruko Zara and Paisa Double, for tests. */
   get hustleStats() { return this.hustle.stats; }
 
+  /** What is on screen of Utha Le Re Baba, for tests. */
+  get uthaStats() { return this.utha.stats; }
+  get uthaDangers() { return this.utha.fx.dangers; }
+
   /** Matches the views to whoever is in the world now. */
   sync() {
     const { world, views } = this;
@@ -291,6 +302,7 @@ export class CombatView {
     this.tricks.clear(this.chase.camera);
     this.brawl.clear(this.memeScene);
     this.hustle.clear();
+    this.utha.clear();
     this.air.clear();
     this.airs.clear();
     this.mark.clear();
@@ -342,6 +354,7 @@ export class CombatView {
     this.tricks.prepare(renderer, scene, this.chase.camera);
     this.brawl.prepare(renderer, scene, this.chase.camera);
     this.hustle.prepare(renderer, scene, this.chase.camera);
+    this.utha.prepare(renderer, scene, this.chase.camera);
     this.flair.prepare(renderer, scene, this.chase.camera, ids, this.views.get(this.me.id)?.kart);
   }
 
@@ -430,6 +443,7 @@ export class CombatView {
     this.tricks.clear(this.chase.camera);
     this.brawl.clear(this.memeScene);
     this.hustle.clear();
+    this.utha.clear();
     this.air.clear();
     this.airs.clear();
     this.mark.clear();
@@ -538,6 +552,8 @@ export class CombatView {
     if (brawl) this.brawl.play(brawl, this.memeScene);
     const hustle = readHustleNews(e);
     if (hustle) this.hustle.play(hustle, this.memeScene);
+    const utha = readUthaNews(e);
+    if (utha) this.utha.play(utha, this.memeScene);
     switch (e.type) {
       case 'pickup': {
         const k = fighter(e.fighter).kart;
@@ -762,7 +778,8 @@ export class CombatView {
         view.kart.airCue(cue);
         if (cue.kind === 'land' && f === this.me) {
           this.chase.land(cue.fall);
-          this.shake.add(0.32 * landingForce(cue.fall) ** 2);
+          // A slam has a shake of its own.
+          if (cue.fall <= SLAM_FALL) this.shake.add(0.32 * landingForce(cue.fall) ** 2);
         }
       }
       view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time, { floor: this.floor, slope });
@@ -788,7 +805,9 @@ export class CombatView {
     const at = this.shown.get(this.me.id)!, aloft = flight?.up ? flight.flight ?? null : null;
     this.chase.flight = aloft && { thrust: aloft.thrust > 0, level: this.nose.set(0, 0, 1).applyQuaternion(aloft.attitude).z, tipped: aloft.attitude.angleTo(LEVEL), above: flight!.above };
     // Under thrust nobody can say where it ends, so there is only the ring straight below.
-    const land = aloft && !aloft.thrust ? landingSpot(at, flight!.above, this.floor) : null;
+    // The caster has a mark of its own for the slam. Everyone else who is held up comes down later, so further on.
+    const utha = readUtha(world, this.me.id, () => slamSpot(world.arena, this.me.kart), (id) => slamLanding(world, world.lifts.find((l) => l.id === id)!)), casting = utha.lifts.some((l) => l.fighter === this.me.id);
+    const land = aloft && !aloft.thrust && !casting ? landingSpot(at, flight!.above, this.floor, gravityAt(world, this.me, world.tick + 1)) : null;
     this.mark.update(dt, at, land ? null : flight, world.arena);
     this.spot.update(dt, land ?? at, land && { ...flight!, above: LAND_RING, slope: slopeAt(world.arena, land.x, land.y - LAND_RING, land.z) }, world.arena);
     this.lines.update(dt, mine, this.flair.calm, aloft?.thrust ?? 0);
@@ -798,6 +817,7 @@ export class CombatView {
     this.tricks.update(dt, readTricks(world, this.me), back, this.memeScene);
     this.brawl.update(dt, readBrawl(world, this.me), back, this.memeScene);
     this.hustle.update(dt, readHustle(world, looseMarks(world)), this.memeScene);
+    this.utha.update(dt, utha, this.memeScene);
     this.flair.update(dt, this.chase.camera.position);
     this.drift.frame(dt);
     this.rams.frame(dt);
@@ -870,6 +890,7 @@ export class CombatView {
     this.tricks.frame(dt, camera, this.memeScene);
     this.brawl.frame(dt, this.me.id);
     this.hustle.frame(dt, this.me.id);
+    this.utha.frame(dt, this.memeScene, Math.atan2(-e[8], -e[10]));
     this.meme.frame(dt, readMeme(this.world), camera, this.me.id, this.me.alive);
     this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt, this.drifts.of(this.me.id), this.heatOf(this.me), !!this.inputs.get(this.me.id)?.boost, this.airs.of(this.me.id));
   }

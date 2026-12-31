@@ -20,6 +20,8 @@ import { HustleHud } from '../hustle/hud';
 import { onOffer } from '../hustle/link';
 import type { HustleWeapon } from '../hustle/view';
 import { TrickHud } from '../tricks/hud';
+import { UthaHud } from '../utha/hud';
+import type { UthaWeapon } from '../utha/view';
 import { WEAPONS } from '../../shared/combat/weapons';
 import { SIM } from '../../shared/tuning';
 import { ICONS, NO_ICON } from './icons';
@@ -27,7 +29,7 @@ import { ICONS, NO_ICON } from './icons';
 const HIT_TIME = 0.9;
 
 /** Items that stay in the slot after their last round, until they are over. */
-const LASTING = new Set<string>(['tow', 'maaro', 'ruko', 'paisa'] satisfies (BrawlWeapon | HustleWeapon)[]);
+const LASTING = new Set<string>(['tow', 'maaro', 'ruko', 'paisa', 'utha'] satisfies (BrawlWeapon | HustleWeapon | UthaWeapon)[]);
 
 /** Temporary combat HUD. Reads the simulation and only touches the page when something changed. */
 export class CombatHud {
@@ -53,6 +55,8 @@ export class CombatHud {
   readonly brawl = new BrawlHud();
   /** The queue of caught shots, the gamble, and the copies left of a weapon. */
   readonly hustle = new HustleHud();
+  /** The lift: the caster's prompt, what the lifted have to do, and the way out of a slam. */
+  readonly utha = new UthaHud();
   /** Where the boost meter gets its numbers. Tests and previews may replace it. */
   boost: ReadBoost = readBoost;
   /** Whether low health is speeding up your fuel. Tests and previews may replace it too. */
@@ -74,7 +78,7 @@ export class CombatHud {
     this.gauge.root.append(this.heat.root, this.air.root);
     this.root.append(this.gauge.root, this.stunts.root, this.meme.root, this.tricks.root, this.brawl.root);
     // Under the tow's cards: a kart can be on a cable and have a queue of its own.
-    this.find('.brawl .cards').append(this.hustle.root);
+    this.find('.brawl .cards').append(this.utha.root, this.hustle.root);
     this.find('.weapon').append(this.hustle.badge);
     this.find('.count').after(this.meme.pips);
     this.hits = [...this.root.querySelectorAll<HTMLElement>('.hits i')].map((el) => ({ el, bearing: 0, left: 0 }));
@@ -162,6 +166,7 @@ export class CombatHud {
     this.tricks.reset();
     this.brawl.reset();
     this.hustle.reset();
+    this.utha.reset();
   }
 
   /** `trying` is whether you hold the boost key, so that a locked boost can say why nothing happens. */

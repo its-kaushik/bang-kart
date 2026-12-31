@@ -5,7 +5,7 @@ import { BOOST, SIM } from '../tuning';
  * Every combat balance number lives here.
  * Units are metres, seconds, radians and hit points unless a name says otherwise.
  */
-export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel' | 'controlUday' | 'airstrike' | 'tow' | 'maaro' | 'ruko' | 'paisa';
+export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel' | 'controlUday' | 'airstrike' | 'tow' | 'maaro' | 'ruko' | 'paisa' | 'utha';
 
 /** Full damage inside `inner`, then a straight fall to zero at `radius`. */
 export interface Blast {
@@ -46,7 +46,7 @@ export const PICKUPS = {
   radius: 1.9,
   respawn: 5,
   /** Relative odds of each weapon. Zero keeps it out of crates. */
-  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1, chappal: 1, parcel: 1, controlUday: 1, airstrike: 1, tow: 1, maaro: 1, ruko: 1, paisa: 1 } as Record<WeaponId, number>,
+  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1, chappal: 1, parcel: 1, controlUday: 1, airstrike: 1, tow: 1, maaro: 1, ruko: 1, paisa: 1, utha: 1 } as Record<WeaponId, number>,
 } as const;
 
 /** Boost pads. `radius` is from the middle of the pad to the middle of the kart. `cooldown` is in seconds. */
@@ -384,6 +384,38 @@ export const PAISA = {
   hold: 5,
   /** Shares of one draw, in this order. */
   odds: [['jackpot', 0.4], ['safe', 0.3], ['scammed', 0.2], ['bankrupt', 0.1]],
+} as const;
+
+/** #10 Utha Le Re Baba. */
+export const UTHA = {
+  ammo: 1,
+  /** Rivals this near are lifted too, from wheels to wheels in every direction, if nothing solid is in between. */
+  radius: 12,
+  duration: 4,
+  /** Share of ordinary gravity that is left, and how high that takes a kart from rest. */
+  gravity: 0.4,
+  rise: 3,
+  /** Pause before the next copy can be used, so that a press meant for the slam does not start another lift. */
+  rest: 0.5,
+  slam: {
+    /** Least clear height above the landing point. */
+    clearance: 0.6,
+    /** Hanging in the air with the marker locked, before the dive. */
+    warning: 0.35,
+    /** Speed downwards, and the most across, while hanging and diving. */
+    speed: 30,
+    across: 14,
+    /** A dive that has met nothing for this long is given up. The highest takes a third of a second. */
+    longest: 1,
+    direct: 100,
+    /** Out to `near` it costs `inner`, and from there out to `far` it costs `outer`. */
+    near: 4,
+    far: 8,
+    inner: 60,
+    outer: 30,
+    /** Speed outwards, at the middle and at `far`. */
+    shove: [13, 4],
+  },
 } as const;
 
 /** Friction on a mine that has been pushed, in m/s². */

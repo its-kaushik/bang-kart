@@ -7,6 +7,7 @@ import { HANDLING, SIM } from '../tuning';
 import { endTow, unhook } from './cable';
 import { COMBAT, MAX_KNOCK_SPEED, ROCKET, TOW as T, ticks } from './config';
 import { allied, fighterById, hurt } from './damage';
+import { gravityAt, stopSlam } from './lift';
 import type { Start } from './parcels';
 import { barRam } from './ram';
 import { clearLine, createHit, exposed, meetKarts, sweepCircle, sweepCover } from './sweep';
@@ -101,8 +102,9 @@ export interface FlingEnd { launch: Launch; end: 'landed' | 'solid' | 'spent'; s
  * spread evenly over that time, and changes nothing else. Null when either kart is gone.
  */
 export function flingPath(world: World, t: Tow, path: { x: number; y: number; z: number }[]): FlingEnd | null {
-  const [p, from] = [fighterById(world, t.owner)?.kart, fighterById(world, t.target)?.kart];
-  if (!p || !from) return null;
+  const [p, target] = [fighterById(world, t.owner)?.kart, fighterById(world, t.target)];
+  if (!p || !target) return null;
+  const from = target.kart;
   const l = launchOf(world.arena, p, from);
   const k = { ...from };
   launch(k, l);
@@ -114,7 +116,8 @@ export function flingPath(world: World, t: Tow, path: { x: number; y: number; z:
   };
   keep();
   while (n < WINDOW && end === 'spent') {
-    driveKart(k, NO_INPUT, world.arena, SIM.dt, ev);
+    // `n` is also how many ticks from now this one is.
+    driveKart(k, NO_INPUT, world.arena, SIM.dt, ev, undefined, false, false, gravityAt(world, target, world.tick + n));
     keep();
     if (ev.impact > CRASH) end = 'solid';
     else if (ev.landed) end = 'landed';
@@ -230,6 +233,7 @@ export function throwAsked(world: World) {
   for (const { t, l } of due) {
     const { target } = unhook(world, t);
     const k = target!.kart;
+    stopSlam(world, target!, 'thrown');
     launch(k, l);
     target!.flung = { tow: t.id, by: t.owner, until: world.tick + WINDOW };
     world.events.push({ type: 'towFling', tow: t.id, fighter: t.owner, target: t.target, x: k.x, y: k.y, z: k.z, vx: l.vx, vy: l.vy, vz: l.vz });

@@ -31,6 +31,11 @@ import { BrawlAudio } from './brawlAudio';
 import { looseMarks } from '../../shared/combat/airstrike';
 import { readHustle, readHustleNews } from '../hustle/link';
 import { HustleAudio } from './hustleAudio';
+import { groundBelow } from '../../shared/relief';
+import { slamSpot } from '../../shared/combat/slam';
+import { readUtha, readUthaNews } from '../utha/link';
+import { SLAM_FALL } from '../utha/view';
+import { UthaAudio } from './uthaAudio';
 import { HISS, RAM_CUES, REWARD_CUE, STRAIN, type RamCueId } from './ramSounds';
 
 /** Bat, horn and flamethrower come with voice lines, so CombatAudio plays them. */
@@ -73,6 +78,7 @@ export class GameAudio {
   private tricks = new TrickAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id), (tag, at) => this.audio.panEffect(tag, at));
   private brawl = new BrawlAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id));
   private hustle = new HustleAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id), undefined, (tag) => this.audio.stopEffect(tag));
+  private utha = new UthaAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id), undefined, (tag) => this.audio.stopEffect(tag));
 
   constructor(private audio: AudioManager, private world: World, private me: Fighter, private from: Source) {}
 
@@ -170,7 +176,7 @@ export class GameAudio {
     const force = cue.kind === 'land' ? landingForce(cue.fall) : 1;
     if (cue.kind === 'land' && force < LANDS.silent) return;
     if (f !== this.me && !this.due(`air ${cue.kind}`, GAP.air)) return;
-    if (cue.kind === 'land') this.airCue(force < LANDS.heavy ? 'landLight' : 'landHeavy', at, 0.35 + 0.65 * force);
+    if (cue.kind === 'land') this.airCue(force < LANDS.heavy ? 'landLight' : 'landHeavy', at, (0.35 + 0.65 * force) * (cue.fall > SLAM_FALL ? 0.4 : 1));
     else this.airCue(cue.kind === 'flip' ? FLIP_CUE[cue.flip] : cue.kind, at);
   }
 
@@ -243,6 +249,8 @@ export class GameAudio {
     if (brawl) this.brawl.play(brawl, (id) => this.at(id));
     const hustle = readHustleNews(e);
     if (hustle) this.hustle.play(hustle, (id) => this.at(id));
+    const utha = readUthaNews(e);
+    if (utha) this.utha.play(utha, (id) => this.at(id));
     switch (e.type) {
       case 'pickup': this.play('crate_pickup', this.at(e.fighter), { range: 18 }); break;
       case 'padTaken': this.padTaken(this.world.pads[e.pad].kind, e.fighter); break;
@@ -323,6 +331,7 @@ export class GameAudio {
     this.tricks.silence();
     this.brawl.silence();
     this.hustle.silence();
+    this.utha.silence();
     this.stopEngine('preview');
     this.rigs.clear();
     this.rockets.clear();
@@ -351,6 +360,8 @@ export class GameAudio {
     this.tricks.aim(readAim(this.me));
     this.brawl.frame(readBrawl(this.world, this.me), this.me.id, paused, (id) => this.at(id));
     this.hustle.frame(readHustle(this.world, looseMarks(this.world)), paused, (id) => this.at(id));
+    const { x, y, z } = this.me.kart;
+    this.utha.frame(readUtha(this.world, this.me.id, () => slamSpot(this.world.arena, this.me.kart)), this.me.id, paused, (id) => this.at(id), y - groundBelow(this.world.arena, x, y, z));
     if (!this.me.alive || this.me.hp > LOW_HP) {
       this.warnedLow = false;
     } else if (!paused && !this.warnedLow && this.me.hp > 0) {

@@ -12,6 +12,7 @@ import { equip, NO_COMBAT_INPUT, spawnFighter } from '../../shared/combat/world'
 import { SIM } from '../../shared/tuning';
 import type { Cue, Cues } from './cues';
 import { HUSTLE_HELP } from '../hustle/practice';
+import { UTHA_HELP } from '../utha/practice';
 import { PRACTICE_MATCH, PracticeMatch } from './practiceMatch';
 
 /** For items that need more than one press to understand. */
@@ -23,6 +24,7 @@ const HELP: Partial<Record<WeaponId, string>> = {
   tow: 'Space hooks a rival. Swing them, then Space again to fling',
   maaro: 'Space, get hit, then tap Space to burst or hold it to aim',
   ...HUSTLE_HELP,
+  ...UTHA_HELP,
 };
 
 interface Setup {

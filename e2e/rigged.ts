@@ -27,14 +27,18 @@ export async function rigged() {
     record.call(this, e);
   };
   const { advance } = Room.prototype;
+  /** Every kart after each turn of the server, for as long as somebody wants to know. */
+  const track: { tick: number; at: number; karts: { id: number; alive: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; air: number }[] }[] = [];
   Room.prototype.advance = function (now) {
     room = this;
     // Seeded before each tick, so that whatever else is drawn in between changes nothing.
     if (next && this.world) this.world.rng = seedOf(next);
     advance.call(this, now);
+    if (this.world && track.at(-1)?.tick !== this.world.tick) track.push({ tick: this.world.tick, at: Date.now(), karts: this.world.fighters.map(({ id, alive, kart: { x, y, z, vx, vy, vz, air } }) => ({ id, alive, x, y, z, vx, vy, vz, air })) });
+    if (track.length > 2000) track.splice(0, 1000);
   };
   return {
-    url: `http://localhost:${port}`, port, events,
+    url: `http://localhost:${port}`, port, events, track,
     of: <T extends CombatEvent['type']>(type: T) => events.filter((e) => e.type === type) as (Extract<CombatEvent, { type: T }> & { tick: number })[],
     world: () => room!.world!,
     /** What the next gambles come to. Null leaves it to chance again. */

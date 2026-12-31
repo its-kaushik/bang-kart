@@ -5,9 +5,10 @@ import { meetsKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
 import { clearStrikes, HOLD, isAiming, strikeOrder, toLegal } from './airstrike';
 import { catchTiming, sizeOf, thrownBy } from './chappal';
-import { AIRSTRIKE, BAT, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, HORN, PARCEL, ROCKET, TOW, ticks } from './config';
+import { AIRSTRIKE, BAT, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, HORN, PARCEL, ROCKET, TOW, UTHA, ticks } from './config';
 import { allied } from './damage';
-import { holdsMaaro, holdsOffer, holdsRuko, throwsNow } from './hands';
+import { holdsMaaro, holdsOffer, holdsRuko, slamsNow, throwsNow } from './hands';
+import { liftOf } from './lift';
 import { canCollect, isOffered, strikeWaits } from './paisa';
 import { carriedBy } from './parcels';
 import type { Dummy } from './practice';
@@ -316,7 +317,9 @@ export class Sparring {
     const direct = ready && seen && range < 38 && this.routes.straight(this.here(k), this.here(foe!.kart));
     const to = direct ? { x: foe!.kart.x + foe!.kart.vx * ahead, z: foe!.kart.z + foe!.kart.vz * ahead } : this.follow(k, goal, mind);
     const error = wrapAngle(Math.atan2(to.x - k.x, to.z - k.z) - k.yaw + (direct ? wander : 0));
-    const controls = { ...this.drive(k, error, away(k, to), direct && range < 9 && !hot, mind), fire };
+    // Lifted, it can only turn and push. The driving keys would tip its nose.
+    const controls = k.air && liftOf(world, f) ? { ...NO_COMBAT_INPUT, steer: clamp(-error * 3, -1, 1), boost: skill.boosts && Math.abs(error) < 0.4 && away(k, to) > 4 && k.fuel > 20, fire }
+      : { ...this.drive(k, error, away(k, to), direct && range < 9 && !hot, mind), fire };
     return f.weapon === 'airstrike' && !isOffered(f) ? { ...controls, ...this.bomb(f, mind, foe, range) } : controls;
   }
 
@@ -407,6 +410,7 @@ export class Sparring {
       const on = towOf(this.world, f);
       return on?.role === 'owner' && !f.fireHeld && throwsNow(this.world, on.tow, []);
     }
+    if (weapon === 'utha' && !f.ammo) return this.player.alive && slamsNow(this.world, f, [this.player.kart], skill.reaction);
     if (f.absorb) return holdsMaaro(this.world, f, seen ? range : Infinity, off);
     if (f.ruko) return holdsRuko(this.world, f, seen && !this.crowded(f, range) ? range : Infinity, off);
     // A shot at a protected player, or into the back of a friend, is wasted.
@@ -427,6 +431,7 @@ export class Sparring {
       case 'shield': good = this.incoming(f, 1) || (seen && range < 12 && f.hp < 70) || mind.carried > ticks(6); break;
       case 'bat': good = open && range < BAT.reach && off < BAT.halfArc; break;
       case 'tow': good = open && range < TOW.range * 0.85 && off < 0.08 && canHook(this.world, this.player) && !towOf(this.world, f); break;
+      case 'utha': good = open && range < UTHA.radius * 0.75 && !liftOf(this.world, f); break;
       case 'ruko': good = this.incoming(f, 0.6) || mind.carried > ticks(7); break;
       case 'maaro': good = this.incoming(f, 0.6) || (seen && range < 14 && f.hp < 80) || mind.carried > ticks(7); break;
     }

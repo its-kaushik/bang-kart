@@ -16,9 +16,9 @@ const CLAIM = 1500;
 /** Ticks without a snapshot before the clock stops and waits. */
 const STALL = SIM.tickRate;
 /** Shown on a guess, and then not again when the server confirms it. */
-const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop', 'towFling', 'maaroRelease', 'rukoCatch', 'rukoRelease', 'paisaBank']);
+const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop', 'towFling', 'maaroRelease', 'rukoCatch', 'rukoRelease', 'paisaBank', 'slamLock', 'slamDenied']);
 /** A correction can make the same moment come round a second time. These happen once, whatever the replay says. */
-const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop', 'towFling', 'maaroRelease', 'rukoCatch', 'rukoRelease', 'paisaBank']);
+const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop', 'towFling', 'maaroRelease', 'rukoCatch', 'rukoRelease', 'paisaBank', 'slamLock']);
 const REPLAY = 500;
 
 /** Whether two reports are of the same moment, allowing for a slightly different place. */
@@ -39,6 +39,7 @@ function same(a: CombatEvent, b: CombatEvent) {
   // The guess may have had one more or one less in it. Every shot is let go once.
   if (a.type === 'rukoRelease') return a.shots.some((id) => (b as typeof a).shots.includes(id));
   if (a.type === 'paisaBank') return a.investment === (b as typeof a).investment;
+  if (a.type === 'slamLock' || a.type === 'slamDenied') return a.use === (b as typeof a).use;
   // One with an id goes off once, however far apart the guess and the truth are.
   if (a.type === 'explosion' && (a.source || (b as typeof a).source)) return a.source === (b as typeof a).source;
   if (a.type === 'jump') return a.second === (b as typeof a).second;
@@ -285,7 +286,7 @@ export class Predictor {
     const shown = world.events.filter((e) => {
       switch (e.type) {
         case 'bounce': case 'bump': return true;
-        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'jump': case 'flip': case 'land': case 'batHit': case 'hornPush': case 'chappalCatch': case 'decoyPop': case 'towFling': case 'rukoCatch': case 'paisaBank':
+        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'jump': case 'flip': case 'land': case 'batHit': case 'hornPush': case 'chappalCatch': case 'decoyPop': case 'towFling': case 'rukoCatch': case 'paisaBank': case 'slamLock': case 'slamDenied':
           if (e.fighter !== me.id) return false;
           break;
         // How much is in it is for the server to say. With nothing yet, it may still turn out to be more than a puff.

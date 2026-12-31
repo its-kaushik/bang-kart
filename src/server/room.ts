@@ -4,6 +4,7 @@ import type { BotLevel } from '../shared/bots/skills';
 import { Squad } from '../shared/bots/squad';
 import { COMBAT } from '../shared/combat/config';
 import { dropTow, endTowOf } from '../shared/combat/cable';
+import { dropLift } from '../shared/combat/lift';
 import { fighterById, finishItem } from '../shared/combat/damage';
 import { isOffered } from '../shared/combat/paisa';
 import type { CombatEvent, CombatInput, Fighter, StrikeOrder, World } from '../shared/combat/types';
@@ -355,6 +356,7 @@ export class Room {
     // Off the track, nothing of theirs may go off later, and nobody stays tied to them.
     const said = this.world!.events.length;
     dropTow(this.world!, f);
+    dropLift(this.world!, f, 'lost');
     for (const e of this.world!.events.slice(said)) this.record(e);
     if (f.absorb || f.ruko || (f.weapon === 'tow' && !f.ammo)) this.endItem(f);
     f.alive = false;
@@ -451,11 +453,11 @@ export class Room {
   /** Whether what this player has in hand counts how long fire is held, or takes a second press for something else. */
   private timesFire(m: Member): boolean {
     const f = this.fighterOf(m);
-    return !!f && (f.weapon === 'maaro' || f.weapon === 'tow' || f.weapon === 'ruko' || f.weapon === 'paisa' || isOffered(f) || !!f.stack?.lock);
+    return !!f && (f.weapon === 'maaro' || f.weapon === 'tow' || f.weapon === 'ruko' || f.weapon === 'paisa' || f.weapon === 'utha' || isOffered(f) || !!f.stack?.lock);
   }
 
   /**
-   * Maaro, Ruko and a gamble count how long fire is held, a hook is thrown by a second press, and a further copy waits for the key to come up. For those, late news of the key still
+   * Maaro, Ruko and a gamble count how long fire is held, a hook is thrown and a slam called by a second press, and a further copy waits for the key to come up. For those, late news of the key still
    * settles whether it is down, and when that really changed. For everything else a late tap is all that matters.
    */
   private lateFire(m: Member, tick: number, b: number) {

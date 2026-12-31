@@ -31,6 +31,8 @@ describe('on the wire', () => {
       if (t % 4) continue;
       const copy = createWorld(DEPOT_07, 3);
       decodeWorld(encodeWorld(world, new Map()), copy, new Map());
+      // Not sent, and a crate on the way would hold something else in each.
+      for (const f of copy.fighters) f.collects = false;
       towed += world.tows.length;
       flung += Number(!!b.flung);
       on += Number(!!c.absorb);

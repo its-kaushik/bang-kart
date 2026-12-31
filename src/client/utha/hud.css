@@ -1,0 +1,40 @@
+/* Sits in the stack of cards under the top edge, whose cards, clocks and arrows are styled in brawl/hud.css. */
+#hud .utha { display: grid; gap: 9px; justify-items: center; }
+#hud .utha small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.1; }
+#hud .utha .cast { background: #ffc21c; color: #14172e; }
+#hud .utha .cast .main { min-width: 218px; }
+#hud .utha .cast strong { font-size: 24px; }
+#hud .utha .cast .left, #hud .utha .ride .left { stroke: #e88a08; }
+/* Grey with a dashed edge: there is nothing to press yet. */
+#hud .utha .cast[data-ask='low'] { background: #59607a; color: #fff; border-style: dashed; }
+#hud .utha .cast:is([data-ask='locked'], [data-ask='diving']) { background: #dc2a1c; color: #fff; }
+#hud .utha .late .left { stroke: #dc2a1c; }
+#hud .utha .late .clock b { color: #dc2a1c; }
+#hud .utha .ride { background: #6b4a08; color: #fff; }
+#hud .utha .ride strong { font-size: 20px; }
+#hud .utha .ride small { color: #ffe98a; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+#hud .utha .ride .way path { fill: #ffc21c; }
+#hud .utha .flee { background: #e8741a; color: #fff; }
+#hud .utha .flee strong { font-size: 27px; }
+#hud .utha .flee small { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+#hud .utha .flee.near { background: #dc2a1c; box-shadow: 0 4px 0 #14172e, 0 0 0 4px #ffd21c; }
+#hud .utha .flee .way path { fill: #ffe14a; }
+#hud .utha .end { display: block; padding: 5px 24px 5px; text-align: center; }
+#hud .utha .end b { display: block; font-size: 32px; line-height: 1.05; text-transform: uppercase; }
+#hud .utha .end.good { background: #1f9a50; color: #fff; }
+#hud .utha .end.bad { background: #59607a; color: #fff; }
+#hud .utha .pop { animation: hud-pop .3s; }
+#hud .utha .no { animation: utha-no .3s; }
+@keyframes utha-no { 25% { transform: translateX(-8px); } 60% { transform: translateX(7px); } 100% { transform: none; } }
+/* Practice puts its tips and warnings where these cards are. */
+body:has(#hud .utha .card:not([hidden])) #practice-warning { top: 176px; }
+#hud:has(.utha .card:not([hidden])) .tricks .danger { top: max(20%, 172px); }
+
+@media (max-width: 760px), (max-height: 520px) {
+  #hud .utha .cast .main { min-width: 150px; }
+  #hud .utha .cast strong, #hud .utha .ride strong { font-size: 15px; }
+  #hud .utha .flee strong { font-size: 18px; }
+  #hud .utha small { font-size: 11px; }
+  #hud .utha .end b { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { #hud .utha .card { animation: none !important; } }

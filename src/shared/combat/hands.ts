@@ -1,10 +1,11 @@
 import { wrapAngle } from '../math';
-import { RELIEF } from '../relief';
 import { HANDLING, SIM } from '../tuning';
-import { COMBAT, MAARO, TOW, ticks } from './config';
+import { COMBAT, MAARO, TOW, UTHA, ticks } from './config';
 import { fighterById } from './damage';
+import { gravityAt, liftLeft, ownLift } from './lift';
 import { aimsBlast, HOLD } from './maaro';
 import { HOLD as VOLLEY, SPENT } from './ruko';
+import { slamSpot } from './slam';
 import { launchOf, towLeft } from './tow';
 import type { Fighter, Tow, World } from './types';
 
@@ -21,8 +22,8 @@ export function throwsNow(world: World, t: Tow, rivals: Iterable<{ x: number; z:
   if (world.tick - t.at < ticks(TOW.reel)) return false;
   const l = launchOf(world.arena, a.kart, b.kart);
   const way = Math.atan2(l.vx, l.vz);
-  // Up to where it lands again on level ground.
-  const reach = (l.speed * 2 * TOW.fling.up) / RELIEF.gravity + HANDLING.radius * 2;
+  // Up to where it lands again on level ground, or can no longer hurt anybody.
+  const reach = l.speed * Math.min(TOW.fling.window, (2 * TOW.fling.up) / gravityAt(world, b, world.tick + 1)) + HANDLING.radius * 2;
   for (const r of rivals) {
     const [dx, dz] = [r.x - b.kart.x, r.z - b.kart.z];
     const far = Math.hypot(dx, dz);
@@ -55,3 +56,20 @@ export function holdsRuko(world: World, me: Fighter, far: number, off: number): 
 
 /** Whether to have fire down with a doubled prize on offer. Someone who does not `risk` it, or no longer, taps to keep two. */
 export const holdsOffer = (me: Fighter, risk: boolean): boolean => (risk ? me.stack!.held > 0 || !me.fireHeld : !me.stack!.held && !me.fireHeld);
+
+/** Whether to press for the slam now: with a rival about to be where it lands, or anywhere in its reach once time is nearly up. `lag` is how old the news of them is, in seconds. */
+export function slamsNow(world: World, me: Fighter, rivals: Iterable<{ x: number; y: number; z: number; vx: number; vz: number }>, lag: number): boolean {
+  const lift = ownLift(world, me);
+  if (!lift || lift.slam || me.fireHeld) return false;
+  const { near, far } = UTHA.slam;
+  const reach = liftLeft(world, lift) < 0.7 ? far * 0.8 : near * 0.7;
+  let spot: ReturnType<typeof slamSpot> | undefined;
+  for (const r of rivals) {
+    if (Math.hypot(r.x - me.kart.x, r.z - me.kart.z) > far * 3) continue;
+    spot ??= slamSpot(world.arena, me.kart);
+    if (!spot?.ready) return false;
+    const t = spot.ticks / SIM.tickRate + lag;
+    if (Math.hypot(r.x + r.vx * t - spot.x, r.y - spot.y, r.z + r.vz * t - spot.z) < reach) return true;
+  }
+  return false;
+}

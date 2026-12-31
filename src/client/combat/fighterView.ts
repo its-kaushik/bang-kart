@@ -210,13 +210,15 @@ export class FighterView {
 
     this.swung += dt;
     this.arc.update(this.swung / BAT.active);
-    if (f.weapon !== this.shown) {
+    // Once called, Utha is in the air rather than on the kart.
+    const held = f.weapon === 'utha' && !f.ammo ? null : f.weapon;
+    if (held !== this.shown) {
       if (this.shown) this.weapons[this.shown].visible = false;
-      this.shown = f.weapon;
+      this.shown = held;
       this.pop = 0;
       this.barrel = 0;
       this.swung = 9;
-      if (f.weapon) this.weapons[f.weapon].visible = true;
+      if (held) this.weapons[held].visible = true;
     }
     this.golden.visible = false;
     if (this.shown) {

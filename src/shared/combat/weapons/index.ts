@@ -15,9 +15,10 @@ import { rocket } from './rocket';
 import { ruko } from './ruko';
 import { shield } from './shield';
 import { tow } from './tow';
+import { utha } from './utha';
 import type { Weapon } from './weapon';
 
-export const WEAPONS: Readonly<Record<WeaponId, Weapon>> = { rocket, machineGun, grenade, landmine, flamethrower, shield, bat, horn, chappal, parcel, controlUday, airstrike, tow, maaro, ruko, paisa };
+export const WEAPONS: Readonly<Record<WeaponId, Weapon>> = { rocket, machineGun, grenade, landmine, flamethrower, shield, bat, horn, chappal, parcel, controlUday, airstrike, tow, maaro, ruko, paisa, utha };
 /** Everything, in the order of the development number keys, starting at 1. Snapshots number them the same way, so only ever add at the end. */
 export const ITEM_IDS = Object.keys(WEAPONS) as WeaponId[];
 /** What crates can hold. */

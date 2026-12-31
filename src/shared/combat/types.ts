@@ -71,6 +71,31 @@ export interface Tow {
   from: number;
 }
 
+/** Utha Le Re Baba: everyone it has lifted, for as long as gravity is reduced. After that, only for as long as its dive goes on. */
+export interface Lift {
+  id: number;
+  owner: number;
+  /** The world ticks on which it was called, and on which ordinary gravity is back. */
+  at: number;
+  until: number;
+  /** Who is in it, with the owner. Nobody joins later. */
+  members: number[];
+  slam: Slam | null;
+}
+
+/** A slam that can no longer be called off. */
+export interface Slam {
+  /** The world ticks on which it was locked, and on which hanging in the air ends. */
+  at: number;
+  go: number;
+  /** Where it should land. `y` is the surface. */
+  x: number;
+  y: number;
+  z: number;
+  /** The kart it has come down on, which is settled at the landing. 0 for nobody. */
+  struck: number;
+}
+
 /** A kart that was thrown off a cable, for as long as it can still hurt somebody. */
 export interface Fling { /** The cable it was thrown off. */ tow: number; by: number; /** The world tick on which that is over at the latest. */ until: number }
 
@@ -361,6 +386,10 @@ export type TowMiss = 'solid' | 'expired' | 'blocked' | 'immune' | 'busy' | 'swa
 /** Time was up, something solid `cut` it, it was `stretched` too far, a `shield` or a `horn` broke it, or either kart was `lost`: knocked out, reset or gone. */
 export type TowEnd = 'timeout' | 'cut' | 'stretched' | 'shield' | 'horn' | 'lost';
 
+/** The owner was knocked out (`ko`) or is gone (`lost`), it `landed` before the dive began, was `thrown` off a cable, or was `spent` without meeting anything. */
+export type SlamCancel = 'ko' | 'lost' | 'landed' | 'thrown' | 'spent';
+export type LiftEnd = 'timeout' | 'slam' | 'ko' | 'lost';
+
 /** What happened during one tick, for effects and the HUD. Never feeds back into the simulation. */
 export type CombatEvent =
   | { type: 'pickup'; pickup: number; fighter: number; weapon: WeaponId }
@@ -376,7 +405,7 @@ export type CombatEvent =
   | { type: 'flip'; fighter: number; flip: FlipKind; x: number; y: number; z: number }
   /** Wheels down on the floor, a deck or a roof, after a jump or a fall. `speed` is how fast it met the ground, in m/s. */
   | { type: 'land'; fighter: number; speed: number; x: number; y: number; z: number }
-  /** `shot` is the id of a thrown chappal, parcel, control shot or hook, of an airstrike, or of a use of Maaro, Ruko or Paisa. */
+  /** `shot` is the id of a thrown chappal, parcel, control shot or hook, of an airstrike, or of a use of Maaro, Ruko, Paisa or Utha. */
   | { type: 'fire'; fighter: number; weapon: WeaponId; shot?: number }
   /** One machine-gun round, from the muzzle to where it stopped. */
   | { type: 'shot'; fighter: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: 'kart' | 'solid' | 'none' }
@@ -430,6 +459,17 @@ export type CombatEvent =
   | { type: 'paisaResult'; investment: number; fighter: number; weapon: WeaponId; outcome: Outcome; copies: number }
   /** One copy is used up, and the next is in the slot. `copies` includes that one. */
   | { type: 'copyNext'; investment: number; fighter: number; weapon: WeaponId; copies: number }
+  /** Utha lifted these, with its owner. The place is the owner's. */
+  | { type: 'lift'; use: number; fighter: number; members: number[]; until: number; x: number; y: number; z: number }
+  /** A slam was asked for with no room below. Nothing is spent. */
+  | { type: 'slamDenied'; use: number; fighter: number; x: number; y: number; z: number }
+  /** A slam is certain now, and will land there. It hangs until the tick `go`. Followed by one `slamImpact` or `slamCancel`. */
+  | { type: 'slamLock'; use: number; fighter: number; go: number; x: number; y: number; z: number }
+  /** It landed. `target` is the kart it came down on, or 0. The harm comes as `damage` or `blocked`. */
+  | { type: 'slamImpact'; use: number; fighter: number; target: number; x: number; y: number; z: number }
+  | { type: 'slamCancel'; use: number; fighter: number; reason: SlamCancel; x: number; y: number; z: number }
+  /** Ordinary gravity for everyone who was still in it. Once per use. */
+  | { type: 'liftEnd'; use: number; fighter: number; reason: LiftEnd; members: number[]; x: number; y: number; z: number }
   | { type: 'mineExpired'; x: number; y: number; z: number }
   | { type: 'damage'; target: number; attacker: number; weapon: WeaponId; amount: number; x: number; z: number; burn: boolean }
   /** Damage stopped by a shield or spawn protection. */
@@ -493,6 +533,7 @@ export interface World {
   parcels: Parcel[];
   strikes: Strike[];
   tows: Tow[];
+  lifts: Lift[];
   fires: Fire[];
   pickups: Pickup[];
   pads: Pad[];

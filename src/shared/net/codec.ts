@@ -1,5 +1,5 @@
 import { COMBAT, type WeaponId } from '../combat/config';
-import type { Absorb, ChappalFlight, ControlEffect, Fighter, Fire, Fling, HeldKind, HeldShot, Mine, Parcel, Pickup, Projectile, RamPair, Ruko, ShotKind, Stack, Strike, Tow, World } from '../combat/types';
+import type { Absorb, ChappalFlight, ControlEffect, Fighter, Fire, Fling, HeldKind, HeldShot, Lift, Mine, Parcel, Pickup, Projectile, RamPair, Ruko, ShotKind, Slam, Stack, Strike, Tow, World } from '../combat/types';
 import { ITEM_IDS } from '../combat/weapons';
 import { AT_REST, endFlight } from '../flight';
 import { createEvents, createKart } from '../kart';
@@ -66,6 +66,8 @@ const STAGES: readonly Stack['stage'][] = ['armed', 'offer', 'kept'];
 const ABSORB: Fields<Absorb> = [['id', 'u32'], ['until', 'u32'], ['charge', 'f32'], ['held', 'u8']];
 const FLING: Fields<Fling> = [['tow', 'u32'], ['by', 'u32'], ['until', 'u32']];
 const TOW: Fields<Tow> = [['id', 'u32'], ['owner', 'u32'], ['target', 'u32'], ['at', 'u32'], ['until', 'u32'], ['from', 'f32']];
+const LIFT: Fields<Lift> = [['id', 'u32'], ['owner', 'u32'], ['at', 'u32'], ['until', 'u32']];
+const SLAM: Fields<Slam> = [['at', 'u32'], ['go', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['struck', 'u32']];
 const CONTROL: Fields<ControlEffect> = [['id', 'u32'], ['attacker', 'u32'], ['until', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['yaw', 'f32'], ['popped', 'u8']];
 const SHOT: Fields<Projectile> = [['id', 'u32'], ['owner', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['vx', 'f32'], ['vy', 'f32'], ['vz', 'f32'], ['age', 'u16'], ['launch', 'f32']];
 /** In the order of their numbers, so only ever add at the end. */
@@ -162,6 +164,14 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
   for (const s of world.strikes) write(w, STRIKE, s);
   w.put('u8', world.tows.length);
   for (const t of world.tows) write(w, TOW, t);
+  w.put('u8', world.lifts.length);
+  for (const l of world.lifts) {
+    write(w, LIFT, l);
+    w.put('u8', l.members.length);
+    for (const id of l.members) w.put('u32', id);
+    w.put('u8', Number(!!l.slam));
+    if (l.slam) write(w, SLAM, l.slam);
+  }
   w.put('u8', world.fires.length);
   for (const f of world.fires) write(w, FIRE, f);
   for (const p of world.pickups) {
@@ -269,6 +279,12 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
   });
   world.strikes = list(() => read(r, STRIKE, {} as Strike));
   world.tows = list(() => read(r, TOW, {} as Tow));
+  world.lifts = list(() => {
+    const l = read(r, LIFT, {} as Lift);
+    l.members = Array.from({ length: r.get('u8') }, () => r.get('u32'));
+    l.slam = r.get('u8') ? read(r, SLAM, {} as Slam) : null;
+    return l;
+  });
   world.fires = list(() => read(r, FIRE, {} as Fire));
   for (const p of world.pickups as Pickup[]) {
     p.wait = r.get('u16');

@@ -7,13 +7,14 @@ const HIGH = 2.2, FAR = 4, AHEAD = 2.4, STEP = 1 / 20;
 
 /**
  * Where a coasting kart comes down if nobody touches anything, or null when that is too close or too far off to matter.
+ * `gravity` is what pulls on this kart now, which is less while it is being held up.
  * `y` is the ground there plus LAND_RING. A picture for the driver, not a promise: walls and thrust change it.
  */
-export function landingSpot(k: { x: number; y: number; z: number; vx: number; vy: number; vz: number }, above: number, ground: (x: number, y: number, z: number) => number) {
+export function landingSpot(k: { x: number; y: number; z: number; vx: number; vy: number; vz: number }, above: number, ground: (x: number, y: number, z: number) => number, gravity: number = RELIEF.gravity) {
   if (above < HIGH) return null;
   let { x, y, z, vy } = k;
   for (let t = 0; t < AHEAD; t += STEP) {
-    vy -= RELIEF.gravity * STEP;
+    vy -= gravity * STEP;
     const next = y + vy * STEP, floor = ground(x + k.vx * STEP, y, z + k.vz * STEP);
     if (next <= floor) {
       const share = Math.min(1, Math.max(0, (y - floor) / Math.max(1e-3, y - next)));

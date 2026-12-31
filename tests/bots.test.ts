@@ -466,8 +466,68 @@ describe('Ruko and Paisa Double', () => {
     expect(seen.armed).toBeGreaterThanOrEqual(48);
     expect(seen.prizes).toBeGreaterThan(seen.armed / 2);
     expect(seen.banked).toBeGreaterThan(seen.drawn);
-    expect(seen.drawn).toBeGreaterThan(3);
+    // Rivals call most of them off here, so this only shows that it happens in real play. How often and when is settled below.
+    expect(seen.drawn).toBeGreaterThan(0);
     expect(seen.next).toBeGreaterThan(seen.prizes / 3);
     expect(seen.stuck).toBe(0);
+  });
+
+  /** One bot that has just been offered two rockets, on the north straight. `dice` is what it draws for its own decisions. */
+  const offered = (dice: () => number, foeAt: number | null = null) => {
+    const w = createWorld(DEPOT_07, 1);
+    const me = addFighter(w, { name: 'Bot', at: { x: -20, z: 33, yaw: Math.PI / 2 }, collects: false });
+    const foe = foeAt === null ? null : addFighter(w, { name: 'Foe', at: { x: -20 + foeAt, z: 33, yaw: 0 }, collects: false });
+    equip(me, 'rocket');
+    me.stack = { id: 900, stage: 'offer', copies: 2, full: me.ammo, held: 0, lock: false };
+    const bot = new Bot(me.id, navOf(DEPOT_07), SKILLS.hard, { hunting: new Map(), searchedAt: -1 }, dice);
+    const seen: string[] = [];
+    const step = (n: number, each: () => void = () => undefined) => {
+      for (let t = 0; t < n; t++) {
+        each();
+        stepWorld(w, new Map([[me.id, bot.step(w)]]));
+        for (const e of w.events) if (e.type === 'paisaResult' || e.type === 'paisaBank') seen.push(e.type);
+      }
+    };
+    return { w, me, foe, bot, seen, step };
+  };
+
+  it('a willing bot with nobody near holds on to the draw, and an unwilling one keeps two at once', () => {
+    const bold = offered(() => 0.2);
+    bold.step(320);
+    expect(bold.seen).toEqual(['paisaResult']);
+    const careful = offered(() => 0.6);
+    careful.step(30);
+    expect(careful.seen).toEqual(['paisaBank']);
+    expect(careful.me).toMatchObject({ weapon: 'rocket', stack: { stage: 'kept', copies: 2 } });
+  });
+
+  it('it does not start with a rival near, and settles for two when one comes right up to it', () => {
+    const watched = offered(() => 0.2, 10);
+    // Long enough to have seen them, and short of the draw.
+    watched.step(60);
+    expect(watched.seen).toEqual(['paisaBank']);
+    const rushed = offered(() => 0.2, 45);
+    rushed.step(120);
+    expect([rushed.seen, rushed.me.stack!.held > 60]).toEqual([[], true]);
+    rushed.step(60, () => { Object.assign(rushed.foe!.kart, { x: rushed.me.kart.x + 4, z: rushed.me.kart.z }); });
+    expect(rushed.seen).toEqual(['paisaBank']);
+  });
+
+  it('left alone it risks about a third of its offers', () => {
+    const dice = random(4), { w, me, bot } = offered(dice);
+    let risked = 0;
+    const N = 1000;
+    for (let i = 0; i < N; i++) {
+      Object.assign(me.stack!, { id: 1000 + i, held: 0 });
+      me.fireHeld = false;
+      w.tick++;
+      // Unwilling, it taps too, and lets go again. Only a willing one still has the key down with the hold begun.
+      bot.step(w);
+      me.stack!.held = 10;
+      me.fireHeld = true;
+      if (bot.step(w).fire) risked++;
+    }
+    // Four standard deviations either side of 0.35.
+    expect(Math.abs(risked / N - 0.35)).toBeLessThan(0.061);
   });
 });
