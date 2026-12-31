@@ -1,6 +1,6 @@
 import type { Scene, WebGLRenderer } from 'three';
 import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Object3D, Quaternion, ShaderMaterial, SphereGeometry, Color, Vector3 } from 'three';
-import { BAT, FLAMETHROWER, GRENADE, HORN, LANDMINE, ticks } from '../../shared/combat/config';
+import { BAT, FLAMETHROWER, GRENADE, HORN, LANDMINE, ROCKET, ticks } from '../../shared/combat/config';
 import { isLegal } from '../../shared/combat/airstrike';
 import { fighterById } from '../../shared/combat/damage';
 import { predictGrenade } from '../../shared/combat/projectiles';
@@ -9,6 +9,7 @@ import type { CombatEvent, CombatInput, Fighter, World } from '../../shared/comb
 import { WEAPONS } from '../../shared/combat/weapons';
 import { flameAngle } from '../../shared/combat/weapons/flamethrower';
 import type { KartState } from '../../shared/kart';
+import { BELLSHOT_BAY, inTide } from '../../shared/arenas/bellshot/layout';
 import { groundBelow, slopeAt } from '../../shared/relief';
 import type { Look } from '../../shared/net/looks';
 import { clamp, damp, lerp } from '../../shared/math';
@@ -47,6 +48,13 @@ import { slamLanding, slamSpot } from '../../shared/combat/slam';
 import { readUtha, readUthaNews } from '../utha/link';
 import { UthaShow } from '../utha/show';
 import { SLAM_FALL } from '../utha/view';
+import { trade } from '../trade';
+import { Company, Wardrobe } from '../decoys/company';
+import { asLatch, asStrike, readDecoyNews, readDecoys, withFakeParcels, withFakeTows, type RulesWorld as DecoyWorld } from '../decoys/link';
+import { DecoyShow } from '../decoys/show';
+import { isDouble, type DecoyView } from '../decoys/view';
+import { readStealth, readStealthNews } from '../stealth/link';
+import { StealthShow } from '../stealth/show';
 import { RamFx } from '../ram/ramFx';
 import { severityOf, shakeOf } from '../ram/view';
 import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
@@ -148,6 +156,16 @@ export class CombatView {
   private brawl: BrawlShow;
   private hustle: HustleShow;
   private utha: UthaShow;
+  private stealth: StealthShow;
+  private decoys: DecoyShow;
+  /** The doubles, dressed up as fighters under negative numbers, so that every map here can hold them. */
+  private company = new Company();
+  private wardrobe: Wardrobe;
+  /** Views of doubles that have just been knocked out for show. */
+  private faked = new Map<number, FighterView>();
+  private troupes: DecoyView = { troupes: [], pick: null, fakes: [] };
+  /** The sounds of two bodies have to change drivers along with the pictures. */
+  onTrade: (a: number, b: number) => void = () => undefined;
   private airs = new Airs();
   private air: AirFx;
   private mark: LandingMark;
@@ -173,26 +191,33 @@ export class CombatView {
     const models = this.models = new WeaponModels(graphics);
     this.flair = new FlairKit(scene, graphics);
     this.drift = new DriftFx(scene, this.flair);
+    // The bay, apart from the ship and the shallows.
+    this.drift.sand = (x, y, z) => this.world.arena.map === BELLSHOT_BAY && y < 0.5 && !inTide(x, z);
     this.lines = new SpeedLines(scene);
     this.pads = new BoostPads(scene, this.flair, (x, y, z) => slopeAt(world.arena, x, y, z));
     this.rams = new RamFx(this.flair);
     this.heat = new HeatFx(this.flair);
-    this.meme = new MemeShow(scene, this.flair, hud.meme, (id) => fighterById(world, id)?.name ?? 'someone');
-    const here = (id: number) => !!fighterById(world, id)?.alive && this.views.has(id);
+    const name = (id: number) => fighterById(world, this.company.ownerOf(id) ?? id)?.name ?? 'someone';
+    this.meme = new MemeShow(scene, this.flair, hud.meme, name);
+    const here = (id: number) => (isDouble(id) || !!fighterById(world, id)?.alive) && this.views.has(id);
     this.memeScene = {
       get me() { return me.id; },
       kart: (id) => (here(id) && this.shown.get(id)) || null,
       mount: (id) => (here(id) ? this.views.get(id)!.kart.mount : null),
       slope: (x, y, z) => slopeAt(world.arena, x, y, z),
-      everyone: () => world.fighters.filter((f) => f.alive).map((f) => f.id),
+      // For marks from above: nobody hidden, and every double.
+      everyone: () => this.actors.filter((f) => f.alive && !this.stealth.veils.has(f.id)).map((f) => f.id),
       body: (id) => (here(id) ? this.views.get(id)!.kart : null),
-      flying: (id) => !!fighterById(world, id)?.kart.air,
+      flying: (id) => !!(this.company.find(id) ?? fighterById(world, id))?.kart.air,
       last: (id) => this.shown.get(id) ?? null,
     };
-    this.tricks = new TrickShow(scene, this.flair, hud.tricks, (id) => fighterById(world, id)?.name ?? 'someone', () => world.arena, (x, z) => isLegal(world.arena, x, z), (x, y, z) => slopeAt(world.arena, x, y, z));
-    this.brawl = new BrawlShow(scene, this.flair, hud.brawl, (id) => fighterById(world, id)?.name ?? 'someone', (x, y, z, n) => this.rumble(x, y, z, n));
+    this.tricks = new TrickShow(scene, this.flair, hud.tricks, name, () => world.arena, (x, z) => isLegal(world.arena, x, z), (x, y, z) => slopeAt(world.arena, x, y, z));
+    this.brawl = new BrawlShow(scene, this.flair, hud.brawl, name, (x, y, z, n) => this.rumble(x, y, z, n));
     this.hustle = new HustleShow(scene, this.flair, hud.hustle, (x, y, z) => slopeAt(world.arena, x, y, z), (x, y, z, n) => this.rumble(x, y, z, n));
-    this.utha = new UthaShow(scene, this.flair, hud.utha, (id) => fighterById(world, id)?.name ?? 'someone', () => world.arena, (x, y, z, n) => this.rumble(x, y, z, n));
+    this.utha = new UthaShow(scene, this.flair, hud.utha, name, () => world.arena, (x, y, z, n) => this.rumble(x, y, z, n));
+    this.stealth = new StealthShow(scene, this.flair, hud.stealth, name, (x, y, z, n) => this.rumble(x, y, z, n));
+    this.decoys = new DecoyShow(this.flair, hud.decoys, name, { fake: (key) => this.fake(key), reveal: (key) => this.unfake(key) });
+    this.wardrobe = new Wardrobe((paint, accent) => new FighterView(scene, graphics, models, paint, accent, true));
     this.air = new AirFx(this.flair);
     this.mark = new LandingMark(scene);
     this.flight = new FlightFx(this.flair);
@@ -267,11 +292,106 @@ export class CombatView {
   get uthaStats() { return this.utha.stats; }
   get uthaDangers() { return this.utha.fx.dangers; }
 
+  /** What is on screen of Mr. India and Teen Guna Lagaan, for tests. */
+  get stealthStats() { return this.stealth.stats; }
+  get decoyStats() { return { ...this.decoys.stats, built: this.wardrobe.made }; }
+
+  /** Where every kart and every double is drawn, and what it shows, for tests. Doubles have negative numbers. */
+  /** Pieces of tyre mark on the ground, of every kart. For the tests. */
+  get tyreMarks() { return this.drift.marks.size; }
+  bodiesOn() { return this.actors.flatMap((f) => { const k = this.shown.get(f.id), m = this.company.mask(f.id); return k ? { id: f.id, x: k.x, y: k.y, z: k.z, v: Math.hypot(f.kart.vx, f.kart.vz), hp: m?.hp ?? f.hp, hidden: this.hides(f.id), veil: this.stealth.veils.of(f.id)?.look ?? null, wears: this.views.get(f.id)?.kart.look ?? null } : []; }); }
+
+  /** Everyone who is drawn as a kart: the fighters, then the doubles. */
+  private get actors(): readonly Fighter[] { return this.company.doubles.length ? [...this.world.fighters, ...this.company.doubles] : this.world.fighters; }
+  /** The doubles as fighters under negative numbers, for the sounds. */
+  get doubles(): readonly Fighter[] { return this.company.doubles; }
+  /** The doubles that carry a name, for `MatchHud.tag`. */
+  get tagged() { return this.company.doubles.map((f) => ({ key: f.id, fighter: this.company.ownerOf(f.id)!, kart: this.shown.get(f.id)! })); }
+  /** Whether this kart is hidden from the player, for names, arrows and anything else that points at karts. */
+  hides(id: number) { return this.stealth.veils.has(id); }
+
+  /** Doubles that are gone, and still have a view. */
+  private leaving: number[] = [];
+  /** Brings the doubles in line with the world. Those that are gone keep their view until `dismiss`, for the news about them. */
+  private muster() {
+    this.troupes = readDecoys(this.world as DecoyWorld, this.me);
+    const { came, gone, traded } = this.company.step(this.troupes, (id) => fighterById(this.world, id));
+    for (const [a, b] of traded) {
+      for (const map of [this.views, this.previous, this.shown, this.leans, this.trails, this.flights] as Map<number, unknown>[]) trade(map, a, b);
+      for (const fx of [this.drift, this.drifts, this.rams, this.heat, this.air, this.airs, this.flight]) fx.trade(a, b);
+      // The colour and the bar go with the driver.
+      for (const id of [a, b]) this.views.get(id)!.showBar = !this.owned(id);
+      this.onTrade(a, b);
+      if (a !== this.me.id) continue;
+      const k = this.me.kart, from = this.shown.get(b)!;
+      this.decoys.glide.begin(this.chase.camera, this.calm.matches, Math.hypot(k.x - from.x, k.z - from.z));
+      this.chase.snap(k);
+    }
+    for (const f of came) {
+      const owner = this.company.ownerOf(f.id)!, like = this.views.get(owner);
+      if (!like) continue;
+      const view = this.wardrobe.take(like.paint, like.accent);
+      view.kart.setLook(like.kart.look);
+      view.respawn(f.kart);
+      view.like(like);
+      view.showBar = !this.owned(f.id);
+      this.views.set(f.id, view);
+      this.previous.set(f.id, { ...f.kart });
+      this.shown.set(f.id, { ...f.kart });
+      this.leans.set(f.id, this.slopeOf(f.kart));
+    }
+    this.leaving.push(...gone);
+  }
+  /** The player, or a double of theirs. */
+  private owned(id: number) { return id === this.me.id || this.company.ownerOf(id) === this.me.id; }
+  private dismiss(gone: readonly number[], seen: boolean) {
+    for (const key of gone) {
+      const view = this.views.get(key), at = this.shown.get(key);
+      if (seen && at && !this.faked.has(key) && !this.world.events.some((e) => (e as { type: string }).type === 'doublePop' && (e as unknown as { double: number }).double === -key)) this.decoys.left(at);
+      this.endFlair(key, this.faked.has(key));
+      if (view && !this.faked.has(key)) this.wardrobe.give(view);
+      for (const map of [this.views, this.previous, this.shown, this.leans]) map.delete(key);
+    }
+  }
+  /** A double is knocked out for show, with everything that a real knockout has. */
+  private fake(key: number) {
+    const view = this.views.get(key), at = this.shown.get(key);
+    if (!view || !at) return;
+    this.faked.set(key, view);
+    this.knock(key, view, at, at.vx * 0.5, at.vz * 0.5);
+  }
+  private unfake(key: number) {
+    const view = this.faked.get(key);
+    if (!view) return;
+    this.faked.delete(key);
+    this.shows.get(key)?.stop();
+    this.shows.delete(key);
+    this.wardrobe.give(view);
+  }
+  /** The wreck, the blast and the equipped effect of a knockout. */
+  private knock(id: number, view: FighterView, k: KartState, vx: number, vz: number) {
+    const { kart } = view;
+    this.shows.get(id)?.stop();
+    // Whatever stands on the ground stands on it upright, even for a kart hit in mid-flip.
+    kart.level();
+    const show = this.flair.eliminate(kart.flair.elimination, { x: k.x, y: this.floor(k.x, k.y, k.z), z: k.z, yaw: k.yaw, kart, own: id === this.me.id });
+    if (show) this.shows.set(id, show);
+    const keeps = show ? KEEPS[show.id] : { wreck: true, blast: true };
+    view.destroy(k, vx, vz, keeps.wreck);
+    if (keeps.blast) this.fx.explosion(k.x, k.y + 0.7, k.z, 5);
+    this.rumble(k.x, k.y, k.z, 0.6);
+  }
+  private disband() {
+    this.dismiss([...this.leaving.splice(0), ...this.company.clear()], false);
+    for (const key of [...this.faked.keys()]) this.unfake(key);
+    this.decoys.clear(this.chase.camera);
+  }
+
   /** Matches the views to whoever is in the world now. */
   sync() {
     const { world, views } = this;
     for (const [id, view] of views) {
-      if (world.fighters.some((f) => f.id === id)) continue;
+      if (isDouble(id) || world.fighters.some((f) => f.id === id)) continue;
       view.hide();
       this.endFlair(id);
       this.spare.set(this.colours.get(id)!, view);
@@ -303,6 +423,8 @@ export class CombatView {
     this.brawl.clear(this.memeScene);
     this.hustle.clear();
     this.utha.clear();
+    this.stealth.clear();
+    this.disband();
     this.air.clear();
     this.airs.clear();
     this.mark.clear();
@@ -320,7 +442,9 @@ export class CombatView {
   }
 
   /** The simulation moved a kart between ticks. Blending carries on from the new place. */
-  shift(f: Fighter, dx: number, dy: number, dz: number, dyaw: number) {
+  shift(f: { id: number }, dx: number, dy: number, dz: number, dyaw: number) {
+    // The server can have changed two of them round since the last tick. They have to trade before anything is moved.
+    this.muster();
     const from = this.previous.get(f.id);
     if (!from) return;
     from.x += dx;
@@ -332,6 +456,7 @@ export class CombatView {
   /** Looks only: the simulation has no idea who is driving. */
   setLook(f: Fighter, look: Look) {
     this.views.get(f.id)?.kart.setLook(look);
+    for (const d of this.company.of(f.id)) this.views.get(d.id)?.kart.setLook(look);
   }
 
   /** What the sounds need to know. Someone who has just left has nothing equipped. */
@@ -355,15 +480,19 @@ export class CombatView {
     this.brawl.prepare(renderer, scene, this.chase.camera);
     this.hustle.prepare(renderer, scene, this.chase.camera);
     this.utha.prepare(renderer, scene, this.chase.camera);
+    this.stealth.prepare(renderer, scene, this.chase.camera);
     this.flair.prepare(renderer, scene, this.chase.camera, ids, this.views.get(this.me.id)?.kart);
   }
 
   /** Takes a kart's trail off and ends its knockout effect, leaving nothing behind. */
-  private endFlair(id: number) {
+  private endFlair(id: number, show = false) {
     this.trails.get(id)?.release();
     this.trails.delete(id);
-    this.shows.get(id)?.stop();
-    this.shows.delete(id);
+    if (!show) {
+      this.shows.get(id)?.stop();
+      this.shows.delete(id);
+    }
+    this.stealth.drop(id);
     this.drift.drop(id);
     this.drifts.drop(id);
     this.rams.drop(id);
@@ -444,6 +573,8 @@ export class CombatView {
     this.brawl.clear(this.memeScene);
     this.hustle.clear();
     this.utha.clear();
+    this.stealth.clear();
+    this.disband();
     this.air.clear();
     this.airs.clear();
     this.mark.clear();
@@ -459,7 +590,7 @@ export class CombatView {
 
   /** Call right before each tick. */
   beforeTick() {
-    for (const f of this.world.fighters) Object.assign(this.previous.get(f.id)!, f.kart);
+    for (const f of this.actors) if (this.previous.has(f.id)) Object.assign(this.previous.get(f.id)!, f.kart);
   }
 
   /** Call right after each tick. Effects start here, so their density never depends on frame rate. */
@@ -467,22 +598,28 @@ export class CombatView {
     this.inputs = inputs;
     // First, because a dodge may be confirmed on this very tick.
     this.misses.watch(this.world.projectiles, this.world.fighters);
+    this.muster();
     for (const e of this.world.events) this.play(e);
-    for (const p of this.world.projectiles) {
+    this.dismiss(this.leaving.splice(0), true);
+    for (const p of this.shots) {
       if (p.kind !== 'rocket') continue;
       // A shot sent back faster than it was launched burns brighter.
-      const look = Math.hypot(p.vx, p.vz) > p.launch * 1.05 ? PALETTE.flame : PALETTE.trail;
+      const look = 'launch' in p && Math.hypot(p.vx, p.vz) > p.launch * 1.05 ? PALETTE.flame : PALETTE.trail;
       this.fx.puffs.add(look, p.x - p.vx * 0.012, p.y, p.z - p.vz * 0.012, spread(0.5), 0.3 + Math.random() * 0.4, spread(0.5), 0.17, 0.42, 0.7, 0.5, 1.5);
     }
-    for (const f of this.world.fighters) {
-      if (!f.alive) continue;
-      const view = this.views.get(f.id)!;
+    for (const f of this.actors) {
+      const view = this.views.get(f.id);
+      if (!f.alive || !view) continue;
       if (f.contact.impact > 3) view.kart.hit(f.contact.impact);
       if (f.flaming) this.flames(f);
       if (f.burn > 0) this.burning(f);
-      this.ailing(f);
+      // Smoke would follow a hidden kart about. The bar and the smoke of a body go together.
+      if (!this.stealth.veils.has(f.id)) this.ailing(f, this.company.mask(f.id)?.hp ?? f.hp);
     }
   }
+
+  /** Real shots and those of the doubles, which look the same. */
+  private get shots() { const { fakes } = this.troupes; return fakes.length ? [...this.world.projectiles, ...fakes] : this.world.projectiles; }
 
   /** World position of a point on the equipped weapon, `ahead` metres along the barrel. */
   private muzzle(k: KartState, ahead: number) {
@@ -518,15 +655,15 @@ export class CombatView {
   }
 
   /** Smoke, then fire, as a kart nears destruction. */
-  private ailing(f: Fighter) {
-    if (f.hp > 50) return;
-    const every = f.hp <= 25 ? 4 : 9;
+  private ailing(f: Fighter, hp: number) {
+    if (hp > 50) return;
+    const every = hp <= 25 ? 4 : 9;
     if ((this.world.tick + f.id * 3) % every) return;
     const k = f.kart;
     const x = k.x - Math.sin(k.yaw) * 0.8;
     const z = k.z - Math.cos(k.yaw) * 0.8;
     this.fx.puffs.add(PALETTE.soot, x + spread(0.2), k.y + 1, z + spread(0.2), k.vx * 0.35, 1.8, k.vz * 0.35, 0.1, 0.27, 0.6, 1.4, 1.2);
-    if (f.hp <= 25) this.fx.puffs.add(PALETTE.flame, x + spread(0.3), k.y + 0.9, z + spread(0.3), k.vx * 0.8, 1.6, k.vz * 0.8, 0.2, 0.1, 0.25, 2, 1);
+    if (hp <= 25) this.fx.puffs.add(PALETTE.flame, x + spread(0.3), k.y + 0.9, z + spread(0.3), k.vx * 0.8, 1.6, k.vz * 0.8, 0.2, 0.1, 0.25, 2, 1);
   }
 
   /** Closer blasts shake more. Nothing beyond about 30 m does. */
@@ -554,6 +691,22 @@ export class CombatView {
     if (hustle) this.hustle.play(hustle, this.memeScene);
     const utha = readUthaNews(e);
     if (utha) this.utha.play(utha, this.memeScene);
+    const stealth = readStealthNews(e, (id) => fighterById(world, id)?.kart ?? null);
+    if (stealth) this.stealth.play(stealth, this.memeScene);
+    const decoy = readDecoyNews(e);
+    if (decoy && this.decoys.play(decoy, this.memeScene, (id) => [fighter(id), ...this.company.of(id)].map((f) => f.kart))) {
+      const latch = asLatch(decoy);
+      if (latch) this.brawl.play(latch, this.memeScene);
+      const strike = asStrike(decoy);
+      if (strike) this.stealth.play(strike, this.memeScene);
+      if (decoy.kind === 'hurt') this.views.get(decoy.key)?.damaged(decoy.amount);
+      else if (decoy.kind === 'found') { this.crates.feign(decoy.x, decoy.z); fx.collect(decoy.x, this.floor(decoy.x, decoy.y, decoy.z), decoy.z); }
+      else if (decoy.kind === 'shoot') {
+        const k = this.company.find(decoy.key)?.kart;
+        this.views.get(decoy.key)?.fired();
+        if (k && decoy.weapon === 'rocket') this.launched(k);
+      } else if (decoy.kind === 'dud' && !decoy.seen) { fx.explosion(decoy.x, decoy.y, decoy.z, WEAPON_BLAST[decoy.weapon]); this.rumble(decoy.x, decoy.y, decoy.z, 0.75); }
+    }
     switch (e.type) {
       case 'pickup': {
         const k = fighter(e.fighter).kart;
@@ -583,12 +736,7 @@ export class CombatView {
           view(e.fighter).kart.hit(7);
           this.rumble(k.x, k.y, k.z, 0.7);
         } else if (e.weapon === 'rocket') {
-          const m = this.muzzle(k, MUZZLE);
-          fx.muzzle(m.x, m.y, m.z, 1.1);
-          const back = this.muzzle(k, -0.7);
-          for (let i = 0; i < 5; i++) {
-            fx.puffs.add(PALETTE.smoke, back.x, back.y, back.z, -Math.sin(k.yaw) * 5 + spread(1.5), 0.5, -Math.cos(k.yaw) * 5 + spread(1.5), 0.12, 0.35, 0.4, 1, 4);
-          }
+          this.launched(k);
           if (e.fighter === me.id) this.shake.add(0.3);
         } else if (e.weapon === 'shield') fx.ring(k.x, k.y, k.z, 3, 0xffffff, 0x4fd6ff);
         break;
@@ -678,16 +826,9 @@ export class CombatView {
       }
       case 'ko': {
         const f = fighter(e.target);
-        const { kart } = view(e.target);
-        this.shows.get(e.target)?.stop();
-        // Whatever stands on the ground stands on it upright, even for a kart hit in mid-flip.
-        kart.level();
-        const show = this.flair.eliminate(kart.flair.elimination, { x: f.kart.x, y: this.floor(f.kart.x, f.kart.y, f.kart.z), z: f.kart.z, yaw: f.kart.yaw, kart, own: e.target === me.id });
-        if (show) this.shows.set(e.target, show);
-        const keeps = show ? KEEPS[show.id] : { wreck: true, blast: true };
-        view(e.target).destroy(f.kart, e.vx, e.vz, keeps.wreck);
-        if (keeps.blast) fx.explosion(f.kart.x, f.kart.y + 0.7, f.kart.z, 5);
-        this.rumble(f.kart.x, f.kart.y, f.kart.z, 0.6);
+        view(e.target).veil = null;
+        if (e.attacker === me.id && e.target !== me.id) this.decoys.realKo();
+        this.knock(e.target, view(e.target), f.kart, e.vx, e.vz);
         const self = e.attacker === e.target;
         const weapon = WEAPONS[e.weapon].noun ?? WEAPONS[e.weapon].name;
         if (e.target === me.id) this.hud.knockedOut(self && e.weapon === 'paisa' ? 'You went bankrupt.' : self ? `Caught by your own ${weapon.toLowerCase()}.` : `${fighterById(world, e.attacker)?.name ?? 'Someone'} got you with ${/^[aeiou]/i.test(weapon) ? 'an' : 'a'} ${weapon.toLowerCase()}.`);
@@ -729,6 +870,14 @@ export class CombatView {
     }
   }
 
+  private launched(k: KartState) {
+    const m = this.muzzle(k, MUZZLE), back = this.muzzle(k, -0.7);
+    this.fx.muzzle(m.x, m.y, m.z, 1.1);
+    for (let i = 0; i < 5; i++) {
+      this.fx.puffs.add(PALETTE.smoke, back.x, back.y, back.z, -Math.sin(k.yaw) * 5 + spread(1.5), 0.5, -Math.cos(k.yaw) * 5 + spread(1.5), 0.12, 0.35, 0.4, 1, 4);
+    }
+  }
+
   /** Something the rules confirmed in the air. Everyone sees the cut of a dodge. Only its driver is told about the reward. */
   private flew(news: FlightNews) {
     if (news.kind === 'dodge') {
@@ -750,11 +899,14 @@ export class CombatView {
     this.time += dt;
     const { world, time } = this;
     this.flair.calm = this.calm.matches;
-    for (const f of world.fighters) {
-      const from = this.previous.get(f.id)!;
+    this.stealth.hide(dt, readStealth(world, this.me.id), this.me.id);
+    for (const f of this.actors) {
+      const from = this.previous.get(f.id);
+      if (!from) continue;
       const shown = this.shown.get(f.id)!;
       for (const key of Object.keys(shown) as (keyof KartState)[]) shown[key] = lerp(from[key], f.kart[key], alpha);
-      const o = this.offset(f.id);
+      // The rules number the doubles from 1 up, like everything else.
+      const o = this.offset(Math.abs(f.id));
       if (o) {
         shown.x += o.x;
         shown.y += o.y;
@@ -774,6 +926,8 @@ export class CombatView {
       const { view: air, cue } = this.airs.update(dt, f.id, rules, rules.air ? shown.y - ground : 0, slopeAt(world.arena, shown.x, shown.y, shown.z), f.alive, from, alpha);
       view.kart.air = air;
       view.gilding = this.meme.chappals.gilding(f.id);
+      view.veil = this.stealth.veils.of(f.id);
+      view.mask = this.company.mask(f.id);
       if (cue) {
         view.kart.airCue(cue);
         if (cue.kind === 'land' && f === this.me) {
@@ -782,7 +936,7 @@ export class CombatView {
           if (cue.fall <= SLAM_FALL) this.shake.add(0.32 * landingForce(cue.fall) ** 2);
         }
       }
-      view.update(f, shown, this.inputs.get(f.id) ?? IDLE, dt, time, { floor: this.floor, slope });
+      view.update(f, shown, this.inputOf(f), dt, time, { floor: this.floor, slope });
       let watch = this.flights.get(f.id);
       if (!watch) this.flights.set(f.id, watch = new FlightWatch());
       const flying = watch.step(dt, air), power = f.alive ? this.boost(f) || 0 : 0;
@@ -813,19 +967,22 @@ export class CombatView {
     this.lines.update(dt, mine, this.flair.calm, aloft?.thrust ?? 0);
     this.pads.update(readPads(world), dt, this.chase.camera.position);
     const back = (1 - alpha) * SIM.dt;
-    this.meme.update(dt, readMeme(world), back, this.memeScene);
+    this.meme.update(dt, withFakeParcels(readMeme(world), world as DecoyWorld), back, this.memeScene);
     this.tricks.update(dt, readTricks(world, this.me), back, this.memeScene);
-    this.brawl.update(dt, readBrawl(world, this.me), back, this.memeScene);
+    this.brawl.update(dt, withFakeTows(readBrawl(world, this.me), world as DecoyWorld), back, this.memeScene);
     this.hustle.update(dt, readHustle(world, looseMarks(world)), this.memeScene);
     this.utha.update(dt, utha, this.memeScene);
+    this.stealth.update(dt, this.memeScene);
+    this.decoys.update(dt, this.troupes);
     this.flair.update(dt, this.chase.camera.position);
     this.drift.frame(dt);
     this.rams.frame(dt);
     this.crates.update(world.pickups, dt, time);
 
-    this.rockets.sync(world.projectiles.filter((p) => p.kind === 'rocket'));
-    this.grenades.sync(world.projectiles.filter((p) => p.kind === 'grenade'));
-    for (const p of world.projectiles) {
+    const { shots } = this;
+    this.rockets.sync(shots.filter((p) => p.kind === 'rocket'));
+    this.grenades.sync(shots.filter((p) => p.kind === 'grenade'));
+    for (const p of shots) {
       if (p.kind !== 'rocket' && p.kind !== 'grenade') continue;
       const mesh = (p.kind === 'rocket' ? this.rockets : this.grenades).used.get(p.id)!;
       mesh.position.set(p.x - p.vx * back, p.y - p.vy * back, p.z - p.vz * back);
@@ -857,7 +1014,15 @@ export class CombatView {
     this.waves.update(dt);
     this.fx.update(dt);
     // Last, once everything has been turned towards the camera, and before the chase camera moves on.
+    this.decoys.glide.release(this.chase.camera);
     this.tricks.release(this.chase.camera);
+  }
+
+  /** The keys a kart is steered by. A double brings its own. */
+  inputOf(f: Fighter): CombatInput {
+    if (!isDouble(f.id)) return this.inputs.get(f.id) ?? IDLE;
+    for (const t of this.troupes.troupes) for (const d of t.doubles) if (d.key === f.id) return { ...IDLE, ...d.input };
+    return IDLE;
   }
 
   /** Floor marking for what the bat or horn in hand can reach. */
@@ -885,6 +1050,8 @@ export class CombatView {
   /** Call after the chase camera has moved. */
   afterCamera(dt: number) {
     const { camera } = this.chase;
+    this.decoys.frame(dt, camera, this.memeScene);
+    this.stealth.frame(dt, this.memeScene);
     const e = camera.matrixWorld.elements;
     this.shake.apply(camera, dt);
     this.tricks.frame(dt, camera, this.memeScene);
@@ -896,4 +1063,5 @@ export class CombatView {
   }
 }
 
+const WEAPON_BLAST = { rocket: ROCKET.blast.radius, grenade: GRENADE.blast.radius } as const;
 const IDLE: CombatInput = { throttle: false, brake: false, steer: 0, handbrake: false, fire: false };

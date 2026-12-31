@@ -1,5 +1,6 @@
 import { lerp, wrapAngle } from '../../math';
 import { SIM } from '../../tuning';
+import { bodies, isDouble } from '../bodies';
 import { COMBAT, FLAMETHROWER as F, ticks } from '../config';
 import { hurt } from '../damage';
 import { ignite } from '../fire';
@@ -27,7 +28,7 @@ export const flamethrower: Weapon = {
     f.flaming = true;
     const { x, y, z, yaw } = f.kart;
     const half = flameAngle(f);
-    for (const other of world.fighters) {
+    for (const other of bodies(world, f.id)) {
       if (other === f || !other.alive) continue;
       const dx = other.kart.x - x;
       const dz = other.kart.z - z;
@@ -42,7 +43,7 @@ export const flamethrower: Weapon = {
       if (Math.abs(wrapAngle(Math.atan2(dx, dz) - yaw)) > half + cover) continue;
       if (!exposed(world.arena, x, y + COMBAT.bodyHeight, z, other)) continue;
       hurt(world, other, f.id, 'flamethrower', F.damagePerSecond * SIM.dt, x, z);
-      ignite(world, other, f.id, 'flame');
+      if (!isDouble(other)) ignite(world, other as Fighter, f.id, 'flame');
     }
     const recoil = F.recoil * spreadOf(f) * SIM.dt;
     f.kart.vx -= Math.sin(yaw) * recoil;

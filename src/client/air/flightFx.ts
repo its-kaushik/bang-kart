@@ -7,6 +7,7 @@ import type { FlightCue } from './flightWatch';
 import type { Miss } from './nearMiss';
 import { AXIS, PIVOT, type AirPose } from './pose';
 import type { AirView } from './view';
+import { trade } from '../trade';
 
 const POOLS: PoolId[] = ['chip', 'shock', 'puff', 'gust', 'twinkle', 'pow'];
 /** Two colours of each trail, for the streaks it leaves in the air. */
@@ -136,6 +137,9 @@ export class FlightFx {
     }
     if (!calm) rig.add('shock', { x: miss.x, y: miss.y, z: miss.z, vx: dx * 4, vz: dz * 4, mode: 'along', dir, size: .5, grow: 2.4, life: .22, color: SLICE[1] });
   }
+
+  /** These two bodies have changed drivers, and keep what is theirs. */
+  trade(a: number, b: number) { trade(this.rigs, a, b); }
 
   /** Takes a kart's effects away at once, for a respawn or when it leaves. */
   drop(id: number) {

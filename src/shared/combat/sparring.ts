@@ -5,7 +5,9 @@ import { meetsKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
 import { clearStrikes, HOLD, isAiming, strikeOrder, toLegal } from './airstrike';
 import { catchTiming, sizeOf, thrownBy } from './chappal';
-import { AIRSTRIKE, BAT, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, HORN, PARCEL, ROCKET, TOW, UTHA, ticks } from './config';
+import { AIRSTRIKE, BAT, CHAPPAL, COMBAT, CONTROL, FLAMETHROWER, HORN, PARCEL, ROCKET, STEALTH, TOW, UTHA, ticks } from './config';
+import { isHidden } from './cloak';
+import { splitLeft, splitOf, swapOrder, swapTarget } from './doubles';
 import { allied } from './damage';
 import { holdsMaaro, holdsOffer, holdsRuko, slamsNow, throwsNow } from './hands';
 import { liftOf } from './lift';
@@ -14,7 +16,7 @@ import { carriedBy } from './parcels';
 import type { Dummy } from './practice';
 import { exposed } from './sweep';
 import { canHook, towOf } from './tow';
-import type { Arena, CombatInput, Fighter, World } from './types';
+import type { Arena, Body, CombatInput, Fighter, Projectile, SwapOrder, World } from './types';
 import { chooseSpawn, NO_COMBAT_INPUT, spawnFighter } from './world';
 
 /**
@@ -244,8 +246,15 @@ interface Mind {
   carried: number;
   stuck: number;
   reverse: number;
+  /** Which body it goes for while the player has doubles out, and of which split. It stays on that one until it pops. */
+  body: number;
+  split: number;
+  swapAt: number;
 }
-const fresh = (seat: number): Mind => ({ seat, replan: 0, way: null, crate: -1, sighted: 0, aimed: 0, rest: 0, burst: 0, carried: 0, stuck: 0, reverse: 0 });
+/** Who it is after, as they look. With the player in hiding, that is where they were last seen, standing still. */
+interface Prey extends Pick<Fighter, 'kart' | 'protection' | 'control'>, Body { hidden: boolean; hookable: boolean }
+const POUNCE = STEALTH.dash.length * 0.9;
+const fresh = (seat: number): Mind => ({ seat, replan: 0, way: null, crate: -1, sighted: 0, aimed: 0, rest: 0, burst: 0, carried: 0, stuck: 0, reverse: 0, body: -1, split: 0, swapAt: 0 });
 
 const away = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(b.x - a.x, b.z - a.z);
 
@@ -255,13 +264,19 @@ export class Sparring {
   private skill: Skill;
   /** World tick from which someone may open fire again. */
   private turn = 0;
+  /** The player as last seen, so nobody follows one who is hidden. */
+  private last: KartState;
+  private seenAt = -1;
+  /** Whom the one that is being steered is after. */
+  private prey!: Prey;
 
   /** Puts every dummy into the fight, at full health on a clear spot. `endDrill` takes them out again. */
   constructor(private world: World, private player: Fighter, dummies: readonly Dummy[], readonly level: SparLevel) {
     this.routes = new Routes(world.arena);
     this.skill = SPARRING[level];
+    this.last = { ...player.kart };
     clearStrikes(world);
-    world.parcels.length = 0;
+    world.parcels.length = world.splits.length = world.fakes.length = 0;
     dummies.forEach((d, seat) => {
       const { fighter } = d;
       fighter.team = SQUAD;
@@ -281,6 +296,35 @@ export class Sparring {
     return false;
   }
 
+  /** Picks a body to go for. Real or not, it cannot tell. */
+  private pick(f: Fighter, mind: Mind): Prey {
+    const { world, player } = this;
+    const hidden = isHidden(world, player);
+    if (!hidden && this.seenAt !== world.tick) {
+      this.seenAt = world.tick;
+      Object.assign(this.last, player.kart);
+    }
+    if (hidden) Object.assign(this.last, { vx: 0, vz: 0 });
+    const { id, alive, protection, control } = player;
+    const real = { id, alive, protection, control, hidden, kart: hidden ? this.last : player.kart, hookable: canHook(world, player) };
+    const s = splitOf(world, player);
+    if (!s) return real;
+    const all = [{ slot: s.slot, prey: real as Prey }, ...s.doubles.map((d) => ({ slot: d.slot, prey: { id: d.id, alive: true, protection: 0, control: null, hidden: false, kart: d.kart, hookable: !d.tow } as Prey }))];
+    let at = mind.split === s.id ? all.find((o) => o.slot === mind.body) : undefined;
+    if (!at) at = all.reduce((best, o) => (away(f.kart, o.prey.kart) < away(f.kart, best.prey.kart) ? o : best));
+    [mind.split, mind.body] = [s.id, at.slot];
+    return at.prey;
+  }
+
+  /** Changes places with a double once the player is near, or before time is up. */
+  private swap(f: Fighter, mind: Mind, range: number): SwapOrder | null {
+    const { world } = this;
+    const s = splitOf(world, f);
+    if (!s || s.swapped || world.tick < mind.swapAt || splitLeft(world, s) > (range < 16 ? 6.5 : 3) || swapTarget(world, f)?.reason !== null) return null;
+    mind.swapAt = world.tick + ticks(0.4);
+    return swapOrder(world, f);
+  }
+
   steer({ fighter: f }: Dummy): CombatInput {
     const { world, skill } = this;
     const mind = this.minds.get(f)!;
@@ -293,7 +337,7 @@ export class Sparring {
     const armed = !!f.weapon && f.weapon !== 'paisa';
     if (armed) mind.carried++;
     else mind.carried = mind.sighted = mind.aimed = mind.burst = 0;
-    const { player } = this;
+    const player = this.prey = this.pick(f, mind);
     const foe = player.alive ? player : null;
     const k = f.kart;
     // Straight at the player to attack. In between, round to its own side of them, so they are never all in one place.
@@ -302,11 +346,11 @@ export class Sparring {
     const ready = hot || ((!!f.absorb || !!f.ruko) && !!foe) || (armed && !!foe && mind.rest <= ticks(0.4));
     const goal = !armed && !hot ? this.crate(f, mind) : ready ? player.kart : this.side(mind.seat);
 
-    const seen = !!foe && sameLevel(k.y, foe.kart.y) && exposed(world.arena, k.x, k.y + COMBAT.bodyHeight, k.z, foe);
+    const seen = !!foe && !foe.hidden && sameLevel(k.y, foe.kart.y) && exposed(world.arena, k.x, k.y + COMBAT.bodyHeight, k.z, foe);
     const range = foe ? away(k, foe.kart) : Infinity;
     // Aim with the whole kart, as everyone must.
     const flight = f.weapon === 'rocket' || f.weapon === 'ruko' ? range / ROCKET.speed : f.weapon === 'grenade' ? 0.8 : f.weapon === 'parcel' ? range / PARCEL.speed
-      : f.weapon === 'controlUday' ? range / CONTROL.speed : f.weapon === 'tow' ? range / TOW.speed
+      : f.weapon === 'controlUday' ? range / CONTROL.speed : f.weapon === 'tow' ? range / TOW.speed : f.weapon === 'stealth' ? STEALTH.dash.tell + range / STEALTH.dash.speed
       : f.weapon === 'chappal' ? range / (CHAPPAL.speed * sizeOf(f.catches) + Math.max(0, forwardSpeed(k))) : 0;
     const lead = foe ? flight * skill.lead : 0;
     const wander = Math.sin(world.tick * 0.021 + f.id * 2.4) * skill.wander;
@@ -320,6 +364,8 @@ export class Sparring {
     // Lifted, it can only turn and push. The driving keys would tip its nose.
     const controls = k.air && liftOf(world, f) ? { ...NO_COMBAT_INPUT, steer: clamp(-error * 3, -1, 1), boost: skill.boosts && Math.abs(error) < 0.4 && away(k, to) > 4 && k.fuel > 20, fire }
       : { ...this.drive(k, error, away(k, to), direct && range < 9 && !hot, mind), fire };
+    const swap = f.weapon === 'decoys' && this.swap(f, mind, range);
+    if (swap) return { ...controls, swap };
     return f.weapon === 'airstrike' && !isOffered(f) ? { ...controls, ...this.bomb(f, mind, foe, range) } : controls;
   }
 
@@ -333,7 +379,7 @@ export class Sparring {
     const worth = (id: number) => {
       const p = pickups[id];
       // Near the player too, so arming up does not take it out of the fight.
-      let d = away(f.kart, p) + away(this.player.kart, p) * 0.35 + (p.wait / SIM.tickRate) * 10 + (sameLevel(f.kart.y, p.y) ? 0 : 20) - (id === mind.crate ? 6 : 0);
+      let d = away(f.kart, p) + away(this.prey.kart, p) * 0.35 + (p.wait / SIM.tickRate) * 10 + (sameLevel(f.kart.y, p.y) ? 0 : 20) - (id === mind.crate ? 6 : 0);
       for (const [other, m] of this.minds) if (other !== f && canCollect(other) && m.crate === id) d += 25;
       return d;
     };
@@ -376,8 +422,9 @@ export class Sparring {
   }
 
   /** Aims an airstrike at where the player should be when it arrives, and calls it after a moment. The squad takes turns with it too. */
-  private bomb(f: Fighter, mind: Mind, foe: Fighter | null, range: number): Pick<CombatInput, 'fire' | 'strike'> {
+  private bomb(f: Fighter, mind: Mind, foe: Prey | null, range: number): Pick<CombatInput, 'fire' | 'strike'> {
     const { world, skill } = this;
+    // It may bomb where a hidden player was last seen. It never knows better.
     if (!foe || strikeWaits(world, f) || range < AIRSTRIKE.width + 4 || range > 60) return { fire: false };
     if (!f.aim) return { fire: !f.fireHeld && mind.rest === 0 && world.tick >= this.turn && !foe.protection };
     if (!isAiming(f) || f.aim.held < HOLD + ticks(0.3 + skill.reaction)) return { fire: true };
@@ -410,17 +457,22 @@ export class Sparring {
       const on = towOf(this.world, f);
       return on?.role === 'owner' && !f.fireHeld && throwsNow(this.world, on.tow, []);
     }
-    if (weapon === 'utha' && !f.ammo) return this.player.alive && slamsNow(this.world, f, [this.player.kart], skill.reaction);
+    if (weapon === 'utha' && !f.ammo) return this.prey.alive && !this.prey.hidden && slamsNow(this.world, f, [this.prey.kart], skill.reaction);
+    if (f.cloak) return !f.cloak.dash && !f.fireHeld && seen && range < POUNCE && !this.prey.protection && off < Math.atan2(1.6, range);
+    if (weapon === 'decoys' && !f.ammo) return false;
     if (f.absorb) return holdsMaaro(this.world, f, seen ? range : Infinity, off);
     if (f.ruko) return holdsRuko(this.world, f, seen && !this.crowded(f, range) ? range : Infinity, off);
     // A shot at a protected player, or into the back of a friend, is wasted.
-    const open = seen && !this.player.protection && !this.crowded(f, range);
+    const open = seen && !this.prey.protection && !this.crowded(f, range);
     let good = false;
     switch (weapon) {
       case null: break;
       case 'rocket': good = open && range > 7 && range < 38 && off < 0.09; break;
       case 'parcel': good = open && range < 38 && off < 0.09 && !carriedBy(this.world, this.player.id); break;
-      case 'controlUday': good = open && range < 38 && off < 0.09 && !this.player.control; break;
+      // Out of the player's face first, or while they cannot be seen themselves.
+      case 'stealth': good = this.prey.alive && range > 8 && range < 45; break;
+      case 'decoys': good = open && range < 30; break;
+      case 'controlUday': good = open && range < 38 && off < 0.09 && !this.prey.control; break;
       case 'chappal': good = open && range < CHAPPAL.range && off < 0.12; break;
       case 'machineGun': good = open && range < 38 && off < 0.12; break;
       case 'grenade': good = open && range > 9 && range < 22 && off < 0.2; break;
@@ -430,12 +482,12 @@ export class Sparring {
       case 'landmine': good = (seen && range < 11 && off > 2.2) || mind.carried > ticks(7); break;
       case 'shield': good = this.incoming(f, 1) || (seen && range < 12 && f.hp < 70) || mind.carried > ticks(6); break;
       case 'bat': good = open && range < BAT.reach && off < BAT.halfArc; break;
-      case 'tow': good = open && range < TOW.range * 0.85 && off < 0.08 && canHook(this.world, this.player) && !towOf(this.world, f); break;
+      case 'tow': good = open && range < TOW.range * 0.85 && off < 0.08 && this.prey.hookable && !towOf(this.world, f); break;
       case 'utha': good = open && range < UTHA.radius * 0.75 && !liftOf(this.world, f); break;
       case 'ruko': good = this.incoming(f, 0.6) || mind.carried > ticks(7); break;
       case 'maaro': good = this.incoming(f, 0.6) || (seen && range < 14 && f.hp < 80) || mind.carried > ticks(7); break;
     }
-    const strikes = weapon !== 'shield' && weapon !== 'landmine' && weapon !== 'maaro' && weapon !== 'ruko';
+    const strikes = weapon !== 'shield' && weapon !== 'landmine' && weapon !== 'maaro' && weapon !== 'ruko' && weapon !== 'stealth' && weapon !== 'decoys';
     mind.aimed = strikes && good ? ticks(0.25) : Math.max(0, mind.aimed - 1);
     // Nobody saves an item for ever: a rough shot after a while, and later any shot, to be free for the next crate.
     if (weapon && mind.carried > ticks(10)) good ||= (open && range < 38 && off < 0.5) || mind.carried > ticks(16);
@@ -463,16 +515,16 @@ export class Sparring {
 
   /** This one's place on a slowly turning ring around the player. */
   private side(seat: number) {
-    const { x, y, z } = this.player.kart;
+    const { x, y, z } = this.prey.kart;
     const a = (seat / this.minds.size) * Math.PI * 2 + this.world.tick * 0.004;
     const at = { x: x + Math.sin(a) * ORBIT, y, z: z + Math.cos(a) * ORBIT };
-    return this.routes.fits(at.x, at.y, at.z) ? at : this.player.kart;
+    return this.routes.fits(at.x, at.y, at.z) ? at : this.prey.kart;
   }
 
   /** Whether a friend is in the way of a shot at the player. */
   private crowded(f: Fighter, range: number): boolean {
     const { x, z } = f.kart;
-    const [ux, uz] = [(this.player.kart.x - x) / range, (this.player.kart.z - z) / range];
+    const [ux, uz] = [(this.prey.kart.x - x) / range, (this.prey.kart.z - z) / range];
     for (const o of this.minds.keys()) {
       if (o === f || !o.alive) continue;
       const [dx, dz] = [o.kart.x - x, o.kart.z - z];
@@ -485,7 +537,9 @@ export class Sparring {
   /** Whether a shot that can hurt this kart will reach it within so many seconds. */
   private incoming(f: Fighter, seconds: number): boolean {
     const { x, y, z, vx, vz } = f.kart;
-    return this.world.projectiles.some((p) => {
+    const { projectiles, fakes } = this.world;
+    // A fake shot looks like any other.
+    return [...projectiles, ...fakes as unknown as Projectile[]].some((p) => {
       if (p.bomb || p.owner === f.id || allied(this.world, f, p.owner) || !sameLevel(p.y, y + COMBAT.bodyHeight)) return false;
       const [dx, dz, ux, uz] = [x - p.x, z - p.z, p.vx - vx, p.vz - vz];
       const speed = Math.hypot(ux, uz);

@@ -212,9 +212,10 @@ describe('Control Uday: fake crates', () => {
   });
 });
 
-it('every item is as likely as any other', () => {
-  expect(new Set(Object.values(PICKUPS.odds))).toEqual(new Set([1]));
-  expect(Object.keys(PICKUPS.odds)).toHaveLength(17);
+it('every item is as likely as any other, except that Mr. India is half as likely', () => {
+  const { stealth, ...rest } = PICKUPS.odds;
+  expect(new Set(Object.values(rest))).toEqual(new Set([2 * stealth]));
+  expect(Object.keys(rest)).toHaveLength(18);
   expect(DEPOT_07.pickups).toHaveLength(8);
   expect(FIRE.fire).toBe(true);
 });

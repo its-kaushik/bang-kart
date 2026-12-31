@@ -6,6 +6,7 @@ import { feetOf, type Feet } from './feet';
 import { RUBBER, SkidMarks, type Tread } from './skids';
 import type { DriftView, Tier } from './view';
 import { DriftWatch } from './watch';
+import { trade } from '../trade';
 
 /** Sideways speed at which smoke and marks begin, in m/s, as before drifting had a charge. */
 const SLIDE = 3.6;
@@ -33,6 +34,9 @@ const TREADS: Record<Feet['kind'], Tread> = {
   hover: { width: 0.24, color: [0.42, 0.78, 0.86] },
   track: { width: 0.27, color: [0.09, 0.07, 0.055], ribbed: true },
 };
+/** Sand hides thin black lines and pale smoke, so there a furrow is wider and deeper, and more dust hangs a little longer. */
+const SAND = { width: 1.7, color: [0.09, 0.045, 0.02] as const, mark: 1.6, rate: 1.25, size: 1.3, life: 1.35 };
+const FURROWS = Object.fromEntries(Object.entries(TREADS).map(([k, t]) => [k, k === 'hover' ? t : { ...t, width: t.width * SAND.width, color: SAND.color }])) as Record<Feet['kind'], Tread>;
 const MARK: Record<Feet['kind'], number> = { tyre: 1, hover: 0.55, track: 1.1 };
 
 const sides = [-1, 1] as const;
@@ -52,6 +56,8 @@ class Rig extends KartRig {
 export class DriftFx {
   private rigs = new Map<number, Rig>();
   readonly marks: SkidMarks;
+  /** Whether the ground here is loose sand. The same for every kart. */
+  sand: (x: number, y: number, z: number) => boolean = () => false;
 
   constructor(parent: Object3D, private kit: FlairKit) {
     this.marks = new SkidMarks(parent, 900);
@@ -70,10 +76,11 @@ export class DriftFx {
     const cue = rig.watch.step(dt, drift);
     const side = pose.vx * Math.cos(pose.yaw) - pose.vz * Math.sin(pose.yaw);
     const slide = pose.air ? 0 : Math.max(0, Math.abs(side) - SLIDE);
-    this.lay(rig, slide);
+    const sand = slide > 0 && this.sand(pose.x, pose.y, pose.z);
+    this.lay(rig, slide, sand);
     if (!rig.share || dt <= 0) return;
     const tier = drift?.sliding ? drift.tier : 0;
-    if (slide > 0) this.smoke(rig, Math.min(1, slide / 3.5), tier, dt);
+    if (slide > 0) this.smoke(rig, Math.min(1, slide / 3.5), tier, dt, sand);
     if (cue?.kind === 'start' && !pose.air) this.bite(rig);
     if (cue?.kind === 'tier') this.reach(rig, cue.tier as 1 | 2 | 3);
     if (cue?.kind === 'release') this.release(rig, cue.tier as 1 | 2 | 3);
@@ -83,24 +90,25 @@ export class DriftFx {
   }
 
   /** Marks on the road. Deeper with a harder slide. */
-  private lay(rig: Rig, slide: number) {
-    const { x, z, kind } = rig.feet, strength = Math.min(.62, slide * .12) * MARK[kind];
+  private lay(rig: Rig, slide: number, sand: boolean) {
+    const { x, z, kind } = rig.feet, strength = Math.min(.8, Math.min(.62, slide * .12) * MARK[kind] * (sand ? SAND.mark : 1));
     sides.forEach((s, i) => {
       rig.world(p, s * x, 0, z);
-      this.marks.mark(rig.id * 2 + i, p.x, rig.floor + p.y, p.z, rig.share ? strength : 0, TREADS[kind]);
+      this.marks.mark(rig.id * 2 + i, p.x, rig.floor + p.y, p.z, rig.share ? strength : 0, (sand ? FURROWS : TREADS)[kind]);
     });
   }
 
-  private smoke(rig: Rig, strength: number, tier: Tier, dt: number) {
+  private smoke(rig: Rig, strength: number, tier: Tier, dt: number, sand: boolean) {
     const { kit, feet } = rig, { random, spread, pick } = kit;
     const hover = feet.kind === 'hover', track = feet.kind === 'track';
     const tones = tier ? LOOKS[tier].smoke : hover ? WASH : SMOKE;
     // Charged slides trade smoke for sparks, so the picture never fills up.
-    rig.each('smoke', (34 - tier * 6) * strength, dt, () => {
+    const more = sand ? SAND : { rate: 1, size: 1, life: 1 };
+    rig.each('smoke', (34 - tier * 6) * strength * more.rate, dt, () => {
       const s = pick(sides);
       rig.world(p, s * (feet.x + spread(.08)), .13, feet.z - .1 + spread(.12));
       rig.add('smoke', { x: p.x, y: p.y, z: p.z, ...rig.push(.3, s * (hover ? 1.8 + random() * 1.6 : .3 + random() * .9), hover ? .15 : .45 + random() * .7, .6 + random()), sy: hover ? .5 : 1,
-        size: (.24 + random() * .18) * (.7 + .3 * strength), grow: 2.1, spin: spread(1.6), yaw: random() * 6, drag: 1.4, life: .38 + random() * .24, color: pick(tones) });
+        size: (.24 + random() * .18) * (.7 + .3 * strength) * more.size, grow: 2.1, spin: spread(1.6), yaw: random() * 6, drag: 1.4, life: (.38 + random() * .24) * more.life, color: pick(tones) });
     });
     if (hover) return;
     rig.each('grit', (track ? 26 : 11) * strength, dt, () => {
@@ -188,13 +196,16 @@ export class DriftFx {
     });
   }
 
+  /** These two bodies have changed drivers, and keep what is theirs. */
+  trade(a: number, b: number) { trade(this.rigs, a, b); }
+
   /** Takes a kart's effects away at once, for a respawn or when it leaves. */
   drop(id: number) {
     const rig = this.rigs.get(id);
     if (!rig) return;
     this.kit.wipe(rig);
     this.rigs.delete(id);
-    for (const wheel of [id * 2, id * 2 + 1]) this.marks.forget(wheel);
+    for (const wheel of [rig.id * 2, rig.id * 2 + 1]) this.marks.forget(wheel);
   }
 
   /** Call once per drawn frame, after every kart. */

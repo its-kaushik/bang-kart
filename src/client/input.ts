@@ -1,4 +1,6 @@
 import { strikeOrder } from '../shared/combat/airstrike';
+import { swapOrder } from '../shared/combat/doubles';
+import { splitOf } from '../shared/combat/split';
 import type { CombatInput, Fighter, World } from '../shared/combat/types';
 
 const BINDINGS: Record<string, 'up' | 'down' | 'left' | 'right' | 'slide' | 'fire' | 'boost' | 'jump'> = {
@@ -18,6 +20,8 @@ export class Keyboard {
   private held = new Set<string>();
   /** Fire or jump was pressed since the last tick, even if it has already been let go. */
   private tapped = { fire: false, jump: false };
+  /** Space went down afresh since the last tick, and was not taken away again. */
+  private pressed = false;
   /** Keys were let go for the player since the last tick. */
   private dropped = false;
   private steersWithArrows = true;
@@ -41,7 +45,7 @@ export class Keyboard {
   /** Lets go of fire until it is pressed again. This puts an airstrike being aimed away. */
   dropFire() {
     this.held.delete('Space');
-    this.tapped.fire = false;
+    this.tapped.fire = this.pressed = false;
     this.target = null;
   }
 
@@ -53,6 +57,7 @@ export class Keyboard {
 
   clear() {
     this.target = null;
+    this.pressed = false;
     // With nothing held there is nothing to take away.
     this.dropped ||= this.held.size > 0;
     this.held.clear();
@@ -61,17 +66,20 @@ export class Keyboard {
 
   /** Call after each simulation tick has used the input. */
   ticked() {
+    this.pressed = false;
     this.tapped = { fire: false, jump: false };
     this.dropped = false;
     this.target = null;
   }
 
-  /** `world` and `me` are needed to call an airstrike. */
+  /** `world` and `me` are needed to call an airstrike, and to change places with a double. */
   read(world?: World, me?: Fighter): CombatInput {
     const on = { up: false, down: false, left: false, right: false, slide: false, boost: false, ...this.tapped };
     for (const code of this.held) on[BINDINGS[code]] = true;
     const strike = this.target && world && me && strikeOrder(world, me, this.target.x, this.target.z);
-    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost, jump: on.jump, ...(this.dropped && { dropped: true }), ...(strike && { strike }) };
+    // The one that is marked at this moment. The press that sent them out was over before there was any.
+    const swap = this.pressed && world && me && splitOf(world, me) && swapOrder(world, me);
+    return { throttle: on.up, brake: on.down, steer: Number(on.right) - Number(on.left), handbrake: on.slide, fire: on.fire, boost: on.boost, jump: on.jump, ...(this.dropped && { dropped: true }), ...(strike && { strike }), ...(swap && { swap }) };
   }
 
   private down = (e: KeyboardEvent) => {
@@ -93,6 +101,7 @@ export class Keyboard {
       this.held.add(e.code);
       const action = BINDINGS[e.code];
       if (action === 'fire' || action === 'jump') this.tapped[action] = true;
+      if (action === 'fire') this.pressed = true;
     }
   };
 }

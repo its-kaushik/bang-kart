@@ -4,10 +4,11 @@ import { flightCeiling } from '../flight';
 import { wrapAngle } from '../math';
 import { floorAt } from '../relief';
 import { SIM } from '../tuning';
+import { bodies } from './bodies';
 import { AIRSTRIKE as A, COMBAT, ticks } from './config';
 import { explode } from './damage';
 import { createHit, exposed, meetsFalling, sweepCover } from './sweep';
-import type { Arena, Fighter, Projectile, Strike, StrikeOrder, World } from './types';
+import type { Arena, Body, Fighter, Projectile, Strike, StrikeOrder, World } from './types';
 import { justFreed, ROCKET_SAFE } from './weapons/rocket';
 
 const hit = createHit();
@@ -224,9 +225,9 @@ export function stepStrikes(world: World) {
 /** Returns false once the bomb is gone. It goes off at the first thing it meets, whoever that is. */
 export function stepBomb(world: World, p: Projectile): boolean {
   const { solid, end, go } = flyBomb(world.arena, p);
-  let direct: Fighter | undefined;
+  let direct: Body | undefined;
   let first = end;
-  for (const f of world.fighters) {
+  for (const f of bodies(world, p.owner)) {
     // Whoever turned it round is safe from a direct hit, as with a rocket.
     if (!f.alive || (p.bomb!.turned && f.id === p.owner)) continue;
     const t = meetsFalling(p, f.kart, COMBAT.hitRadius);

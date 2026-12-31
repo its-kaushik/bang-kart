@@ -4,9 +4,11 @@ import { createEvents, NO_INPUT, type KartState } from '../kart';
 import { clamp, lerp, smoothstep } from '../math';
 import { driveKart, floorAt, hug, inRamp, sameLevel, slopeAt } from '../relief';
 import { HANDLING, SIM } from '../tuning';
+import { isDouble } from './bodies';
 import { endTow, unhook } from './cable';
 import { COMBAT, MAX_KNOCK_SPEED, ROCKET, TOW as T, ticks } from './config';
 import { allied, fighterById, hurt } from './damage';
+import { hookDouble } from './doubles';
 import { gravityAt, stopSlam } from './lift';
 import type { Start } from './parcels';
 import { barRam } from './ram';
@@ -316,7 +318,12 @@ export function stepHooks(world: World, authority: boolean) {
     // A browser leaves it hanging on the kart until the server has answered.
     if (!authority) continue;
     gone.add(p);
-    const f = met.fighter;
+    if (isDouble(met.fighter)) {
+      if (met.fighter.tow) miss(world, p, 'busy');
+      else hookDouble(world, p, met.fighter);
+      continue;
+    }
+    const f = met.fighter as Fighter;
     const [owner, busy] = [fighterById(world, p.owner)!, (o: Fighter) => !!towOf(world, o)];
     if (f.shield || f.protection) miss(world, p, 'blocked', f.id);
     else if (busy(f) || busy(owner)) miss(world, p, 'busy', f.id);

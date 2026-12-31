@@ -3,6 +3,7 @@ import type { KartState } from '../../shared/kart';
 import { FLIP } from '../../shared/tuning';
 import { readFlight, type FlightRules, type ReadFlight } from './flight';
 import { AirWatch, type AirCue } from './watch';
+import { trade } from '../trade';
 
 /** Which way a kart goes over. Left and right are the driver's own. */
 export type Flip = 'front' | 'back' | 'left' | 'right';
@@ -64,6 +65,8 @@ export class Airs {
     return e;
   }
   of(id: number) { return this.now.get(id)?.view ?? null; }
+  /** These two bodies have changed drivers, and keep what is theirs. */
+  trade(a: number, b: number) { trade(this.now, a, b); }
   drop(id: number) { this.now.delete(id); }
   clear() { this.now.clear(); }
 }

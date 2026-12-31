@@ -36,7 +36,7 @@ describe('weapons while boosting', () => {
     if (id !== 'utha') expect(boosted.a.kart.fuel).toBeCloseTo(50, 6);
     expect(boosted.a.kart.z).toBeGreaterThan(plain.a.kart.z + 5);
   });
-  it('covers all seventeen', () => expect(WEAPON_IDS).toHaveLength(17));
+  it('covers all nineteen', () => expect(WEAPON_IDS).toHaveLength(19));
 
   it('a rocket fired at full boost still outruns the kart and hits once', () => {
     const w = field();

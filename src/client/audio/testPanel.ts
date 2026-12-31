@@ -10,6 +10,8 @@ import { MEME_CUES, MEME_SOUNDS, type MemeCueId } from './memeSounds';
 import { BRAWL_CUES, BRAWL_SOUNDS, type BrawlCueId } from './brawlSounds';
 import { HUSTLE_CUES, HUSTLE_SOUNDS, type HustleCueId } from './hustleSounds';
 import { UTHA_CUES, UTHA_SOUNDS, type UthaCueId } from './uthaSounds';
+import { STEALTH_CUES, STEALTH_SOUNDS, type StealthCueId } from './stealthSounds';
+import { DECOY_CUES, DECOY_SOUNDS, type DecoyCueId } from './decoySounds';
 import { TRICK_CUES, TRICK_SOUNDS, type TrickCueId } from './trickSounds';
 import type { Ears } from './mix';
 import { RAM_CUES } from './ramSounds';
@@ -42,6 +44,12 @@ const HUSTLE_NAMES: Record<HustleCueId, string> = {
 };
 const UTHA_NAMES: Record<UthaCueId, string> = {
   lift: 'Utha: lift', target: 'Utha: slam ready', refuse: 'Utha: need clearance', lock: 'Utha: locked', dive: 'Utha: dive', slam: 'Utha: slam', cancel: 'Utha: caster down', fade: 'Utha: time up', tick: 'Utha: last moments',
+};
+const STEALTH_NAMES: Record<StealthCueId, string> = {
+  vanish: 'India: vanish', heart: 'India: heartbeat', lock: 'India: dash warning', dash: 'India: dash', strike: 'India: takedown', clang: 'India: thrown back', gulp: 'India: swallowed', whiff: 'India: missed', wall: 'India: into a wall', appear: 'India: seen again', tick: 'India: last second',
+};
+const DECOY_NAMES: Record<DecoyCueId, string> = {
+  split: 'Lagaan: split', swap: 'Lagaan: swapped', no: 'Lagaan: cannot swap', pop: 'Lagaan: confetti', scam: 'Lagaan: scam ho gaya', vanish: 'Lagaan: time up', dud: 'Lagaan: fake shot in a Ruko',
 };
 const MEME_NAMES: Record<MemeCueId, string> = {
   throw: 'Chappal thrown', throwGold: 'Gold thrown', slap: 'Slap', slapBig: 'Big slap', catch: 'Caught', fumble: 'Pressed too early', miss: 'Own slipper: bonk', lost: 'Chappal lost', gold: 'Turns to gold', batted: 'Chappal batted away',
@@ -127,9 +135,15 @@ export class AudioTestPanel {
     const utha = document.createElement('div');
     utha.className = 'mixes';
     utha.append(...Object.entries(UTHA_CUES).map(([id, cues]) => cue(UTHA_NAMES[id as UthaCueId], cues)));
+    const stealth = document.createElement('div');
+    stealth.className = 'mixes';
+    stealth.append(...Object.entries(STEALTH_CUES).map(([id, cues]) => cue(STEALTH_NAMES[id as StealthCueId], cues)));
+    const decoys = document.createElement('div');
+    decoys.className = 'mixes';
+    decoys.append(...Object.entries(DECOY_CUES).map(([id, cues]) => cue(DECOY_NAMES[id as DecoyCueId], cues)));
     const game = document.createElement('div');
     game.className = 'rows';
-    for (const [key, s] of Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS, ...MEME_SOUNDS, ...TRICK_SOUNDS, ...BRAWL_SOUNDS, ...HUSTLE_SOUNDS, ...UTHA_SOUNDS })) {
+    for (const [key, s] of Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS, ...MEME_SOUNDS, ...TRICK_SOUNDS, ...BRAWL_SOUNDS, ...HUSTLE_SOUNDS, ...UTHA_SOUNDS, ...STEALTH_SOUNDS, ...DECOY_SOUNDS })) {
       game.append(this.row(key, s.loop ? `${s.label} (2 s)` : s.label, true, () => (s.loop ? this.hum(key) : this.effect(key))));
     }
     const voices = document.createElement('div');
@@ -140,7 +154,7 @@ export class AudioTestPanel {
       audio.settings.change((s) => { s.trim = {}; });
       for (const show of this.shows) show(1);
     });
-    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Drift and boost pads'), drift, heading('Ramming and heat'), ram, heading('Jumping and flying'), air, heading('Chappal and parcel'), meme, heading('Control Uday and airstrike'), tricks, heading('Traffic police and Maaro'), brawl, heading('Ruko and Paisa'), hustle, heading('Utha Le Re Baba'), utha, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
+    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Drift and boost pads'), drift, heading('Ramming and heat'), ram, heading('Jumping and flying'), air, heading('Chappal and parcel'), meme, heading('Control Uday and airstrike'), tricks, heading('Traffic police and Maaro'), brawl, heading('Ruko and Paisa'), hustle, heading('Utha Le Re Baba'), utha, heading('Mr. India'), stealth, heading('Teen Guna Lagaan'), decoys, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
     document.body.append(this.root);
     // Buttons and sliders give focus back, so Space and arrows keep driving the kart.
     this.root.addEventListener('click', (e) => { if (!(e.target instanceof HTMLSelectElement)) (document.activeElement as HTMLElement | null)?.blur(); });

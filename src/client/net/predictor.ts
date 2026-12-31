@@ -1,4 +1,4 @@
-import type { CombatEvent, CombatInput, Fighter, StrikeOrder, World } from '../../shared/combat/types';
+import type { CombatEvent, CombatInput, Double, Fighter, StrikeOrder, SwapOrder, World } from '../../shared/combat/types';
 import { addFighter, changeMap, createWorld, stepWorld } from '../../shared/combat/world';
 import type { KartState } from '../../shared/kart';
 import type { ArenaMap } from '../../shared/map';
@@ -16,9 +16,9 @@ const CLAIM = 1500;
 /** Ticks without a snapshot before the clock stops and waits. */
 const STALL = SIM.tickRate;
 /** Shown on a guess, and then not again when the server confirms it. */
-const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop', 'towFling', 'maaroRelease', 'rukoCatch', 'rukoRelease', 'paisaBank', 'slamLock', 'slamDenied']);
+const GUESSED = new Set<CombatEvent['type']>(['fire', 'shot', 'activate', 'explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop', 'towFling', 'maaroRelease', 'rukoCatch', 'rukoRelease', 'paisaBank', 'slamLock', 'slamDenied', 'dash', 'dashEnd']);
 /** A correction can make the same moment come round a second time. These happen once, whatever the replay says. */
-const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop', 'towFling', 'maaroRelease', 'rukoCatch', 'rukoRelease', 'paisaBank', 'slamLock']);
+const ONCE = new Set<CombatEvent['type']>(['explosion', 'pickup', 'padTaken', 'driftBoost', 'jump', 'flip', 'land', 'batHit', 'hornPush', 'ram', 'chappalCatch', 'decoyPop', 'towFling', 'maaroRelease', 'rukoCatch', 'rukoRelease', 'paisaBank', 'slamLock', 'dash', 'dashEnd']);
 const REPLAY = 500;
 
 /** Whether two reports are of the same moment, allowing for a slightly different place. */
@@ -40,6 +40,7 @@ function same(a: CombatEvent, b: CombatEvent) {
   if (a.type === 'rukoRelease') return a.shots.some((id) => (b as typeof a).shots.includes(id));
   if (a.type === 'paisaBank') return a.investment === (b as typeof a).investment;
   if (a.type === 'slamLock' || a.type === 'slamDenied') return a.use === (b as typeof a).use;
+  if (a.type === 'dash' || a.type === 'dashEnd') return a.use === (b as typeof a).use;
   // One with an id goes off once, however far apart the guess and the truth are.
   if (a.type === 'explosion' && (a.source || (b as typeof a).source)) return a.source === (b as typeof a).source;
   if (a.type === 'jump') return a.second === (b as typeof a).second;
@@ -62,13 +63,15 @@ export class Predictor {
   /** The same object for the life of the page, so views can hold on to it. */
   readonly me: Fighter;
   readonly inputs = new Map<number, CombatInput>();
-  /** Where each kart is drawn, relative to the simulation. */
+  /** Where each kart and each double is drawn, relative to the simulation. */
   readonly offsets = new Map<number, Offset>();
   readonly stats = { corrections: 0, largest: 0, snapshots: 0, lead: 0, target: NET.minLead as number, missed: 0, resyncs: 0 };
   /** Multiplier for the local clock. */
   pace = 1;
   /** Called when a kart is moved by a correction, before anything is drawn. */
   onShift: (f: Fighter, dx: number, dy: number, dz: number, dyaw: number) => void = () => undefined;
+  /** The same for a double. After a swap, both are called for the body that is now at the wheel of each, so nothing on screen jumps. */
+  onShiftDouble: (d: Double, dx: number, dy: number, dz: number, dyaw: number) => void = () => undefined;
   /** Called once for each crate the server says was taken. Guesses never count. */
   onTaken: (pickup: number) => void = () => undefined;
 
@@ -79,6 +82,8 @@ export class Predictor {
   /** Airstrikes we asked for, by tick, and the one still to be sent. */
   private orders = new Map<number, StrikeOrder>();
   private order: { tick: number; strike: StrikeOrder } | null = null;
+  /** The swap still to be sent. */
+  private swap: { tick: number; swap: SwapOrder } | null = null;
   private bits = new Map<number, number>();
   private current = 0;
   private outbox: number[] = [];
@@ -123,7 +128,7 @@ export class Predictor {
     this.started = false;
     this.mine.clear();
     this.orders.clear();
-    this.order = null;
+    this.order = this.swap = null;
     this.outbox.length = this.margins.length = 0;
     this.offsets.clear();
     this.lateRuns = this.settledAt = 0;
@@ -143,7 +148,8 @@ export class Predictor {
   /** `rtt` in ms. `waiting` and `missed` are the server's view of our inputs. */
   receive(data: ArrayBuffer, waiting: number, missed: number, firstEvent: number, events: readonly CombatEvent[], rtt: number, now: number) {
     const { world, stats } = this;
-    const before = new Map(world.fighters.map((f) => [f.id, { x: f.kart.x, y: f.kart.y, z: f.kart.z, yaw: f.kart.yaw, pitch: f.kart.pitch, roll: f.kart.roll, alive: f.alive }]));
+    // By body, because two of them can have changed drivers.
+    const before = new Map(this.bodies().map(({ body, id, kart: { x, y, z, yaw, pitch, roll }, alive }) => [body, { x, y, z, yaw, pitch, roll, alive, offset: this.offsets.get(id) }]));
     let goal = world.tick;
     const { control } = this.me;
     decodeWorld(data, world, this.bits, (id) => (id === this.me.id ? this.me : { ...structuredClone(this.me), id }));
@@ -172,22 +178,28 @@ export class Predictor {
     world.events.length = 0;
     stats.lead = goal - this.serverTick;
 
-    for (const f of world.fighters) {
-      const old = before.get(f.id);
-      if (!old) continue;
+    const after = this.bodies();
+    for (const f of after) {
+      const old = before.get(f.body);
+      if (!old) {
+        this.offsets.delete(f.id);
+        continue;
+      }
       const [dx, dy, dz, dyaw] = [f.kart.x - old.x, f.kart.y - old.y, f.kart.z - old.z, f.kart.yaw - old.yaw];
       const size = Math.hypot(dx, dy, dz);
-      const o = this.offsets.get(f.id) ?? { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+      const o = old.offset ?? { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
       const [dpitch, droll] = [wrapAngle(f.kart.pitch - old.pitch), wrapAngle(f.kart.roll - old.roll)];
-      this.onShift(f, dx, dy, dz, dyaw);
-      if (!wasStarted || !old.alive || !f.alive || size > (f === this.me ? NET.snapDistance : NET.otherSnapDistance) || Math.abs(dyaw) > 2) this.offsets.delete(f.id);
+      const mine = f.id === this.me.id;
+      if (f.double) this.onShiftDouble(f.double, dx, dy, dz, dyaw);
+      else this.onShift(f.fighter!, dx, dy, dz, dyaw);
+      if (!wasStarted || !old.alive || !f.alive || size > (mine ? NET.snapDistance : NET.otherSnapDistance) || Math.abs(dyaw) > 2) this.offsets.delete(f.id);
       else this.offsets.set(f.id, { x: o.x - dx, y: o.y - dy, z: o.z - dz, yaw: o.yaw - dyaw, pitch: wrapAngle(o.pitch - dpitch), roll: wrapAngle(o.roll - droll) });
-      if (f === this.me && f.alive && old.alive && wasStarted && size > NET.noticeable) {
+      if (mine && f.alive && old.alive && wasStarted && size > NET.noticeable) {
         stats.corrections++;
         stats.largest = Math.max(stats.largest, size);
       }
     }
-    for (const id of this.offsets.keys()) if (!world.fighters.some((f) => f.id === id)) this.offsets.delete(id);
+    for (const id of this.offsets.keys()) if (!after.some((f) => f.id === id)) this.offsets.delete(id);
 
     this.claims = this.claims.filter((c) => now - c.at < CLAIM);
     events.forEach((e, i) => {
@@ -199,6 +211,18 @@ export class Predictor {
       if (e.type === 'decoyPop' && e.fighter !== this.me.id) return;
       if (!this.alreadyShown(e)) this.incoming.push(e);
     });
+  }
+
+  /** Every kart on screen, real or not, with a name for its body that a swap does not change. */
+  private bodies() {
+    const { fighters, splits } = this.world;
+    return [
+      ...fighters.map((f) => {
+        const s = splits.find((o) => o.owner === f.id);
+        return { id: f.id, body: s ? `${s.id} ${s.slot}` : `${f.id}`, kart: f.kart, alive: f.alive, fighter: f as Fighter | undefined, double: undefined as Double | undefined };
+      }),
+      ...splits.flatMap((s) => s.doubles.map((d) => ({ id: d.id, body: `${s.id} ${d.slot}`, kart: d.kart, alive: d.alive, fighter: undefined, double: d as Double | undefined }))),
+    ];
   }
 
   /** Keeps a few of our inputs waiting at the server: enough to hide jitter, no more. Returns ticks to skip. */
@@ -270,14 +294,16 @@ export class Predictor {
     return dt * this.pace;
   }
 
-  /** One local tick. `strike` calls the airstrike being aimed, on the tick fire is let go. Afterwards `world.events` holds everything to show and hear, each thing once. */
-  tick(bits: number, now: number, strike?: StrikeOrder) {
+  /** One local tick. `strike` calls the airstrike being aimed, on the tick fire is let go, and `swap` asks for a place on the tick of the press. Afterwards `world.events` holds everything to show and hear, each thing once. */
+  tick(bits: number, now: number, strike?: StrikeOrder, swap?: SwapOrder) {
     const { world, me } = this;
     this.current = bits;
     if (strike) {
       this.orders.set(world.tick + 1, strike);
       this.order = { tick: world.tick + 1, strike };
     }
+    // Only the server says whether it comes off, and where.
+    if (swap) this.swap = { tick: world.tick + 1, swap };
     this.step(bits);
     this.mine.set(world.tick, bits);
     if (!this.outbox.length) this.outFirst = world.tick;
@@ -286,7 +312,7 @@ export class Predictor {
     const shown = world.events.filter((e) => {
       switch (e.type) {
         case 'bounce': case 'bump': return true;
-        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'jump': case 'flip': case 'land': case 'batHit': case 'hornPush': case 'chappalCatch': case 'decoyPop': case 'towFling': case 'rukoCatch': case 'paisaBank': case 'slamLock': case 'slamDenied':
+        case 'fire': case 'shot': case 'activate': case 'pickup': case 'padTaken': case 'driftBoost': case 'jump': case 'flip': case 'land': case 'batHit': case 'hornPush': case 'chappalCatch': case 'decoyPop': case 'towFling': case 'rukoCatch': case 'paisaBank': case 'slamLock': case 'slamDenied': case 'dash':
           if (e.fighter !== me.id) return false;
           break;
         // How much is in it is for the server to say. With nothing yet, it may still turn out to be more than a puff.
@@ -296,6 +322,10 @@ export class Predictor {
         // The same for the end of a Ruko with nothing in it.
         case 'rukoRelease':
           if (e.fighter !== me.id || !e.shots.length) return false;
+          break;
+        // Whom it met, and how they took it, is for the server to say.
+        case 'dashEnd':
+          if (e.fighter !== me.id || (e.outcome !== 'solid' && e.outcome !== 'miss')) return false;
           break;
         // Only your own attack. Whether a rival was boosting into you is for the server to say.
         case 'ram':
@@ -337,6 +367,14 @@ export class Predictor {
     const { tick, strike: { token, x, z, yaw } } = this.order;
     this.order = null;
     return [tick, token, x, z, yaw];
+  }
+
+  /** A swap to send, once. Send it before the controls too. */
+  collectSwap(): [tick: number, token: number, target: number] | null {
+    if (!this.swap) return null;
+    const { tick, swap: { token, target } } = this.swap;
+    this.swap = null;
+    return [tick, token, target];
   }
 
   /** Controls to send, once enough have gathered. */

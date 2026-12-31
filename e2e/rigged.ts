@@ -41,6 +41,8 @@ export async function rigged() {
     url: `http://localhost:${port}`, port, events, track,
     of: <T extends CombatEvent['type']>(type: T) => events.filter((e) => e.type === type) as (Extract<CombatEvent, { type: T }> & { tick: number })[],
     world: () => room!.world!,
+    /** What `/healthz` says, with the time taken by each tick. */
+    stats: () => game.stats(),
     /** What the next gambles come to. Null leaves it to chance again. */
     draw: (outcome: Outcome | null) => { next = outcome; },
     /** Empties all crates but one, and says what that one holds. */

@@ -3,8 +3,9 @@ import { inRamp } from '../relief';
 import type { KartState } from '../kart';
 import { SIM } from '../tuning';
 import { COMBAT } from './config';
+import { bodies } from './bodies';
 import { allied } from './damage';
-import type { Arena, Fighter, Projectile, World } from './types';
+import type { Arena, Body, Projectile, World } from './types';
 
 export interface Hit {
   /** Fraction of the movement completed before contact. */
@@ -95,7 +96,7 @@ export function clearLine(arena: Arena, ax: number, ay: number, az: number, bx: 
 export const inBody = (height: number, y: number): boolean => height - y <= COMBAT.kartHeight && height - y >= -COMBAT.underbody;
 
 /** True when no cover stands between a point and a kart's body. */
-export const exposed = (arena: Arena, x: number, y: number, z: number, f: Fighter): boolean =>
+export const exposed = (arena: Arena, x: number, y: number, z: number, f: Body): boolean =>
   clearLine(arena, x, y, z, f.kart.x, f.kart.y + COMBAT.bodyHeight, f.kart.z);
 
 /** When a shot meets a kart's hit volume this tick, from 0 to 1, or -1. Karts have already moved, so step them back to where they started it. */
@@ -138,9 +139,9 @@ export function meetsFalling(p: Projectile, k: KartState, radius: number): numbe
 }
 
 /** Everyone a shot can touch this tick, first to last: rivals it meets by `limit`, with no cover in between. */
-export function meetKarts(world: World, p: Projectile, radius: number, limit: number): { fighter: Fighter; t: number }[] {
-  const met: { fighter: Fighter; t: number }[] = [];
-  for (const f of world.fighters) {
+export function meetKarts(world: World, p: Projectile, radius: number, limit: number): { fighter: Body; t: number }[] {
+  const met: { fighter: Body; t: number }[] = [];
+  for (const f of bodies(world, p.owner)) {
     if (!f.alive || f.id === p.owner || allied(world, f, p.owner)) continue;
     const t = meetsBody(p, f.kart, radius);
     const go = t * SIM.dt;

@@ -92,6 +92,16 @@ const SPECS = {
   plume: { shape: S.cloud, count: 130, ink: 0x8a6a48, weight: .7 },
   rubble: { shape: S.clod, count: 90, weight: .7, shadow: true },
   crash: { shape: S.pow, count: 16, finish: 'glow', ink: null },
+  // Mr. India. Eight can vanish, dash and come back in the same second.
+  dart: { shape: S.spark, count: 240, finish: 'glow', ink: null },
+  sheen: { shape: S.hoop, count: 40, finish: 'glow', ink: null },
+  gleam: { shape: S.twinkle, count: 60, finish: 'glow', ink: 0x0b3a52, weight: .7 },
+  mist: { shape: S.cloud, count: 110, ink: 0x3a3a66, weight: .7 },
+  // Teen Guna Lagaan. Twenty-four doubles can go at once.
+  party: { shape: S.cube, count: 420, finish: 'toon', ink: 0x1a1038, weight: .6 },
+  jest: { shape: S.pow, count: 48, finish: 'glow', ink: null },
+  toot: { shape: S.hoop, count: 40, finish: 'glow', ink: null },
+  haze: { shape: S.cloud, count: 120, ink: 0x6a4a8a, weight: .7 },
 } satisfies Record<string, PoolSpec>;
 export type PoolId = keyof typeof SPECS;
 

@@ -2,6 +2,7 @@ import { noseOf } from '../flight';
 import { floorAt, groundBelow } from '../relief';
 import { SIM } from '../tuning';
 import { flyBomb } from './airstrike';
+import { bodies } from './bodies';
 import { AIRSTRIKE, COMBAT, CONTROL, GRENADE, ROCKET, RUKO as K, ticks } from './config';
 import { allied, explode } from './damage';
 import { flyRocket } from './projectiles';
@@ -56,7 +57,7 @@ function courseOf(world: World, p: Projectile) {
   if (p.kind === 'bomb') ({ end } = flyBomb(world.arena, c));
   else ({ end } = flyRocket(world.arena, c));
   if (p.kind === 'controlUday') return { c, end: Math.min(end, meetKarts(world, c, COMBAT.hitRadius, end)[0]?.t ?? 1) };
-  for (const o of world.fighters) {
+  for (const o of bodies(world, p.owner)) {
     if (!o.alive || (o.id === p.owner && (!p.bomb || p.bomb.turned))) continue;
     const t = p.bomb ? meetsFalling(c, o.kart, COMBAT.hitRadius) : meetsBody(c, o.kart, COMBAT.hitRadius);
     if (t < 0 || t >= end) continue;

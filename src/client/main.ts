@@ -11,6 +11,7 @@ import { BAY } from '../shared/arenas/bellshot/layout';
 import { addDummies } from '../shared/combat/practice';
 import type { CombatInput, Fighter } from '../shared/combat/types';
 import { ITEM_IDS } from '../shared/combat/weapons';
+import { heardBy } from '../shared/combat/privacy';
 import { addFighter, changeMap, createWorld, equip, NO_COMBAT_INPUT, spawnFighter, stepWorld } from '../shared/combat/world';
 import { createKart, forwardSpeed, sideSpeed, type KartInput } from '../shared/kart';
 import { PAINT } from '../shared/map';
@@ -117,8 +118,9 @@ async function start() {
   const sound = new CombatAudio(audio, world, player, cues, (f) => combat.shownKart(f));
   const inputs = new Map<number, CombatInput>();
   const driving = new GameAudio(audio, world, player, {
-    body: (f) => combat.bodyOf(f), shown: (f) => combat.shownKart(f), input: (f) => inputs.get(f.id), flair: (f) => combat.flairOf(f),
+    body: (f) => combat.bodyOf(f), shown: (f) => combat.shownKart(f), input: (f) => combat.inputOf(f), flair: (f) => combat.flairOf(f), doubles: () => combat.doubles,
   });
+  combat.onTrade = (a, b) => driving.trade(a, b);
   void audio.loadGame();
   buildSoundSettings(audio, () => driving.rev(combat.bodyOf(player)));
   bindMenuSounds(audio);
@@ -456,6 +458,8 @@ async function start() {
     inputs.set(player.id, practice.held ? NO_COMBAT_INPUT : input);
     for (const d of dummies) inputs.set(d.fighter.id, practice.steer(d));
     stepWorld(world, inputs);
+    // Online the server keeps secrets back. Here nothing else does, so this comes before anything is shown or heard.
+    world.events = world.events.filter((e) => heardBy(e, player.id));
     combat.afterTick(inputs);
     practice.ticked();
     if (world.events.some((e) => e.type === 'pickup' && e.pickup === bellCrateOf(practiceMap))) ringBell();
@@ -483,6 +487,8 @@ async function start() {
     },
     shown: (f) => combat.shownKart(f),
     camera: chase.camera,
+    unseen: (id) => combat.hides(id),
+    doubles: () => combat.tagged,
     shout: (text) => combatHud.shout(text, 'six'),
     sound: (id) => audio.effect(id),
   });
@@ -594,6 +600,7 @@ async function start() {
       script: (fn: ((tick: number) => KartInput) | null) => { ticks = 0; script = fn; },
       /** A copy of the combat state, without the map. */
       combat: () => { const { arena: _, ...state } = world; return structuredClone({ ...state, me: player }); },
+      illusions: () => ({ stealth: combat.stealthStats, decoys: combat.decoyStats, bodies: combat.bodiesOn() }),
       practice,
       garage: () => garage.state(),
       /** Runs the open Garage ahead in fixed steps, so tests need not wait out each animation. */

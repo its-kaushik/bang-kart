@@ -1,0 +1,65 @@
+/* Sits in the stack of cards under the top edge, whose cards and clocks are styled in brawl/hud.css. */
+#hud .decoys { display: grid; gap: 9px; justify-items: center; }
+#hud .decoys small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.1; }
+#hud .decoys .own { background: #6a2fb8; color: #f3e6ff; }
+#hud .decoys .own .main { min-width: 226px; }
+#hud .decoys .own strong { font-size: 23px; color: #fff; }
+#hud .decoys .own .left { stroke: #9a4be0; }
+#hud .decoys .own[data-ask='no'] { background: #59607a; }
+#hud .decoys .own[data-ask='no'] strong { color: #ffb3a6; }
+#hud .decoys .own[data-ask='spent'] { background: #3d2468; }
+#hud .decoys .own.no { animation: decoys-no .28s; }
+#hud .decoys .late .left { stroke: #dc2a1c; }
+#hud .decoys .end { display: block; padding: 5px 22px; text-align: center; background: #ff4f8b; color: #14172e; }
+#hud .decoys .end b { display: block; font-size: 27px; line-height: 1.05; text-transform: uppercase; }
+#hud .decoys .pop { animation: hud-pop .3s; }
+@keyframes decoys-no { 25% { transform: translateX(-9px); } 75% { transform: translateX(9px); } }
+
+#hud .decoys-over { position: absolute; inset: 0; overflow: hidden; }
+#hud .decoys-over .mark { --wide: 60px; --hue: #d9b8ff; position: absolute; left: 0; top: 0; width: 0; height: 0; }
+#hud .decoys-over .mark b {
+  position: absolute; left: -13px; top: calc(var(--wide) * -.62 - 30px); width: 26px; height: 26px; box-sizing: border-box; border: 3px solid #14172e; border-radius: 50%;
+  background: var(--hue); color: #14172e; font-size: 16px; line-height: 23px; text-align: center;
+}
+#hud .decoys-over .mark i { display: none; position: absolute; width: 17px; height: 17px; box-sizing: border-box; border: solid var(--hue); filter: drop-shadow(0 0 0 #14172e) drop-shadow(0 2px 0 #14172e); }
+#hud .decoys-over .mark i:nth-child(1) { left: calc(var(--wide) / -2); top: calc(var(--wide) * -.5); border-width: 5px 0 0 5px; }
+#hud .decoys-over .mark i:nth-child(2) { right: calc(var(--wide) / -2); top: calc(var(--wide) * -.5); border-width: 5px 5px 0 0; }
+#hud .decoys-over .mark i:nth-child(3) { left: calc(var(--wide) / -2); bottom: calc(var(--wide) * -.36); border-width: 0 0 5px 5px; }
+#hud .decoys-over .mark i:nth-child(4) { right: calc(var(--wide) / -2); bottom: calc(var(--wide) * -.36); border-width: 0 5px 5px 0; }
+#hud .decoys-over .picked { --hue: #ffd21c; }
+/* A place that cannot be taken: red and struck through, well before anybody presses. */
+#hud .decoys-over .picked.no { --hue: #ff6b57; }
+#hud .decoys-over .picked.no b::after { content: ''; position: absolute; left: -6px; right: -6px; top: 7px; height: 6px; box-sizing: border-box; border: 1px solid #fff6e3; border-radius: 3px; background: #14172e; transform: rotate(-45deg); }
+#hud .decoys-over .picked:not(.off) i { display: block; }
+#hud .decoys-over .picked b { transform: scale(1.25); }
+#hud .decoys-over .arrow { display: none; position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; }
+#hud .decoys-over .arrow svg { position: absolute; right: -8px; top: 12px; width: 22px; height: 22px; overflow: visible; }
+#hud .decoys-over .arrow path { fill: var(--hue); stroke: #14172e; stroke-width: 3; stroke-linejoin: round; }
+#hud .decoys-over .off .arrow { display: block; }
+#hud .decoys-over .off b { top: -13px; }
+
+/* The same card as #hud .feed, one row lower, so that the two can never cover each other. */
+#hud .decoys-over .mock { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); padding: 4px 18px 2px; font-size: 19px; white-space: nowrap; }
+#hud .decoys-over .scam { position: absolute; left: 50%; top: calc(16% + 16px); transform: translate(-50%, -50%) rotate(-3deg); text-align: center; white-space: nowrap; }
+#hud .decoys-over .scam b { display: block; font-size: clamp(38px, 5.4vw, 68px); line-height: 1; color: #ffd21c; -webkit-text-stroke: 12px #14172e; paint-order: stroke fill; }
+/* A real knockout keeps its place above it. */
+#hud .feed.on ~ .decoys-over .mock { top: calc(16% + 44px); }
+#hud .feed.on ~ .decoys-over .scam { top: calc(16% + 96px); }
+/* An outline would swallow the clown. */
+#hud .decoys-over .scam i { font-style: normal; -webkit-text-stroke: 0; }
+#hud .decoys-over .scam small { display: inline-block; margin-top: 8px; padding: 2px 14px 0; border: 3px solid #14172e; border-radius: 10px; background: #ff4f8b; color: #14172e; font-size: 17px; }
+#hud .decoys-over .scam.on { animation: decoys-scam .42s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes decoys-scam { from { transform: translate(-50%, -50%) rotate(14deg) scale(.2); } }
+
+body:has(#hud .decoys .card:not([hidden])) #practice-warning { top: 176px; }
+#hud:has(.decoys .card:not([hidden])) .tricks .danger { top: max(20%, 172px); }
+@media (max-width: 760px), (max-height: 520px) {
+  #hud .decoys .own .main { min-width: 158px; }
+  #hud .decoys .own strong { font-size: 15px; }
+  #hud .decoys small { font-size: 11px; }
+  #hud .decoys .end b { font-size: 19px; }
+  #hud .decoys-over .mock { font-size: 15px; }
+  #hud .decoys-over .scam b { font-size: 32px; -webkit-text-stroke-width: 9px; }
+  #hud .decoys-over .scam small { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { #hud .decoys .card, #hud .decoys-over * { animation: none !important; } }

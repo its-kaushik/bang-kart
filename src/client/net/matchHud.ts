@@ -18,6 +18,8 @@ const NAME_RANGE = 70;
 
 /** What this display needs to know about a player. */
 export type Racer = Pick<MemberView, 'id' | 'slot' | 'name' | 'connected' | 'fighter'> & Partial<Pick<MemberView, 'bot'>>;
+/** One more name to show, over something that passes for a member's kart. See decoys/. */
+export interface Double { key: number; fighter: number; kart: { x: number; y: number; z: number } }
 interface Match { seconds: number; members: readonly Racer[] }
 
 /** What a match adds to the combat HUD: clock, score, knockout feed, names over karts and the scoreboard. */
@@ -29,8 +31,9 @@ export class MatchHud {
   private feed = h('ul', { class: 'm-feed' });
   private count = h('div', { class: 'm-count', role: 'status' });
   private board = h('div', { class: 'm-board card', hidden: true });
-  private names = h('div', { class: 'm-names', 'aria-hidden': 'true' });
-  private root = h('div', { hidden: true }, this.names, this.clock, this.score, this.standings, this.net, this.feed, this.count, this.board);
+  /** In a layer of its own under the combat HUD, so that no name ever covers a card. */
+  private names = h('div', { class: 'm-names', 'aria-hidden': 'true', hidden: true });
+  private root = h('div', { hidden: true }, this.clock, this.score, this.standings, this.net, this.feed, this.count, this.board);
   private tags = new Map<number, HTMLElement>();
   private seen = new Map<string, string>();
   private boardAt = 0;
@@ -39,12 +42,14 @@ export class MatchHud {
   /** Practice has its own display, without the help card that belongs to online play. */
   constructor(private practice = false) {
     this.root.id = practice ? 'practice-match' : 'match';
+    this.names.id = practice ? 'practice-names' : 'match-names';
     if (!practice) this.board.before(matchHelp.root);
     document.body.append(this.root);
+    document.getElementById('hud')!.before(this.names);
   }
 
   set visible(on: boolean) {
-    this.root.hidden = !on;
+    this.root.hidden = this.names.hidden = !on;
     if (!on) this.scoreboard(false);
   }
 
@@ -133,33 +138,41 @@ export class MatchHud {
     for (const [id, el] of this.tags) el.classList.toggle('aims', aims(id));
   }
 
-  /** Names over the other karts, hidden behind containers so they never give away an ambush. */
-  tag(members: readonly Racer[], world: World, me: Fighter, shown: (f: Fighter) => KartState, camera: PerspectiveCamera) {
+  /**
+   * Names over the other karts, hidden behind containers so they never give away an ambush. `unseen` leaves out whoever
+   * is hidden. `doubles` get the very name of their driver. The player's own doubles get none, like the player.
+   */
+  tag(members: readonly Racer[], world: World, me: Fighter, shown: (f: Fighter) => KartState, camera: PerspectiveCamera, unseen: (id: number) => boolean = () => false, doubles: readonly Double[] = []) {
     const eye = camera.position;
-    for (const [id, el] of this.tags) if (!members.some((m) => m.fighter === id)) {
+    for (const [id, el] of this.tags) if (!members.some((m) => m.fighter === id) && !doubles.some((d) => d.key === id)) {
       el.remove();
       this.tags.delete(id);
     }
     for (const m of members) {
       if (!m.fighter || m.fighter === me.id) continue;
-      let el = this.tags.get(m.fighter);
-      if (!el) {
-        el = h('span', { style: `--seat:${seatColour(m.slot)}` }, h('b', {}, m.name));
-        this.tags.set(m.fighter, el);
-        this.names.append(el);
-      }
       const f = world.fighters.find((o) => o.id === m.fighter);
-      let on = !!f?.alive;
-      if (f && on) {
-        const { x, y, z } = shown(f);
-        const d = Math.hypot(x - eye.x, z - eye.z);
-        this.point.set(x, y + 2.75, z).project(camera);
-        on = this.point.z < 1 && Math.abs(this.point.x) < 1.1 && d < NAME_RANGE
-          && !world.arena.solids.some((s) => s.height > 2 && segmentHitsBox(eye.x, eye.y, eye.z, x, y + 1.2, z, s, 0));
-        const scale = Math.min(1, Math.max(0.68, 16 / d));
-        el.style.transform = `translate(${(((this.point.x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - this.point.y) / 2) * innerHeight).toFixed(1)}px) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
-      }
-      el.style.visibility = on ? 'visible' : 'hidden';
+      this.place(m, m.fighter, f?.alive && !unseen(f.id) ? shown(f) : null, world, eye, camera);
+      for (const d of doubles) if (d.fighter === m.fighter) this.place(m, d.key, d.kart, world, eye, camera);
     }
+  }
+
+  private place(m: Racer, id: number, at: { x: number; y: number; z: number } | null, world: World, eye: Vector3, camera: PerspectiveCamera) {
+    let el = this.tags.get(id);
+    if (!el) {
+      el = h('span', { style: `--seat:${seatColour(m.slot)}` }, h('b', {}, m.name));
+      this.tags.set(id, el);
+      this.names.append(el);
+    }
+    let on = !!at;
+    if (at) {
+      const { x, y, z } = at;
+      const d = Math.hypot(x - eye.x, z - eye.z);
+      this.point.set(x, y + 2.75, z).project(camera);
+      on = this.point.z < 1 && Math.abs(this.point.x) < 1.1 && d < NAME_RANGE
+        && !world.arena.solids.some((s) => s.height > 2 && segmentHitsBox(eye.x, eye.y, eye.z, x, y + 1.2, z, s, 0));
+      const scale = Math.min(1, Math.max(0.68, 16 / d));
+      el.style.transform = `translate(${(((this.point.x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - this.point.y) / 2) * innerHeight).toFixed(1)}px) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
+    }
+    el.style.visibility = on ? 'visible' : 'hidden';
   }
 }

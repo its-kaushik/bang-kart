@@ -5,6 +5,7 @@ import type { FlairKit, PoolId } from '../flair/kit';
 import type { Mote, Owner } from '../flair/pool';
 import { KartRig, thinned, type RigPose } from '../kartRig';
 import { severityOf, type RamView } from './view';
+import { trade } from '../trade';
 
 const POOLS: PoolId[] = ['pow', 'chip', 'shock', 'smoke'];
 /** Seconds before the same two karts can show another ram. The rules pay once per approach. This only stops a repeated message. */
@@ -119,6 +120,9 @@ export class RamFx {
 
   /** Call once per drawn frame. */
   frame(dt: number) { for (const c of this.clashes) c.age += dt; }
+
+  /** These two bodies have changed drivers, and keep what is theirs. */
+  trade(a: number, b: number) { trade(this.thrown, a, b); }
 
   /** Takes a kart's effects away at once, for a respawn or when it leaves. */
   drop(id: number) {

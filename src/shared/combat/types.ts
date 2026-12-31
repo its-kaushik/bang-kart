@@ -1,7 +1,7 @@
 import type { KartEvents, KartInput, KartState } from '../kart';
 import type { Trick } from '../flight';
 import type { FlipKind } from '../jump';
-import type { Dome, PadKind, PadPoint, PickupPoint, Solid, Spawn } from '../map';
+import type { ArenaMap, Dome, PadKind, PadPoint, PickupPoint, Solid, Spawn } from '../map';
 import type { Relief } from '../relief';
 import type { WeaponId } from './config';
 
@@ -10,6 +10,8 @@ export interface CombatInput extends KartInput {
   fire: boolean;
   /** Calls the airstrike being aimed. Only on the tick it is confirmed. Letting go of fire never does that by itself. */
   strike?: StrikeOrder;
+  /** Changes places with one of this driver's doubles. Only on the tick it is confirmed, and never just because fire is down. */
+  swap?: SwapOrder;
   /** Only from the server: fire really went down or up this many ticks ago, and the news of it came late. */
   late?: number;
   /** Only from the server: nothing has arrived for this tick, or something that contradicts it has, so fire is only thought to be down. */
@@ -95,6 +97,99 @@ export interface Slam {
   /** The kart it has come down on, which is settled at the landing. 0 for nobody. */
   struck: number;
 }
+
+/** Anything an attack can meet: a fighter, or a double of one. See bodies.ts. */
+export interface Body {
+  id: number;
+  kart: KartState;
+  alive: boolean;
+  /** Karts on one side do not hurt each other. */
+  team?: number;
+}
+
+/** Mr. India: this kart is hidden. Ask `isHidden`, which also knows when something shows it. */
+export interface Cloak {
+  id: number;
+  /** The world tick on which it wears off. A dash that has begun is still finished. */
+  until: number;
+  dash: Dash | null;
+}
+
+/** An attack out of hiding that can no longer be called off. */
+export interface Dash {
+  /** The world tick it was committed on. */
+  at: number;
+  /** The way it goes, whatever the kart does until then. */
+  nx: number;
+  ny: number;
+  nz: number;
+  /** The kart or double it has just met, until the end of that tick. A browser keeps it until the server has answered. 0 for nobody. */
+  struck: number;
+}
+
+/** Teen Guna Lagaan. The doubles are not fighters: they score nothing, own nothing and hurt nobody. */
+export interface Split {
+  /** The three ids after it are those of its doubles. */
+  id: number;
+  owner: number;
+  /** The world tick on which it is over. */
+  until: number;
+  /** Which of the four visible bodies, 0 to 3, the real kart is. Changes places with that of a double in a swap. */
+  slot: number;
+  /** The one swap has been used. */
+  swapped: boolean;
+  doubles: Double[];
+  /** Those that have found no room yet. Only where that is decided, and never sent. */
+  waiting: { id: number; slot: number; role: number }[];
+}
+
+/** A copy of a kart, for show. */
+export interface Double extends Body {
+  owner: number;
+  slot: number;
+  /** What it likes to do: 0 chases, 1 goes for crates and pads, 2 gets away. */
+  role: number;
+  /** What its health bar shows. Real hits take from it. */
+  hp: number;
+  /** A fake pickup it is showing. */
+  weapon: FakeKind | null;
+  /** The keys it is pressing. */
+  input: KartInput;
+  /** The lift it was caught in, or 0. */
+  lifted: number;
+  /** A hook has it, until that tick. */
+  tow: { by: number; until: number } | null;
+  /** What it is up to. Only where it is decided, and never sent. */
+  mind?: Mind;
+}
+
+/** The plans of one double. Plain data, like everything else in a world. */
+export interface Mind {
+  thinkAt: number;
+  /** The crate or pad it is going to, and the point on the way. */
+  place: number;
+  to: [number, number] | null;
+  /** When it last chose where to go. */
+  chosenAt: number;
+  still: number;
+  backing: number;
+  jumpAt: number;
+  jumps: number;
+  slideAt: number;
+  armAt: number;
+  fireAt: number;
+  shots: number;
+}
+
+export type FakeKind = 'rocket' | 'grenade';
+/** A shot of a double. It looks and flies like a real one, and is never in `World.projectiles`. */
+export interface Fake { id: number; owner: number; kind: FakeKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number }
+
+/** Which double to change places with, and the split it belongs to. See `swapOrder`. */
+export interface SwapOrder { token: number; target: number }
+
+/** A real hit on a double, until the end of the tick. */
+export interface Wasted { double: number; attacker: number; weapon: WeaponId; amount: number; x: number; z: number; dash?: true }
 
 /** A kart that was thrown off a cable, for as long as it can still hurt somebody. */
 export interface Fling { /** The cable it was thrown off. */ tow: number; by: number; /** The world tick on which that is over at the latest. */ until: number }
@@ -184,6 +279,9 @@ export interface Fighter {
   ruko: Ruko | null;
   stack: Stack | null;
   flung: Fling | null;
+  cloak: Cloak | null;
+  /** Ticks without engine or rocket, after a dash that met nobody. */
+  stall: number;
   /** Ticks for which no hook takes hold of this kart, after it got off a cable. */
   towRest: number;
   /** Counts pickups, so each one can be told apart. Never goes back. */
@@ -390,6 +488,14 @@ export type TowEnd = 'timeout' | 'cut' | 'stretched' | 'shield' | 'horn' | 'lost
 export type SlamCancel = 'ko' | 'lost' | 'landed' | 'thrown' | 'spent';
 export type LiftEnd = 'timeout' | 'slam' | 'ko' | 'lost';
 
+/** It met a rival (`hit`), one with a `shield` or spawn protection (`protected`), a double (`clone`), something `solid`, or nobody (`miss`). */
+export type DashOutcome = 'hit' | 'shield' | 'protected' | 'clone' | 'solid' | 'miss';
+export type StealthEnd = 'timeout' | 'dash' | 'ko' | 'lost';
+/** Time was up, all of them had popped (`spent`), or their driver was knocked out or is gone. */
+export type SplitEnd = 'timeout' | 'spent' | 'ko' | 'lost';
+/** The double is `gone` or held by a hook, the driver is on a cable or thrown (`tethered`) or `diving`, a deck or ramp is in between (`sealed`), a kart is in the way (`occupied`), or there is no room (`blocked`). */
+export type SwapRefusal = 'gone' | 'tethered' | 'diving' | 'sealed' | 'occupied' | 'blocked';
+
 /** What happened during one tick, for effects and the HUD. Never feeds back into the simulation. */
 export type CombatEvent =
   | { type: 'pickup'; pickup: number; fighter: number; weapon: WeaponId }
@@ -405,7 +511,7 @@ export type CombatEvent =
   | { type: 'flip'; fighter: number; flip: FlipKind; x: number; y: number; z: number }
   /** Wheels down on the floor, a deck or a roof, after a jump or a fall. `speed` is how fast it met the ground, in m/s. */
   | { type: 'land'; fighter: number; speed: number; x: number; y: number; z: number }
-  /** `shot` is the id of a thrown chappal, parcel, control shot or hook, of an airstrike, or of a use of Maaro, Ruko, Paisa or Utha. */
+  /** `shot` is the id of a thrown chappal, parcel, control shot or hook, of an airstrike, or of a use of Maaro, Ruko, Paisa, Utha, Mr. India or Teen Guna. */
   | { type: 'fire'; fighter: number; weapon: WeaponId; shot?: number }
   /** One machine-gun round, from the muzzle to where it stopped. */
   | { type: 'shot'; fighter: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: 'kart' | 'solid' | 'none' }
@@ -470,6 +576,30 @@ export type CombatEvent =
   | { type: 'slamCancel'; use: number; fighter: number; reason: SlamCancel; x: number; y: number; z: number }
   /** Ordinary gravity for everyone who was still in it. Once per use. */
   | { type: 'liftEnd'; use: number; fighter: number; reason: LiftEnd; members: number[]; x: number; y: number; z: number }
+  /** A hidden kart is about to dash that way. For everyone. Followed by one `dashEnd`, unless its driver goes first. */
+  | { type: 'dash'; use: number; fighter: number; x: number; y: number; z: number; nx: number; ny: number; nz: number }
+  /** `target` is the real kart it met and `double` the fake one, or 0. The harm comes as `damage`, `blocked` or `absorb`. */
+  | { type: 'dashEnd'; use: number; fighter: number; outcome: DashOutcome; target: number; double: number; x: number; y: number; z: number }
+  /** In plain view again. Once per use. */
+  | { type: 'stealthEnd'; use: number; fighter: number; reason: StealthEnd; x: number; y: number; z: number }
+  | { type: 'split'; use: number; fighter: number; until: number; x: number; y: number; z: number }
+  /** A double that had no room at first has come out. */
+  | { type: 'doubleIn'; use: number; double: number; fighter: number; x: number; y: number; z: number }
+  /** A real hit on a double. `hp` is what its bar shows now. No harm is done. */
+  | { type: 'doubleHit'; use: number; double: number; fighter: number; attacker: number; weapon: WeaponId; amount: number; hp: number; x: number; z: number }
+  | { type: 'doublePop'; use: number; double: number; fighter: number; attacker: number; weapon: WeaponId; reason: 'hit' | 'dash' | 'tow'; x: number; y: number; z: number }
+  /** Only for the attacker: what looks like a knockout, for a moment. */
+  | { type: 'mockKo'; attacker: number; fighter: number; double: number; weapon: WeaponId; x: number; y: number; z: number }
+  | { type: 'splitEnd'; use: number; fighter: number; reason: SplitEnd; x: number; y: number; z: number }
+  /** Only for the driver, like a refusal. */
+  | { type: 'swap'; use: number; fighter: number; double: number; x: number; y: number; z: number }
+  | { type: 'swapDenied'; use: number; fighter: number; double: number; reason: SwapRefusal }
+  /** A hook has taken hold of a double, in place of `towLatch`. */
+  | { type: 'mockTow'; tow: number; fighter: number; double: number; until: number; x: number; y: number; z: number }
+  | { type: 'fakePickup'; double: number; fighter: number; weapon: FakeKind; x: number; y: number; z: number }
+  | { type: 'fakeFire'; shot: number; double: number; fighter: number; weapon: FakeKind; x: number; y: number; z: number }
+  /** A fake shot has `burst`, harmlessly, or a `ruko` has seen through it. */
+  | { type: 'fakeEnd'; shot: number; fighter: number; weapon: FakeKind; reason: 'burst' | 'ruko'; x: number; y: number; z: number }
   | { type: 'mineExpired'; x: number; y: number; z: number }
   | { type: 'damage'; target: number; attacker: number; weapon: WeaponId; amount: number; x: number; z: number; burn: boolean }
   /** Damage stopped by a shield or spawn protection. */
@@ -507,6 +637,8 @@ export type CombatEvent =
   | { type: 'bump'; a: number; b: number; x: number; y: number; z: number; speed: number };
 
 export interface Arena {
+  /** Where all of this comes from. */
+  map: ArenaMap;
   /** What karts drive into. */
   solids: readonly Solid[];
   /** The same solids for shots. The perimeter has no top, so nothing leaves the arena. */
@@ -534,11 +666,15 @@ export interface World {
   strikes: Strike[];
   tows: Tow[];
   lifts: Lift[];
+  splits: Split[];
+  fakes: Fake[];
   fires: Fire[];
   pickups: Pickup[];
   pads: Pad[];
   /** Damage found this tick. Settled together, so order never decides who survives. */
   pending: PendingDamage[];
+  /** The same for doubles. Settled after everything real. */
+  wasted: Wasted[];
   /** Fuel earned this tick. Paid by the server alone, so a replay cannot pay twice. */
   rewards: PendingReward[];
   rams: RamPair[];

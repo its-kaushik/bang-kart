@@ -35,7 +35,7 @@ describe('mystery crates', () => {
     expect(w.pickups[0].wait).toBe(0);
     expect([a.weapon, a.ammo]).toEqual(['grenade', 1]);
   });
-  it('hand out every weapon at roughly equal odds', () => {
+  it('hand out every weapon at roughly its odds', () => {
     const w = field([], [{ x: 0, z: 0 }]);
     const a = join(w, 0, 0);
     const seen: Record<string, number> = {};
@@ -45,7 +45,7 @@ describe('mystery crates', () => {
       run(w, 1);
       seen[a.weapon!] = (seen[a.weapon!] ?? 0) + 1;
     }
-    for (const id of WEAPON_IDS) expect(Math.abs(seen[id] - 6000 / WEAPON_IDS.length)).toBeLessThan(120);
+    for (const id of WEAPON_IDS) expect(Math.abs(seen[id] - (6000 * PICKUPS.odds[id]) / 37)).toBeLessThan(120);
   });
   it('sit in clear, reachable floor in Depot 07', () => {
     expect(DEPOT_07.pickups).toHaveLength(8);

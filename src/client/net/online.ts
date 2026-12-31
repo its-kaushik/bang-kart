@@ -63,6 +63,7 @@ export class Online {
     this.combat.boost = (f) => Number(this.predictor.firing(f));
     this.combat.driving = (f) => this.predictor.shown(f);
     this.predictor.onShift = (f, dx, dy, dz, dyaw) => this.combat.shift(f, dx, dy, dz, dyaw);
+    this.predictor.onShiftDouble = (d, dx, dy, dz, dyaw) => this.combat.shift({ id: -d.id }, dx, dy, dz, dyaw);
     this.predictor.onTaken = (pickup) => { if (this.playing && this.predictor.ready) p.taken(pickup); };
     this.cues = new Cues(world, me.id);
     this.cues.listen((cue) => {
@@ -71,9 +72,10 @@ export class Online {
     });
     this.sound = new CombatAudio(p.audio, world, me, this.cues, (f) => this.combat.shownKart(f));
     this.driving = new GameAudio(p.audio, world, me, {
-      body: (f) => this.combat.bodyOf(f), shown: (f) => this.combat.shownKart(f), input: (f) => this.predictor.inputs.get(f.id),
+      body: (f) => this.combat.bodyOf(f), shown: (f) => this.combat.shownKart(f), input: (f) => this.combat.inputOf(f), doubles: () => this.combat.doubles,
       flair: (f) => this.combat.flairOf(f),
     });
+    this.combat.onTrade = (a, b) => this.driving.trade(a, b);
     this.input = p.keyboard.read();
     document.addEventListener('visibilitychange', () => {
       this.cues.silence();
@@ -177,7 +179,7 @@ export class Online {
     if (world.tick >= endTick(room.seconds)) return;
     combat.beforeTick();
     const input = this.script ? { ...IDLE, ...this.script(world.tick) } : this.input;
-    predictor.tick(packInput(input), performance.now(), input.strike);
+    predictor.tick(packInput(input), performance.now(), input.strike, input.swap);
     for (const e of world.events) if (e.type === 'ko') this.hud.knockout(room, e.attacker, e.target, e.weapon, p.connection.you);
     combat.afterTick(predictor.inputs);
     cues.tick();
@@ -198,6 +200,8 @@ export class Online {
       alpha = this.loop.advance(predictor.elapsed(dt), this.tick);
       const strike = predictor.collectStrike();
       if (strike) p.connection.send('strike', this.match, ...strike);
+      const swap = predictor.collectSwap();
+      if (swap) p.connection.send('swap', this.match, ...swap);
       const out = predictor.collect();
       if (out) p.connection.send('i', this.match, out.first, out.bits);
     }
@@ -205,7 +209,7 @@ export class Online {
     p.effects.frame(dt);
     p.chase.update(combat.shownKart(predictor.me), dt);
     combat.afterCamera(dt);
-    this.hud.tag(room.members, predictor.world, predictor.me, (f) => combat.shownKart(f), p.chase.camera);
+    this.hud.tag(room.members, predictor.world, predictor.me, (f) => combat.shownKart(f), p.chase.camera, (id) => combat.hides(id), combat.tagged);
     this.hud.update(room, predictor.world, p.connection.you, p.connection.pings, now);
     // The room keeps running while this client is in the pause menu.
     const pauseAudio = predictor.stalled || !p.keyboard.enabled;
@@ -224,6 +228,7 @@ export class Online {
       looks: Object.fromEntries(world.fighters.map((f) => [f.id, this.combat.lookOf(f)])),
       shown: Object.fromEntries(world.fighters.map((f) => [f.id, { x: this.combat.shownKart(f).x, y: this.combat.shownKart(f).y, z: this.combat.shownKart(f).z, yaw: this.combat.shownKart(f).yaw }])),
       offsets: Object.fromEntries(offsets), flair: this.combat.flair.stats(), tricks: this.combat.trickStats, brawl: this.combat.brawlStats, hustle: this.combat.hustleStats, utha: this.combat.uthaStats, dangers: this.combat.uthaDangers,
+      stealth: this.combat.stealthStats, decoys: this.combat.decoyStats, bodies: this.combat.bodiesOn(), marks: this.combat.tyreMarks,
     });
   }
 }

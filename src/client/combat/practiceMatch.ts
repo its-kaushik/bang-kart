@@ -1,12 +1,11 @@
 import type { PerspectiveCamera } from 'three';
-import { COMBAT } from '../../shared/combat/config';
 import type { Fighter, World } from '../../shared/combat/types';
 import type { KartState } from '../../shared/kart';
 import { MATCH } from '../../shared/net/config';
 import { endTick, GO_TICK, held } from '../../shared/net/rules';
-import { wrapAngle } from '../../shared/math';
 import { SIM } from '../../shared/tuning';
-import { MatchHud, type Racer } from '../net/matchHud';
+import { dangerTo } from './danger';
+import { MatchHud, type Double, type Racer } from '../net/matchHud';
 import { h } from '../screens/dom';
 
 export const PRACTICE_MATCH = {
@@ -29,6 +28,10 @@ interface Setup {
   rivals: readonly Fighter[];
   shown(f: Fighter): KartState;
   camera: PerspectiveCamera;
+  /** Hidden from the player: no name over it. */
+  unseen(id: number): boolean;
+  /** Everything else that has to carry a rival's name. */
+  doubles(): readonly Double[];
   shout(text: string): void;
   sound(id: string): void;
   rematch(): void;
@@ -133,33 +136,9 @@ export class PracticeMatch {
     sound('ui_confirm');
   }
 
-  /** The most pressing shot on its way to you, in words. Empty when there is none. */
   danger(): string {
     const { world, player } = this.s;
-    if (!this.running || this.over || !player.alive) return '';
-    const k = player.kart;
-    for (const p of world.projectiles) {
-      // The airstrike has a warning of its own, but not for a bomb that was caught and let go.
-      if (p.bomb && p.freed === undefined) continue;
-      if (p.owner === player.id) continue;
-      const [dx, dz] = [k.x - p.x, k.z - p.z];
-      const d = Math.hypot(dx, dz);
-      if (p.kind === 'grenade' || p.bomb) {
-        if (d < PRACTICE_MATCH.grenade) return p.bomb ? 'Bomb! Get clear' : 'Grenade! Get clear';
-        continue;
-      }
-      // A chappal on its way back is its thrower's worry.
-      if (p.chappal && p.chappal.leg === 1) continue;
-      const [ux, uz] = [p.vx - k.vx, p.vz - k.vz];
-      const speed = Math.hypot(ux, uz) || 1;
-      const along = (dx * ux + dz * uz) / speed;
-      if (along <= 0 || along > speed * PRACTICE_MATCH.rocket || Math.abs(dx * uz - dz * ux) / speed > COMBAT.hitRadius + 2) continue;
-      // Yaw grows to the left.
-      const from = wrapAngle(Math.atan2(-dx, -dz) - k.yaw);
-      const what = p.kind === 'chappal' ? 'Chappal' : p.kind === 'parcel' ? 'Parcel' : p.kind === 'controlUday' ? 'Confusion shot' : p.kind === 'hook' ? 'Tow hook' : 'Rocket';
-      return `${what} ${Math.abs(from) < 0.8 ? 'ahead' : Math.abs(from) > 2.3 ? 'behind you' : from > 0 ? 'from the left' : 'from the right'}!`;
-    }
-    return '';
+    return !this.running || this.over || !player.alive ? '' : dangerTo(world, player, PRACTICE_MATCH);
   }
 
   frame(aims: (fighter: number) => boolean) {
@@ -170,7 +149,7 @@ export class PracticeMatch {
       this.score();
       this.hud.update({ seconds: PRACTICE_MATCH.seconds, members: this.racers }, { tick, fighters: world.fighters }, player.id, NO_PINGS, performance.now());
     }
-    this.hud.tag(this.racers, world, player, shown, camera);
+    this.hud.tag(this.racers, world, player, shown, camera, this.s.unseen, this.s.doubles());
     this.hud.threaten(this.over ? () => false : aims);
   }
 

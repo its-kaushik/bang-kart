@@ -1,11 +1,12 @@
 import { fallTo, RELIEF, sameLevel } from '../relief';
 import { HANDLING, SIM } from '../tuning';
 import { COMBAT, PARCEL as P, ticks } from './config';
+import { isDouble } from './bodies';
 import { allied, explode, fighterById } from './damage';
 import type { From } from './pads';
 import { exposed, sweepCircle } from './sweep';
 import { passing } from './tow';
-import type { Fighter, Parcel, Projectile, World } from './types';
+import type { Body, Fighter, Parcel, Projectile, World } from './types';
 
 /** Where a kart was at the start of the tick, with its height. */
 export interface Start extends From { y: number }
@@ -25,15 +26,16 @@ export const secondsLeft = (world: World, p: Parcel): number => Math.max(0, p.du
 /** Whether this kart can be given a parcel at all. */
 export const canCarry = (world: World, f: Fighter): boolean => f.alive && !f.shield && !f.protection && !carriedBy(world, f.id);
 
-function ride(p: Parcel, f: Fighter) {
+function ride(p: Parcel, f: Body) {
   p.x = f.kart.x;
   p.y = f.kart.y + COMBAT.bodyHeight;
   p.z = f.kart.z;
 }
 
 /** Sticks a shot to a kart and lights the fuse. Returns false when it will not stick. */
-export function stickParcel(world: World, shot: Projectile, f: Fighter): boolean {
-  if (!canCarry(world, f)) return false;
+export function stickParcel(world: World, shot: Projectile, f: Body): boolean {
+  // It falls through a double, and is gone.
+  if (isDouble(f) || !canCarry(world, f as Fighter)) return false;
   const p: Parcel = { id: shot.id, attacker: shot.owner, passer: shot.owner, carrier: f.id, x: 0, y: 0, z: 0, due: world.tick + FUSE, lock: LOCK, barred: 0, passes: 0 };
   ride(p, f);
   world.parcels.push(p);

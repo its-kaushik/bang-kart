@@ -96,6 +96,11 @@ export interface ClientToServer {
    * heading. Sent once, before the controls of that tick. The server ignores it unless that aim is still open.
    */
   strike(match: number, tick: number, token: number, x: number, z: number, yaw: number): void;
+  /**
+   * Changes places with a double: match number, the tick of the press, `Split.id` and the id of the double that was marked then.
+   * Sent once, before the controls of that tick. The server checks everything again on the tick it uses it.
+   */
+  swap(match: number, tick: number, token: number, target: number): void;
   dev(command: DevCommand): void;
 }
 
@@ -109,7 +114,8 @@ export interface ServerToClient {
   pings(list: [number, number][]): void;
   /**
    * Match number, input ticks waiting for this client, ticks it was late since the last one,
-   * the world, the number of the first event, then the events.
+   * the world, the number of the first event, then the events. Everyone gets only the events they may know of, numbered on
+   * their own, so nobody can tell that something was left out.
    */
   s(match: number, waiting: number, missed: number, world: ArrayBuffer, firstEvent: number, events: CombatEvent[]): void;
 }

@@ -2,7 +2,7 @@
 #practice > button { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; padding: 3px 8px 1px; font-weight: 800; font-size: 14px; background: none; }
 #practice.closed { width: 128px; padding: 3px; }
 #practice.closed > :not(:first-child) { display: none; }
-/* Close together: seventeen items are nine rows, and the help card starts right below them on a laptop. */
+/* Close together: nineteen items are ten rows, and the help card starts right below them on a laptop. */
 #practice div { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 4px; }
 #practice div button {
   display: flex; align-items: center; gap: 5px; padding: 1px 5px; border-radius: 6px; background: #1d273314;
@@ -31,7 +31,7 @@
 #practice-match :is(.m-score, .m-standings, .m-net), body.sparring #hud .kos { display: none; }
 /* Below the speed readout, which ends 136px down. */
 #practice-match .m-feed { top: 146px; }
-#practice-match .m-names .aims { background: #d9311f; color: #fff; }
+#practice-names .aims { background: #d9311f; color: #fff; }
 .p-versus { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 130px 130px; gap: 124px; }
 .p-versus > div { display: flex; align-items: center; justify-content: flex-start; gap: 10px; height: 46px; box-sizing: border-box; padding: 4px 13px 0; font-size: 16px; }
 .p-versus > .you { justify-content: flex-end; background: #fccb1a !important; }
@@ -53,4 +53,4 @@ body:has(#practice-result:not([hidden])) #hud .down { display: none; }
 #practice-result kbd { padding: 1px 7px 0; border-radius: 6px; background: #14172e; color: #fff; font: inherit; font-size: 13px; }
 @media (max-width: 760px) { .p-versus { grid-template-columns: 84px 84px; gap: 96px; } .p-versus > div { height: 36px; padding: 3px 8px 0; gap: 6px; font-size: 12px; } .p-versus b { font-size: 22px; } }
 /* Nine rows of items only just fit above the help card on a laptop. */
-@media (max-height: 780px) { #practice { padding: 5px 8px; } #practice div { gap: 1px 3px; margin-top: 2px; } #practice div button { padding: 1px 5px 0; } }
+@media (max-height: 780px) { #practice { padding: 5px 8px; } #practice div { gap: 1px 3px; margin-top: 2px; } #practice div button { padding: 1px 5px 0; } #practice div b:empty { display: none; } }

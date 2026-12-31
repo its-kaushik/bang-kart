@@ -5,6 +5,7 @@ import { createEvents, NO_INPUT, type KartEvents, type KartState } from '../kart
 import { lerp } from '../math';
 import { plungeKart, RELIEF, type Ground } from '../relief';
 import { HANDLING, JUMP, SIM } from '../tuning';
+import { bodies, doubleById, isDouble } from './bodies';
 import { COMBAT, UTHA as U, ticks } from './config';
 import { allied, fighterById, hurt, push } from './damage';
 import { endLift, liftOf, ownLift, stopSlam } from './lift';
@@ -57,6 +58,12 @@ export function castAsked(world: World) {
     f.ammo = 0;
     world.lifts.push(l);
     for (const o of [f, ...others]) raise(o.kart);
+    // Doubles go up as well, or they would be found out. Those of whoever called it stay with them.
+    for (const o of bodies(world, 0)) {
+      if (!isDouble(o) || o.lifted || Math.hypot(o.kart.x - x, o.kart.y - y, o.kart.z - z) > U.radius || !exposed(world.arena, x, y + COMBAT.bodyHeight, z, o)) continue;
+      o.lifted = l.id;
+      raise(o.kart);
+    }
   }
   asked.clear();
 }
@@ -190,7 +197,7 @@ export function stepSlams(world: World, from: ReadonlyMap<number, Start>) {
     const p = from.get(f.id);
     if (!slam.struck && p) {
       let first = Infinity;
-      for (const o of world.fighters) {
+      for (const o of bodies(world, f.id)) {
         const q = from.get(o.id);
         if (o === f || !o.alive || !q || allied(world, o, f.id)) continue;
         const t = comesDown(p, f.kart, q, o.kart);
@@ -208,7 +215,9 @@ export function stepSlams(world: World, from: ReadonlyMap<number, Start>) {
 function land(world: World, f: Fighter, l: Lift, struck: number) {
   const { x, y, z, yaw } = f.kart;
   const target = fighterById(world, struck);
-  world.events.push({ type: 'slamImpact', use: l.id, fighter: f.id, target: target?.alive ? struck : 0, x, y, z });
+  world.events.push({ type: 'slamImpact', use: l.id, fighter: f.id, target: target?.alive || doubleById(world, struck) ? struck : 0, x, y, z });
+  const double = doubleById(world, struck);
+  if (double) hurt(world, double, f.id, 'utha', S.direct, x, z);
   for (const o of world.fighters) {
     if (o === f || !o.alive) continue;
     const [dx, dz] = [o.kart.x - x, o.kart.z - z];

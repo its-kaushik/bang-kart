@@ -12,6 +12,8 @@ import { BOMB as BELLY, bomb, bombRim, FUSE, fuse } from './shapes';
 import type { MemeNews, ParcelShotView, ParcelView } from './view';
 
 const DEEP = -60, MOST = 8;
+/** Every kart and every double carrying one. */
+const PARADE = 32;
 const UP = new Vector3(0, 1, 0);
 /** Seconds the bomb takes to hop from one kart to the next. The rules have moved it already. */
 export const HOP = .26;
@@ -35,7 +37,7 @@ class Bomb implements Owner {
   readonly face = panel();
   readonly tag = tag();
   readonly ribbon: Ribbon;
-  id = -1;
+  id = 0;
   carrier: number | null = null;
   /** Seconds into a hop, and where it began. */
   hop = 9;
@@ -91,27 +93,29 @@ export class ParcelFx {
       parent.add(ball);
       return { owner: new Blast(0), ball };
     });
-    const flat = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.zones = Array.from({ length: 3 }, () => {
-      const zone = new Mesh(flat, new ShaderMaterial({
-        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, uniforms: { fill: { value: 0 }, light: { value: 1 } },
-        vertexShader: 'varying vec2 p; void main(){ p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-        fragmentShader: /* glsl */ `
-          varying vec2 p; uniform float fill; uniform float light;
-          void main() {
-            float r = length(p);
-            if (r > 1.) discard;
-            float stripe = step(.5, fract((p.x + p.y) * 3.4));
-            float alpha = r > .955 ? .95 : r > .925 ? .9 : r < fill ? .2 + .14 * stripe + .08 * light : .08;
-            vec3 c = r > .955 ? vec3(.007, .009, .027) : vec3(1., .05, .05);
-            gl_FragColor = vec4(c, alpha);
-            #include <colorspace_fragment>
-          }`,
-      }));
-      zone.visible = false;
-      parent.add(zone);
-      return zone;
-    });
+    this.zones = Array.from({ length: 3 }, () => this.zone());
+  }
+
+  private flat = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  private zone() {
+    const zone = new Mesh(this.flat, new ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, uniforms: { fill: { value: 0 }, light: { value: 1 } },
+      vertexShader: 'varying vec2 p; void main(){ p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: /* glsl */ `
+        varying vec2 p; uniform float fill; uniform float light;
+        void main() {
+          float r = length(p);
+          if (r > 1.) discard;
+          float stripe = step(.5, fract((p.x + p.y) * 3.4));
+          float alpha = r > .955 ? .95 : r > .925 ? .9 : r < fill ? .2 + .14 * stripe + .08 * light : .08;
+          vec3 c = r > .955 ? vec3(.007, .009, .027) : vec3(1., .05, .05);
+          gl_FragColor = vec4(c, alpha);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    zone.visible = false;
+    this.parent.add(zone);
+    return zone;
   }
 
   private add(o: Owner, pool: PoolId, m: Partial<Mote>) { this.kit.pool(pool).add(o, { ...m, y: (m.y ?? 0) - (o.floor ?? 0) }); }
@@ -119,10 +123,12 @@ export class ParcelFx {
 
   /** Call once per drawn frame, after the karts are posed and before `kit.update`. `back` as in ChappalFx. */
   update(dt: number, parcels: readonly ParcelView[], shots: readonly ParcelShotView[], back: number, scene: ParcelScene) {
-    const take = (pool: Bomb[], id: number) => pool.find((b) => b.id === id) ?? pool.find((b) => b.id < 0);
+    // Doubles have negative numbers, so what is free is 0. More bombs are made only when doubles carry copies of one.
+    const take = (pool: Bomb[], id: number) => pool.find((b) => b.id === id) ?? pool.find((b) => !b.id);
+    while (this.bombs.length < Math.min(PARADE, parcels.length)) this.bombs.push(new Bomb(this.kit, this.parent));
     for (const [pool, views] of [[this.bombs, parcels], [this.shots, shots]] as const) for (const b of pool) {
-      if (b.id < 0 || views.some((v) => v.id === b.id)) continue;
-      b.id = -1;
+      if (!b.id || views.some((v) => v.id === b.id)) continue;
+      b.id = 0;
       b.show(false);
     }
     for (const s of shots) {
@@ -133,7 +139,7 @@ export class ParcelFx {
       const b = take(this.bombs, v.id);
       if (b) this.carry(b, v, dt, scene);
     }
-    for (const b of [...this.bombs, ...this.shots]) if (b.id < 0 && b.ribbon.mesh.visible) b.ribbon.update(dt, this.kit.eye, TRAIL);
+    for (const b of [...this.bombs, ...this.shots]) if (!b.id && b.ribbon.mesh.visible) b.ribbon.update(dt, this.kit.eye, TRAIL);
     this.danger(parcels, scene);
     for (const { owner, ball } of this.blasts) {
       if (!ball.visible) continue;
@@ -146,7 +152,7 @@ export class ParcelFx {
   }
 
   private shoot(b: Bomb, s: ParcelShotView, back: number, dt: number, { me }: ParcelScene) {
-    if (b.id < 0) { b.id = s.id; b.ribbon.clear(); b.show(true); b.tag.visible = b.rim.visible = false; b.root.rotation.set(0, Math.atan2(s.vx, s.vz), 0); }
+    if (!b.id) { b.id = s.id; b.ribbon.clear(); b.show(true); b.tag.visible = b.rim.visible = false; b.root.rotation.set(0, Math.atan2(s.vx, s.vz), 0); }
     p.set(s.x - s.vx * back, s.y - s.vy * back, s.z - s.vz * back);
     b.root.position.set(p.x, p.y - BELLY, p.z);
     b.root.scale.setScalar(1);
@@ -163,7 +169,7 @@ export class ParcelFx {
     const { kit } = this, mount = v.carrier === null ? null : scene.mount(v.carrier);
     if (mount) { mount.updateWorldMatrix(true, false); p.set(PERCH.x, PERCH.y, PERCH.z).applyMatrix4(mount.matrixWorld); }
     else p.set(v.x, v.y, v.z);
-    if (b.id < 0) {
+    if (!b.id) {
       Object.assign(b, { id: v.id, carrier: v.carrier, hop: 9, landed: 0 });
       b.ribbon.clear();
       b.show(true);
@@ -234,7 +240,9 @@ export class ParcelFx {
   private danger(parcels: readonly ParcelView[], scene: ParcelScene) {
     let i = 0;
     for (const v of parcels) {
-      if (stageOf(v.left) < 3 || i >= this.zones.length) continue;
+      if (stageOf(v.left) < 3) continue;
+      // One for every bomb: a double without its mark would be found out.
+      if (i >= this.zones.length) this.zones.push(this.zone());
       const zone = this.zones[i++], k = v.carrier === null ? v : scene.kart(v.carrier) ?? v;
       zone.visible = true;
       zone.position.set(k.x, k.y + .045, k.z);
@@ -306,10 +314,10 @@ export class ParcelFx {
   }
 
   /** Whether a kart carries one on screen. */
-  carried(fighter: number) { return this.bombs.some((b) => b.id >= 0 && b.carrier === fighter); }
+  carried(fighter: number) { return this.bombs.some((b) => b.id !== 0 && b.carrier === fighter); }
 
   clear() {
-    for (const b of [...this.bombs, ...this.shots]) { b.id = -1; b.show(false); b.ribbon.clear(); this.kit.wipe(b); }
+    for (const b of [...this.bombs, ...this.shots]) { b.id = 0; b.show(false); b.ribbon.clear(); this.kit.wipe(b); }
     for (const { owner, ball } of this.blasts) { ball.visible = false; this.kit.wipe(owner); }
     for (const z of this.zones) z.visible = false;
     this.kit.wipe(this.burst);

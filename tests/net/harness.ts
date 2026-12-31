@@ -89,11 +89,13 @@ export class Player {
     if (this.room?.phase !== 'playing' || !this.predictor.ready || this.predictor.stalled) return;
     this.loop.advance(this.predictor.elapsed(dt), () => {
       const input: CombatInput = { ...NO_COMBAT_INPUT, ...this.drive(this.predictor.world.tick) };
-      this.predictor.tick(packInput(input), now, input.strike);
+      this.predictor.tick(packInput(input), now, input.strike, input.swap);
       this.events.push(...this.predictor.world.events);
     });
     const strike = this.predictor.collectStrike();
     if (strike) this.socket.emit('strike', this.match, ...strike);
+    const swap = this.predictor.collectSwap();
+    if (swap) this.socket.emit('swap', this.match, ...swap);
     const out = this.predictor.collect();
     if (out) this.socket.emit('i', this.match, out.first, out.bits);
     this.predictor.smooth(dt);

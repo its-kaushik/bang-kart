@@ -194,6 +194,9 @@ export function attachGame(http: HttpServer, { dev = false }: GameOptions = {}) 
     socket.on('strike', (match, tick, token, x, z, yaw) => seated((r, m) => {
       if (isInt(match) && isInt(tick) && isInt(token) && [x, z, yaw].every(Number.isFinite)) r.strike(m, match, tick, { token, x, z, yaw });
     }));
+    socket.on('swap', (match, tick, token, target) => seated((r, m) => {
+      if (isInt(match) && isInt(tick) && isInt(token) && isInt(target)) r.swap(m, match, tick, { token, target });
+    }));
     socket.on('dev', (c) => {
       if (dev && room && isObject(c)) room.command(c);
     });

@@ -1,13 +1,16 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { botLook, botName } from '../shared/bots/people';
 import type { BotLevel } from '../shared/bots/skills';
+import { navOf } from '../shared/bots/nav';
 import { Squad } from '../shared/bots/squad';
 import { COMBAT } from '../shared/combat/config';
 import { dropTow, endTowOf } from '../shared/combat/cable';
+import { endCloak } from '../shared/combat/cloak';
 import { dropLift } from '../shared/combat/lift';
 import { fighterById, finishItem } from '../shared/combat/damage';
 import { isOffered } from '../shared/combat/paisa';
-import type { CombatEvent, CombatInput, Fighter, StrikeOrder, World } from '../shared/combat/types';
+import { heardBy } from '../shared/combat/privacy';
+import type { CombatEvent, CombatInput, Fighter, StrikeOrder, SwapOrder, World } from '../shared/combat/types';
 import { addFighter, chooseSpawn, createWorld, equip, revealCrates, spawnFighter, stepWorld } from '../shared/combat/world';
 import { DEFAULT_MAP, findMap, isMap } from '../shared/maps';
 import { MATCH, NET, ROOM } from '../shared/net/config';
@@ -51,6 +54,10 @@ export interface Member {
   newest: number;
   /** An airstrike asked for, and the tick it is meant for. */
   order: { tick: number; strike: StrikeOrder } | null;
+  /** The same for changing places with a double. */
+  swap: { tick: number; swap: SwapOrder } | null;
+  /** Number of the next event told to this player. Not everyone is told the same. */
+  nextEvent: number;
   /** Controls in use, repeated while nothing newer has arrived. */
   bits: number;
   /** Ticks since anything arrived in time. */
@@ -100,7 +107,6 @@ export class Room {
   private clock = 0;
   private sentAt = 0;
   private events: CombatEvent[] = [];
-  private nextEvent = 1;
   private bits = new Map<number, number>();
   private controls = new Map<number, CombatInput>();
 
@@ -164,7 +170,7 @@ export class Room {
     while (slots.has(slot)) slot++;
     const m: Member = {
       id: this.nextMember++, slot, name: uniqueName(name, this.members.map((o) => o.name)), look, autoLevel: 1, token: randomBytes(24).toString('base64url'),
-      link, bot, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, order: null, bits: 0, quiet: 0, tap: false, lateDown: 0, lateUp: 0, gap: 0, lost: false, leap: 0, lean: false, heard: 0, used: 0, missed: 0,
+      link, bot, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, order: null, swap: null, nextEvent: 1, bits: 0, quiet: 0, tap: false, lateDown: 0, lateUp: 0, gap: 0, lost: false, leap: 0, lean: false, heard: 0, used: 0, missed: 0,
     };
     this.members.push(m);
     return m;
@@ -286,7 +292,9 @@ export class Room {
     this.world = createWorld(this.map, randomInt(2 ** 32));
     this.squad = new Squad(this.map);
     this.events = [];
-    this.nextEvent = 1;
+    for (const m of this.members) m.nextEvent = 1;
+    // The doubles of anyone may need it, also with no bot in the room.
+    navOf(this.map);
     this.bits.clear();
     this.controls.clear();
     this.clock = now;
@@ -357,6 +365,9 @@ export class Room {
     const said = this.world!.events.length;
     dropTow(this.world!, f);
     dropLift(this.world!, f, 'lost');
+    // Hiding and doubles go on by the clock, but a dash has to be driven.
+    if (f.cloak?.dash) endCloak(this.world!, f, 'lost');
+    f.stall = 0;
     for (const e of this.world!.events.slice(said)) this.record(e);
     if (f.absorb || f.ruko || (f.weapon === 'tow' && !f.ammo)) this.endItem(f);
     f.alive = false;
@@ -406,7 +417,7 @@ export class Room {
   private freshInputs(m: Member) {
     m.inputs.clear();
     // Nor is it confirming anything.
-    m.order = null;
+    m.order = m.swap = null;
     m.newest = m.quiet = m.missed = 0;
     // Losing the line is not letting go of Shift.
     m.bits = DROPPED;
@@ -453,11 +464,11 @@ export class Room {
   /** Whether what this player has in hand counts how long fire is held, or takes a second press for something else. */
   private timesFire(m: Member): boolean {
     const f = this.fighterOf(m);
-    return !!f && (f.weapon === 'maaro' || f.weapon === 'tow' || f.weapon === 'ruko' || f.weapon === 'paisa' || f.weapon === 'utha' || isOffered(f) || !!f.stack?.lock);
+    return !!f && (f.weapon === 'maaro' || f.weapon === 'tow' || f.weapon === 'ruko' || f.weapon === 'paisa' || f.weapon === 'utha' || f.weapon === 'stealth' || f.weapon === 'decoys' || isOffered(f) || !!f.stack?.lock);
   }
 
   /**
-   * Maaro, Ruko and a gamble count how long fire is held, a hook is thrown and a slam called by a second press, and a further copy waits for the key to come up. For those, late news of the key still
+   * Maaro, Ruko and a gamble count how long fire is held, a hook is thrown, and a slam or a dash called by a second press, and a further copy waits for the key to come up. For those, late news of the key still
    * settles whether it is down, and when that really changed. For everything else a late tap is all that matters.
    */
   private lateFire(m: Member, tick: number, b: number) {
@@ -494,6 +505,21 @@ export class Room {
     const { strike } = m.order;
     m.order = null;
     return strike;
+  }
+
+  /** Asks to change places with a double. Decided in the same way. See `stepSwaps`. */
+  swap(m: Member, match: number, tick: number, swap: SwapOrder) {
+    const { world } = this;
+    if (!world || match !== this.match || m.swap) return;
+    if (tick > world.tick + NET.maxAheadTicks || tick < world.tick - NET.inputTimeout * SIM.tickRate) return;
+    m.swap = { tick, swap };
+  }
+
+  private swapAt(m: Member, tick: number): SwapOrder | undefined {
+    if (!m.swap || m.swap.tick > tick) return undefined;
+    const { swap } = m.swap;
+    m.swap = null;
+    return swap;
   }
 
   private take(m: Member, tick: number): number {
@@ -573,7 +599,7 @@ export class Room {
       // During the countdown a bot sits still like everyone else.
       const b = !m.bot ? this.take(m, tick) : held(tick) ? 0 : this.squad!.bits(m.fighter, world);
       this.bits.set(m.fighter, b);
-      const input = inputAt(tick, b, m.bot ? this.squad!.strike(m.fighter) : this.orderAt(m, tick), m.bot ? 0 : this.latenessOf(m, tick, b));
+      const input = inputAt(tick, b, m.bot ? this.squad!.strike(m.fighter) : this.orderAt(m, tick), m.bot ? 0 : this.latenessOf(m, tick, b), m.bot ? this.squad!.swap(m.fighter) : this.swapAt(m, tick));
       // Repeated because nothing has arrived, or a tap that is known to be over by now.
       if (!m.bot && b & FIRE_BIT && (m.quiet > 0 || !(m.bits & FIRE_BIT))) input.unsure = true;
       this.controls.set(m.fighter, input);
@@ -600,6 +626,14 @@ export class Room {
         return;
       }
     }
+    if (e.type === 'doubleHit') {
+      const same = this.events.find((o) => o.type === 'doubleHit' && o.double === e.double && o.attacker === e.attacker && o.weapon === e.weapon);
+      if (same?.type === 'doubleHit') {
+        same.amount = round(same.amount + e.amount);
+        same.hp = round(e.hp);
+        return;
+      }
+    }
     if (e.type === 'absorb') {
       const same = this.events.find((o) => o.type === 'absorb' && o.target === e.target && o.attacker === e.attacker && o.weapon === e.weapon);
       if (same?.type === 'absorb') {
@@ -619,10 +653,12 @@ export class Room {
     revealCrates(world);
     const data = encodeWorld(world, this.bits);
     for (const m of this.members) {
-      m.link?.emit('s', this.match, m.newest - world.tick, m.missed, data, this.nextEvent, this.events);
+      if (!m.link) continue;
+      const events = this.events.filter((e) => heardBy(e, m.fighter));
+      m.link.emit('s', this.match, m.newest - world.tick, m.missed, data, m.nextEvent, events);
+      m.nextEvent += events.length;
       m.missed = 0;
     }
-    this.nextEvent += this.events.length;
     this.events = [];
   }
 

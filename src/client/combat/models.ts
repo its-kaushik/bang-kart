@@ -18,6 +18,10 @@ import { mountedStrike, mountedUday } from '../tricks/shapes';
 import type { TrickWeapon } from '../tricks/view';
 import { mountedUtha } from '../utha/shapes';
 import type { UthaWeapon } from '../utha/view';
+import { mountedStealth } from '../stealth/shapes';
+import type { StealthWeapon } from '../stealth/view';
+import { mountedDecoys } from '../decoys/shapes';
+import type { DecoyWeapon } from '../decoys/view';
 import { FONT } from '../textures';
 import { flyingGrenade, flyingRocket, grenadeBody } from '../hustle/shotShapes';
 
@@ -56,7 +60,7 @@ function cricketBat() {
 }
 
 /** Kart-mounted models. Barrels point along +Z and each has its own outline at a glance. */
-const mounted: Record<WeaponId | MemeWeapon | TrickWeapon | BrawlWeapon | HustleWeapon | UthaWeapon, () => Batch> = {
+const mounted: Record<WeaponId | MemeWeapon | TrickWeapon | BrawlWeapon | HustleWeapon | UthaWeapon | StealthWeapon | DecoyWeapon, () => Batch> = {
   rocket: () => {
     const b = new Batch();
     b.add(tube(0.23, 0.23, 0.95), 0x4c6fb8, 0, 0.12, 0);
@@ -138,6 +142,9 @@ const mounted: Record<WeaponId | MemeWeapon | TrickWeapon | BrawlWeapon | Hustle
   paisa: mountedPaisa,
   // The beam, the crown and the landing are drawn by utha/.
   utha: mountedUtha,
+  // The cloth and the dash are drawn by stealth/, the doubles by decoys/.
+  stealth: mountedStealth,
+  decoys: mountedDecoys,
 };
 
 const solid = (graphics: Graphics, geometry: BufferGeometry) => {
@@ -159,7 +166,7 @@ export class WeaponModels {
     return g;
   }
 
-  mounted(id: WeaponId | MemeWeapon | TrickWeapon | BrawlWeapon | HustleWeapon | UthaWeapon) {
+  mounted(id: WeaponId | MemeWeapon | TrickWeapon | BrawlWeapon | HustleWeapon | UthaWeapon | StealthWeapon | DecoyWeapon) {
     return solid(this.graphics, this.once(id, mounted[id]));
   }
 

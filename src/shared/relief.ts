@@ -146,8 +146,15 @@ function move(k: KartState, input: KartInput, ground: Ground, dt: number, ev: Ka
   near.length = 0;
   for (const s of solids) if (close(k, s) && meetsKart(s, k)) near.push(s);
 
-  const onTop = !!relief?.over(k.x, k.z) && k.y >= relief.height(k.x) - RELIEF.step;
+  const onTop = isOnTop(k, ground);
   stepKart(k, input, near, dt, ev, towed);
+  followGround(k, ground, onTop, dt);
+}
+
+const isOnTop = (k: KartState, { relief }: Ground) => !!relief?.over(k.x, k.z) && k.y >= relief.height(k.x) - RELIEF.step;
+
+/** Puts a kart that has just rolled on along the ground at its new height, or lets it go over an edge. `onTop` is where it was before. */
+function followGround(k: KartState, { solids, relief }: Ground, onTop: boolean, dt: number) {
   const under = relief?.over(k.x, k.z) ? relief.height(k.x) : 0;
   if (onTop && under > 0) {
     k.vy = (under - k.y) / dt;
@@ -237,14 +244,79 @@ export function plungeKart(k: KartState, raw: KartInput, g: Ground, dt: number, 
   return false;
 }
 
+/**
+ * One tick of a dash instead of `driveKart`: along (nx, ny, nz) at `speed`, in the same short steps as a slam. On the
+ * ground it follows ramps and goes over edges, and in the air it keeps to its line. No key and no gravity does anything.
+ * It ends at the first thing it runs into, be that a side, an underside or the floor. Anything less than `graze` of
+ * head-on is only brushed along. Returns whether something has stopped it.
+ */
+export function dashKart(k: KartState, raw: KartInput, g: Ground, dt: number, ev: KartEvents, nx: number, ny: number, nz: number, speed: number, graze: number): boolean {
+  ev.impact = ev.scrape = ev.leap = ev.landed = ev.trick = ev.clean = 0;
+  k.jumpHeld = Number(!!raw.jump || !!raw.dropped);
+  k.aim = 15;
+  k.lean = k.dive = k.yawRate = k.pitchRate = k.rollRate = 0;
+  if (k.shoved) k.shoved--;
+  stepBoost(k, NO_INPUT, false);
+  const [x, y, z] = [k.x, k.y, k.z];
+  const steps = Math.max(1, Math.ceil((speed * dt) / STRIDE));
+  const go = (speed * dt) / steps;
+  let stopped = false;
+  for (let i = 0; i < steps && !stopped; i++) {
+    const from = k.y;
+    const slope = g.relief?.over(k.x, k.z) ? g.relief.height(k.x) : Infinity;
+    const onTop = isOnTop(k, g);
+    k.x += nx * go;
+    k.z += nz * go;
+    if (k.air) {
+      k.vy = ny * speed;
+      // The top of the sky is no wall.
+      k.y = Math.min(k.y + ny * go, Math.max(from, flightCeiling(g)));
+      if (k.y > from) {
+        bumpHead(k, g, from);
+        stopped = k.vy !== ny * speed;
+      }
+      const rise = g.relief?.over(k.x, k.z) ? g.relief.slope(k.x) * nx : 0;
+      if (settle(k, g, from, slope, ev)) stopped ||= rise - ny > graze;
+      else if (ny < 0 && k.vy === 0) stopped = true;
+    } else followGround(k, g, onTop, dt);
+    beside(k, g);
+    for (const s of near) {
+      if (!circleVsBox(k.x, k.z, HANDLING.radius, s, contact)) continue;
+      k.x += contact.nx * contact.depth;
+      k.z += contact.nz * contact.depth;
+      const into = -(nx * contact.nx + nz * contact.nz);
+      if (into <= graze) continue;
+      stopped = true;
+      Object.assign(ev, { impact: into * speed, px: contact.px, pz: contact.pz, nx: contact.nx, nz: contact.nz });
+    }
+  }
+  // What it really did, for everything that works out where a kart has come from.
+  k.vx = (k.x - x) / dt;
+  k.vz = (k.z - z) / dt;
+  k.vy = k.air || g.relief ? (k.y - y) / dt : 0;
+  return stopped;
+}
+
 /** Keeps a kart in the air out of everything at its height. */
 function brush(k: KartState, g: Ground, dt: number, ev: KartEvents) {
+  beside(k, g);
+  if (near.length) collide(k, near, dt, ev, RELIEF.ease);
+}
+
+/** Lists everything solid at the height of a kart and close to it. */
+function beside(k: KartState, g: Ground) {
   near.length = 0;
   for (const s of g.solids) if (close(k, s) && meetsKart(s, k)) near.push(s);
-  for (const list of [g.overhead, g.airspace]) for (const s of list ?? []) {
+  if (k.air) for (const list of [g.overhead, g.airspace]) for (const s of list ?? []) {
     if (close(k, s) && k.y + RELIEF.clearance > soffit(s) + 0.01 && k.y < s.height) near.push(s);
   }
-  if (near.length) collide(k, near, dt, ev, RELIEF.ease);
+}
+
+/** Whether a kart could be right here: at this height, and not inside anything by more than `slack`. */
+export function fitsAt(k: KartState, g: Ground, slack = 0): boolean {
+  if (k.y < floorAt(g, k.x, k.y, k.z) - RELIEF.edge) return false;
+  beside(k, g);
+  return !near.some((s) => circleVsBox(k.x, k.z, HANDLING.radius, s, contact) && contact.depth > slack);
 }
 
 /** Stops a rising kart at the underside of whatever it is beneath. */

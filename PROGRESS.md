@@ -29,10 +29,13 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3D.2, Control Uday and Airstrike**: integrated on `feature/phase-3d-02-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.3 is not started.
 - **Phase 3D.3, Delhi Traffic Police and Maaro Mujhe Maaro**: integrated on `feature/phase-3d-03-integration`, and accepted by the owner on 2026-12-31 as the baseline for 3D.4, with every tuning value as it is. Tested as listed in its section below. Playtest with friends pending. Deploy client and server together.
 - **Phase 3D.4, Ruko Zara Sabar Karo and 25 Din Mein Paisa Double**: integrated on `feature/phase-3d-04-integration`, and released with 3D.3 from `release/phase-3d-01-to-04`. Tested as listed in its section below. Merged to `main` in PR #21 and deployed. Owner playtest pending. Deploy client and server together.
-- **Phase 3D.5, Utha Le Re Baba**: integrated on `feature/phase-3d-05-integration`, and accepted by the owner on 2026-12-31 as the baseline for 3D.6. Tested as listed in its section below. Playtest with friends pending. Deploy client and server together. 3D.6 is not started.
+- **Phase 3D.5, Utha Le Re Baba**: integrated on `feature/phase-3d-05-integration`, and accepted by the owner on 2026-12-31 as the baseline for 3D.6. Tested as listed in its section below. Playtest with friends pending. Deploy client and server together.
+- **Phase 3D.6, Mr. India and Teen Guna Lagaan**: integrated on `feature/phase-3d-06-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.7 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
+
+Playtest Phase 3D.6 with two friends. Judge whether a victim of Mr. India feels fairly warned, whether the caster can choose the double they mean while driving, whether the grey "Something solid is in between" comes up too often, and whether a fooled player laughs without doubting the scoreboard. Listen to the new sounds (F8). Do not start 3D.7 before the owner asks.
 
 Playtest Phase 3D.5 with a friend. Judge whether the caster can land a direct hit on purpose, whether rivals can spot and punish the dive in 0.35 seconds, and whether the lift leaves enough view to keep fighting. Listen to the new sounds (F8). Do not start 3D.6 before the owner asks.
 
@@ -67,6 +70,58 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Phase 3D.6, Mr. India and Teen Guna Lagaan (2027-01-01)
+
+Nineteen items. `stealth` and `decoys` come last, and all earlier ids are as before. `PROTOCOL` is 15. In ordinary crates Mr. India is 1 in 37 and every other item 2 in 37. From Paisa Double, which leaves itself out, Mr. India is 1 in 35 and the others 2 in 35. Rules are in `phase-3d6/CONTRACT.md`, decisions in `RULES-HANDOFF.md`, looks and sounds in `HANDOFF.md`. Numbers are in `combat/config.ts`, as the rules branch had them, plus `DECOYS.over`, below.
+
+Changed at integration:
+
+- `phase-3d6/integration.patch` was applied once. Added by hand: `swap` in `connection.ts`, its way through `online.ts`, and `heardBy` in `main.ts`, so practice keeps the same secrets as a room.
+- **A swap could go straight through a stack of containers.** Only walls, decks and ramps stopped it. Now anything solid taller than 2 m (`DECOYS.over`) does, and the card says "Something solid is in between". Crates, barriers and rails can still be crossed. Nothing is spent on a refusal. With random driving the marked double was refused for this 20% of the time on Depot 07 and at most 27% on Bellshot Bay.
+- **Practice gave fake shots away.** The danger warning only counted real rockets and grenades. It now counts fake ones too (`client/combat/danger.ts`).
+- `spar` in the practice tools also clears doubles and fake shots.
+- **Name tags covered the cards at the top**, such as the slam of Utha and the swap while towed. Names now have a layer of their own under the combat HUD, in rooms and in practice, so no card can be covered at any window size.
+- **A blocked double is plain to see before pressing**: red, struck through, and the card reads "No. 2 blocked" with the reason. It was pale grey, which got lost in front of containers.
+- **Slides on sand show better**, for every kart alike: wider and darker marks, and a little more smoke that hangs a little longer. A hidden kart that stands still or drives straight leaves as little as before.
+- `online.state()` reports veils, what each kart wears and the tyre marks, for tests.
+- **The jump limit in `combat/jump`.** The rules branch had raised it from 5.7 to 7.1 m on Depot. That is justified: ordinary jumps, a double jump off a container included, peak at 5.58 m, but an Utha lift reaches about 6.9 m, with the 3D.5 items too. A rocket in the air alone reaches 5.89 m, so Utha is not the only reason. 7.1 m stays as the limit for everyone, and 5.7 m is back for karts that are neither lifted nor on a rocket. Ordinary jump heights have tests of their own.
+
+Checked: type checks and build. 984 unit and network tests in 48 files around the change, then 190 of them again on the last code. `e2e/illusionMatch.spec.ts` with three players on Depot 07 at 0 ms and Bellshot Bay at 150 ms:
+
+- Mr. India: seen, named, heard and announced only for its driver. Heart by distance, tyre marks and smoke while sliding, flicker at the end. One dash on a full-health kart is one KO and one reward. A miss cuts the engine (15.9 to 13.0 m/s, and 17.3 again 0.4 s later). Shield, Maaro, a live parcel, Utha with the end time kept.
+- Teen Guna: three doubles, a swap at 22 m/s on Depot and 12 m/s on Bellshot, fake KO and then SCAM HO GAYA after about 0.5 s without reward, a dash wasted on a double, parcels, tow, Ruko, and each refused swap.
+- Both: two copies from Paisa, joining late, reconnecting, KO, respawn, the match ending during both, and a rematch.
+- In practice: privacy, and the panel with all 19 at 1280×720. The real 3D.5 page is told to refresh on Create and on Join.
+
+Players and positions in these tests are scripted, and the server, pages and controls are real. At a swap no body moved more than 0.34 m in a frame.
+
+Performance, a real match with one page and seven bots on an Apple M5, headless Chrome at 1280×720. Frame cost is without the frame limit, two rounds each:
+
+| | 8 karts | 8 karts and 24 doubles |
+| --- | --- | --- |
+| Frame, mean | 1.5 to 1.8 ms | 3.0 to 3.4 ms |
+| Slowest 5% | 2.4 to 2.5 ms | 4.6 to 5.0 ms |
+| Frames per second, no limit | 550 to 660 | 300 to 330 |
+| Draw calls | 202 to 250 | 605 to 754 |
+| Server tick, median | 0.16 to 0.21 ms | 0.27 to 0.28 ms |
+| Server tick, p99 | 0.6 to 1.1 ms | 1.2 ms |
+| Snapshot | 960 B | 1957 to 2030 B |
+| Per player | 28 kB/s | 57 to 60 kB/s |
+
+After six more rounds of doubles the counts of geometries, textures, shaders and views were the same. The JavaScript heap read 116, then 132 MB in one run and 151, then 152 in the other, without a forced collection. The scripted scene in `HANDOFF.md` (1.7 to 3.6 ms, 367 to 976 draw calls) is a different measurement.
+
+Film: `phase-3d6/gameplay/india-guna-live.mp4`, both screens side by side, scripted players in a real match, no sound, not to be committed.
+
+Known:
+
+- Hiding is only visual. The position of a hidden kart is still sent to every page, so a changed client could show it. Accepted by the owner.
+- Doubles do not collide, so driving into one tells it apart.
+- Watching the score in the half second after a hit gives the fake KO away.
+- A hidden kart leaves marks and smoke only when it slides.
+- Doubles about double the traffic and triple the draw calls while all 24 are out.
+
+Not checked: the full suites, the sounds by ear, feel and balance, people on real networks, slower laptops, other browsers.
 
 ## Phase 3D.5, Utha Le Re Baba (2026-12-31)
 

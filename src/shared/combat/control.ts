@@ -3,6 +3,7 @@ import type { KartState } from '../kart';
 import { floorAt, meetsKart, sameLevel, slopeAt } from '../relief';
 import { HANDLING, SIM } from '../tuning';
 import { COMBAT, CONTROL as C, PICKUPS, ticks } from './config';
+import { fighterById } from './damage';
 import { flyRocket } from './projectiles';
 import { meetKarts } from './sweep';
 import type { Arena, ControlEffect, Fighter, Projectile, World } from './types';
@@ -24,12 +25,14 @@ export function stepControlShot(world: World, p: Projectile, authority: boolean)
   p.age++;
   if (!met && !blocked && p.age < LIFE) return true;
   const { id, owner, x, y, z } = p;
+  // Nobody is at the wheel of a double.
+  const f = met && fighterById(world, met.fighter.id);
   const miss = (reason: 'solid' | 'expired' | 'blocked' | 'immune') => {
-    world.events.push({ type: 'controlMiss', shot: id, fighter: owner, target: met?.fighter.id ?? 0, reason, x, y, z });
+    world.events.push({ type: 'controlMiss', shot: id, fighter: owner, target: f?.id ?? 0, reason, x, y, z });
     return false;
   };
   if (!met) return miss(blocked ? 'solid' : 'expired');
-  const f = met.fighter;
+  if (!f) return miss('immune');
   if (f.shield || f.protection) return miss('blocked');
   if (f.control) return miss('immune');
   if (!authority) return false;

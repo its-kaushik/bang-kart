@@ -1,0 +1,56 @@
+/* Sits in the stack of cards under the top edge, whose cards and clocks are styled in brawl/hud.css. */
+#hud .stealth { display: grid; gap: 9px; justify-items: center; }
+#hud .stealth small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.1; }
+#hud .stealth .own { background: #123a52; color: #d9fbff; }
+#hud .stealth .own .main { min-width: 214px; }
+#hud .stealth .own strong { font-size: 24px; color: #fff; }
+#hud .stealth .own .left { stroke: #18b8d8; }
+#hud .stealth .own[data-ask='prey'] { background: #c8142c; color: #fff; box-shadow: 0 4px 0 #14172e, 0 0 0 4px #ffd21c; }
+#hud .stealth .own[data-ask='locked'] { background: #c8142c; color: #fff; }
+#hud .stealth .own[data-ask='exposed'] { background: #ffc21c; color: #14172e; }
+#hud .stealth .own[data-ask='exposed'] strong { color: #14172e; }
+#hud .stealth .late .left { stroke: #dc2a1c; }
+#hud .stealth .late .clock b { color: #dc2a1c; }
+#hud .stealth .late .clock { animation: stealth-late .333s infinite alternate; }
+#hud .stealth .end { display: block; padding: 5px 24px; text-align: center; }
+#hud .stealth .end b { display: block; font-size: 32px; line-height: 1.05; text-transform: uppercase; }
+#hud .stealth .end.good { background: #1f9a50; color: #fff; }
+#hud .stealth .end.bad { background: #59607a; color: #fff; }
+#hud .stealth .pop { animation: hud-pop .3s; }
+@keyframes stealth-late { to { transform: scale(1.14); } }
+
+/* The same strength on every side, so that it points nowhere. */
+#hud .stealth-heart { --near: 0; --gap: 1s; position: absolute; inset: 0; }
+#hud .stealth-heart .rim { position: absolute; inset: 0; opacity: calc(.1 + .42 * var(--near)); box-shadow: inset 0 0 calc(50px + 70px * var(--near)) calc(6px + 16px * var(--near)) #7a1230; }
+#hud .stealth-heart .beat { position: absolute; left: 50%; bottom: 74px; width: 46px; height: 46px; margin-left: -23px; transform: scale(calc(.72 + .5 * var(--near))); }
+#hud .stealth-heart svg { width: 100%; height: 100%; overflow: visible; }
+#hud .stealth-heart path { fill: #ff2f4a; stroke: #14172e; stroke-width: 4; stroke-linejoin: round; }
+#hud .stealth-heart span {
+  position: absolute; left: 50%; bottom: 50px; transform: translateX(-50%); font-size: 15px; line-height: 1; white-space: nowrap;
+  color: #ffd9df; -webkit-text-stroke: 5px #14172e; paint-order: stroke fill;
+}
+#hud .stealth-heart.thump svg { animation: stealth-thump min(.42s, var(--gap)); }
+#hud .stealth-heart.thump .rim { animation: stealth-rim min(.5s, var(--gap)); }
+@keyframes stealth-thump { 0% { transform: scale(1); } 18% { transform: scale(1.34); } 34% { transform: scale(1.02); } 52% { transform: scale(1.2); } 100% { transform: scale(1); } }
+@keyframes stealth-rim { 20% { opacity: calc(.3 + .65 * var(--near)); } }
+/* Practice puts its tips and warnings where these cards are, and the spoken line where the heart is. */
+body:has(#hud .stealth .card:not([hidden])) #practice-warning { top: 176px; }
+/* The word that a knockout was real is never covered. */
+#hud:has(:is(.stealth, .decoys) .card:not([hidden])) .feed { top: max(16%, 164px); }
+#hud:has(:is(.stealth, .decoys) .card:not([hidden])) .decoys-over .mock { top: max(16%, 164px); }
+#hud:has(:is(.stealth, .decoys) .card:not([hidden])) .feed.on ~ .decoys-over .mock { top: calc(max(16%, 164px) + 44px); }
+#hud:has(:is(.stealth, .decoys) .card:not([hidden])) .decoys-over .scam { top: calc(max(16%, 164px) + 96px); }
+#hud:has(.stealth .card:not([hidden])) .tricks .danger { top: max(20%, 172px); }
+body:has(#hud .air > .on) #hud .stealth-heart .beat { bottom: 122px; }
+body:has(#hud .air > .on) #hud .stealth-heart span { bottom: 98px; }
+
+@media (max-width: 760px), (max-height: 520px) {
+  #hud .stealth .own .main { min-width: 150px; }
+  #hud .stealth .own strong { font-size: 15px; }
+  #hud .stealth small { font-size: 11px; }
+  #hud .stealth .end b { font-size: 22px; }
+  #hud .stealth-heart .beat { left: 12px; margin-left: 0; bottom: 168px; }
+  #hud .stealth-heart span { left: 12px; bottom: 150px; transform: none; font-size: 12px; }
+}
+/* Without the beat, the size of the heart and the strength of the rim still follow how near it is. */
+@media (prefers-reduced-motion: reduce) { #hud .stealth .card, #hud .stealth-heart * { animation: none !important; } }

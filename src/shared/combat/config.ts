@@ -5,7 +5,7 @@ import { BOOST, SIM } from '../tuning';
  * Every combat balance number lives here.
  * Units are metres, seconds, radians and hit points unless a name says otherwise.
  */
-export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel' | 'controlUday' | 'airstrike' | 'tow' | 'maaro' | 'ruko' | 'paisa' | 'utha';
+export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel' | 'controlUday' | 'airstrike' | 'tow' | 'maaro' | 'ruko' | 'paisa' | 'utha' | 'stealth' | 'decoys';
 
 /** Full damage inside `inner`, then a straight fall to zero at `radius`. */
 export interface Blast {
@@ -45,8 +45,8 @@ export const COMBAT = {
 export const PICKUPS = {
   radius: 1.9,
   respawn: 5,
-  /** Relative odds of each weapon. Zero keeps it out of crates. */
-  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1, chappal: 1, parcel: 1, controlUday: 1, airstrike: 1, tow: 1, maaro: 1, ruko: 1, paisa: 1, utha: 1 } as Record<WeaponId, number>,
+  /** Relative odds of each weapon. Zero keeps it out of crates. Mr. India comes half as often as the rest: 1 in 37 against 2 in 37. */
+  odds: { rocket: 2, machineGun: 2, grenade: 2, landmine: 2, flamethrower: 2, shield: 2, bat: 2, horn: 2, chappal: 2, parcel: 2, controlUday: 2, airstrike: 2, tow: 2, maaro: 2, ruko: 2, paisa: 2, utha: 2, stealth: 1, decoys: 2 } as Record<WeaponId, number>,
 } as const;
 
 /** Boost pads. `radius` is from the middle of the pad to the middle of the kart. `cooldown` is in seconds. */
@@ -416,6 +416,60 @@ export const UTHA = {
     /** Speed outwards, at the middle and at `far`. */
     shove: [13, 4],
   },
+} as const;
+
+/** #8 Mr. India. */
+export const STEALTH = {
+  ammo: 1,
+  duration: 8,
+  /** Pause before the next copy can be used, so that a late press for the dash does not hide the kart again. */
+  rest: 0.5,
+  /** The last seconds, in which others see it flicker. */
+  flicker: 1,
+  /** A hidden rival this near is heard as a heartbeat, unless something solid is in between. */
+  hear: 10,
+  dash: {
+    /** From the press until it sets off, with the heading locked. */
+    tell: 0.18,
+    length: 12,
+    speed: 40,
+    damage: 100,
+    /** Brushing along something at less than this share of head-on does not stop it. */
+    graze: 0.1,
+    /** Speed left ahead after a miss and after a hit, and backwards off a shield. */
+    miss: 16,
+    hit: 8,
+    bounce: 14,
+    /** No engine and no rocket for this long after a miss. */
+    stall: 0.45,
+  },
+} as const;
+
+/** #14 Teen Guna Lagaan. */
+export const DECOYS = {
+  ammo: 1,
+  /** At most 3, because a cast sets aside four ids and four slots. */
+  count: 3,
+  duration: 8,
+  rest: 0.5,
+  /** How far from the real kart they come out, and the least room between them. */
+  reach: [2.6, 3.4, 4.4],
+  apart: 2.2,
+  /** Seconds between tries for one that found no room. */
+  retry: 0.1,
+  /** Seconds a mock knockout is believed. */
+  mock: 0.5,
+  /** Seconds a hook reels in a fake before it bursts. */
+  tow: 1.5,
+  /** Room a swap needs around the place it goes to, between the middles of two karts. */
+  clear: 2.4,
+  /** Solid things taller than this, in metres, let no swap through. More than any crate or barrier, and less than a container. */
+  over: 2,
+  /** Fake shots of one double, and the seconds between them. */
+  shots: 2,
+  gap: 1.6,
+  /** How fast one is eased out of the way of a kart it overlaps, in m/s. */
+  yield: 6,
 } as const;
 
 /** Friction on a mine that has been pushed, in m/s². */
