@@ -99,7 +99,7 @@ It never moved without a push, and never trembled. Film, from before this correc
 
 Known:
 
-- A shove just as the dive begins leaves about 0.1 s until the impact. Snapshots come every 0.05 s, so most pages hear of it too late to move the ring much, or at all (0.54 to 0.97 m off in the match test at 0 ms, 0.97 m at 150 ms). Whoever blew the horn sees it at once. Harm always follows the real landing.
+- A shove just as the dive begins leaves about 0.1 s until the impact. News of it takes a snapshot or more to arrive, so most pages hear of it too late to move the ring much, or at all (0.54 to 0.97 m off in the match test at 0 ms, 0.97 m at 150 ms). Whoever blew the horn sees it at once. Harm always follows the real landing.
 - Bots clear out of the place that was locked, and do not take a later push into account.
 
 Not checked: the full suites, the sounds by ear, feel and balance, people on real networks, other browsers.
