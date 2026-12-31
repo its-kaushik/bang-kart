@@ -20,7 +20,7 @@ export const FLAIR_DEFAULTS = { trail: { id: 'none', name: 'None' }, elimination
 export const isTrail = (id: string): id is TrailId => TRAILS.some((t) => t.id === id);
 export const isElimination = (id: string): id is EliminationId => ELIMINATIONS.some((e) => e.id === id);
 
-/** Seconds. Every elimination is over before the game's 2 s respawn. */
+/** Seconds. Every elimination is over before the game's 3 s respawn. */
 export const SHOW = 1.85;
 
 /**

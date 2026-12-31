@@ -113,13 +113,23 @@ test('shield blocks damage, then runs out', async ({ page }) => {
   await expect(hud(page, '.health')).not.toHaveClass(/mid|low/);
 });
 
-test('player is destroyed, counts down, respawns protected and can drive', async ({ page }) => {
+test('player is destroyed, counts down, comes back on Space protected, and can drive', async ({ page }) => {
   await setUp(page, 20);
   await page.keyboard.press('2');
   await page.evaluate(() => kartDev.hurt(1, 100, 0, 31));
   await expect(hud(page, '.down')).toBeVisible();
-  await expect(hud(page, '.down b')).toHaveText('2');
-  await expect(hud(page, '.down b')).toHaveText('1');
+  for (const n of ['3', '2', '1']) {
+    await expect(hud(page, '.down b')).toHaveText(n);
+    await page.keyboard.press('Space');
+  }
+  // Held from before the end, it does not count either.
+  await page.keyboard.down('Space');
+  await expect(hud(page, '.down b')).toHaveText('Press Space to respawn');
+  await page.waitForTimeout(700);
+  expect((await combat(page)).me.alive).toBe(false);
+  await page.keyboard.up('Space');
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Space');
   await expect(hud(page, '.down')).toBeHidden();
   const { me } = await combat(page);
   expect(me).toMatchObject({ alive: true, hp: 100, weapon: null, kos: 0 });

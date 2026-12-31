@@ -42,6 +42,8 @@
 #hud .down { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%); padding: 10px 30px 8px; text-align: center; }
 #hud .down p { margin: 0; font-size: 20px; line-height: 1.25; }
 #hud .down b { display: block; font-size: 60px; line-height: 1; }
+#hud .down.ready b { margin-top: 6px; font-size: 28px; line-height: 1.3; white-space: nowrap; }
+#hud .down.ready kbd { display: inline-block; padding: 5px 12px 2px; font-size: 22px; color: #14172e; }
 
 #hud .feed { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); padding: 4px 18px 2px; font-size: 19px; white-space: nowrap; opacity: 0; transition: opacity .2s; }
 #hud .feed.on { opacity: 1; }
@@ -67,5 +69,7 @@
   #hud .icon svg { width: 40px; height: 40px; }
   #hud .name { font-size: 14px; }
   #hud .count { font-size: 22px; }
+  #hud .down.ready b { font-size: 20px; }
+  #hud .down.ready kbd { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { #hud * { animation: none !important; } }

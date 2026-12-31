@@ -6,7 +6,7 @@ import type { CombatEvent, Fighter } from '../../src/shared/combat/types';
 import { MATCH, ROOM } from '../../src/shared/net/config';
 import { DEFAULT_LOOK, type Look } from '../../src/shared/net/looks';
 import type { ResultRow, RoomView } from '../../src/shared/net/protocol';
-import { GO_TICK } from '../../src/shared/net/rules';
+import { FIRE_BIT, GO_TICK } from '../../src/shared/net/rules';
 import { Player, startServer, until, wait } from './harness';
 
 const FROG: Look = { ...DEFAULT_LOOK, driver: 'frog', paint: 'galaxy' };
@@ -162,8 +162,8 @@ describe('fighting someone who dropped', () => {
     expect(kart(b).kos).toBe(0);
   });
 
-  // Knocked out 2 s in, so the respawn is due at 4 s, after the kart has left the track.
-  it.each([3.5, 12])('counts a knockout once, and the respawn keeps its time, back after %s s', (gone) => {
+  // Knocked out 2 s in, so the wait ends at 5 s, after the kart has left the track. Then it is theirs to end.
+  it.each([3.5, 12, 25])('counts a knockout once, and the wait keeps its time, back after %s s', (gone) => {
     const { room, seats, members: [a, b], run, kart, drop, hit } = match(['Asha', 'Ravi', 'Meera']);
     run(5);
     drop(a);
@@ -173,11 +173,14 @@ describe('fighting someone who dropped', () => {
     expect(kart(a)).toMatchObject({ alive: false, away: true, deaths: 1 });
     room.resume(a, seats[0].link);
     expect(kart(a).alive).toBe(false);
-    if (gone < 4) {
-      run(4 - gone - 0.1);
+    const press = () => { room.input(a, room.match, room.world!.tick + 1, [FIRE_BIT, 0]); run(0.1); };
+    if (gone < 5) {
+      press();
       expect(kart(a).alive).toBe(false);
-      run(0.2);
+      run(5 - gone);
     } else run(0.1);
+    expect(kart(a)).toMatchObject({ alive: false, away: false, respawn: 0 });
+    press();
     expect(kart(a)).toMatchObject({ alive: true, hp: 100, deaths: 1, weapon: null });
     expect(kart(a).protection).toBeGreaterThan(0);
     run(3);
@@ -318,7 +321,7 @@ describe('final standings', () => {
     expect(room.world!.tick).toBeGreaterThan(GO_TICK);
     room.resume(c, seats[2].link);
     run(0.1);
-    // Their first moment in this match, so they enter like any late arrival.
+    // Their first moment in this match, so they enter like any late arrival, without having to ask.
     expect(kart(c)).toMatchObject({ alive: true, hp: 100, kos: 0, deaths: 0, weapon: null });
     expect(kart(c).protection).toBeGreaterThan(0);
     run(10);

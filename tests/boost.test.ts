@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { COMBAT, ticks } from '../src/shared/combat/config';
 import { boostPower, fuelShare } from '../src/shared/boost';
 import { BAY, BELLSHOT_BAY, deckHeight, overDeck, pastShore } from '../src/shared/arenas/bellshot/layout';
 import { hurt } from '../src/shared/combat/damage';
@@ -205,7 +206,7 @@ describe('a new life', () => {
     hurt(w, a, 99, 'rocket', 100, 0, 0);
     play(w, 1, a, HELD);
     expect(a).toMatchObject({ alive: false, kart: { boosting: 0 } });
-    play(w, 121, a, HELD);
+    play(w, ticks(COMBAT.respawnDelay) + 1, a, HELD);
     expect(a.alive).toBe(true);
     play(w, 30, a, HELD);
     expect(a.kart).toMatchObject({ fuel: 100, boosting: 0 });

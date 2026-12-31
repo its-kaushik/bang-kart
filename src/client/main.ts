@@ -99,7 +99,7 @@ async function start() {
   /** The map practice is on. Follows the menu's choice when practice is entered. */
   let practiceMap = findMap(DEFAULT_MAP);
   const world = createWorld(practiceMap, Date.now());
-  const player = addFighter(world, { name: 'You', at: practiceMap.spawns[0] });
+  const player = addFighter(world, { name: 'You', at: practiceMap.spawns[0], manualRespawn: true });
   const { kart } = player;
   // ?dummies=0 empties the arena for driving tests.
   const dummies = query.get('dummies') === '0' ? [] : addDummies(world);

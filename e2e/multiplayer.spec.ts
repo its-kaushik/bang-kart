@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { arm, begin, Client, faceOff, finish, gather, watch } from './online';
+import { arm, begin, Client, comeBack, faceOff, finish, gather, watch } from './online';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const kartDev: any;
@@ -153,6 +153,7 @@ test('a rocket knockout scores once, on both screens, and the target comes back'
   await expect(a.page.locator('#match .m-feed li')).toContainText('Ravi');
   await expect(a.page.locator('#match .m-feed li')).toContainText('Mia');
   await expect(a.page.locator('#match .m-score')).toContainText('1');
+  await comeBack(b.page);
   await expect.poll(async () => (await b.fighter()).alive, { timeout: 6000 }).toBe(true);
   for (const c of [a, b]) {
     expect(await c.fighter(await a.you())).toMatchObject({ kos: 1, deaths: 0, hp: 100 });
@@ -185,6 +186,7 @@ test('bat, horn, flames and shield act the same for both, and each line plays on
   await a.tap();
   await expect.poll(async () => (await a.fighter(await b.you())).kos).toBe(1);
   expect((await b.fighter()).kos).toBe(1);
+  await a.respawn();
   await expect.poll(async () => (await a.fighter()).alive, { timeout: 6000 }).toBe(true);
   await b.hold({});
 
@@ -289,7 +291,8 @@ test('a drop or a refresh gives back the same seat and score, and the host role 
   expect((await a.room()).members).toHaveLength(3);
   expect((await a.state()).fighters).toHaveLength(3);
 
-  // A fast reconnect can finish before the rocket victim respawns and gets a new position.
+  // The rocket victim comes back, which gives them a new position.
+  await a.respawn();
   await expect.poll(async () => (await a.fighter()).alive).toBe(true);
   // Move within earshot so a missing cleanup cannot pass just because the host is distant.
   await faceOff(a, c, 8);

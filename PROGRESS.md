@@ -24,6 +24,7 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3B, Build 05.5, movement balance and collision geometry**: integrated on `feature/phase-3b-055-integration` and prepared for release to `main` and Railway with Builds 03 to 05. Tested as listed in the Build 05.5 section below. Owner playtest pending. Build 06 is not started.
 - **Practice match against the dummies**: merged to `main` in PR #14 and combined with Build 05.5. Owner playtest pending. See the section below.
 - **Bots in online rooms**: merged to `main` in PR #16. Owner playtest pending. See the section below.
+- **Respawning on Space, and longer spawn protection**: built on `feature/press-to-respawn`. Owner playtest pending. Deploy client and server together. See the section below.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
@@ -51,6 +52,15 @@ Review the animated cosmetics: open Garage and try the Trail, KO and Victory tab
 Try saving: equip a full look in the Garage, refresh, then close and reopen the browser. Join a friend's match halfway through and check that you see each other's karts. Then press **Reset to default**. Stop at 2C.6.
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
+
+## Respawning on Space (2026-12-31)
+
+- A knockout costs 3 s (`COMBAT.respawnDelay`, was 2). Then the card says **Press Space to respawn** and waits for as long as it takes. Presses before the end do not count, and a held key has to be let go first.
+- Protection is 2.5 s (`COMBAT.protection`, was 1.5). Only firing a weapon ends it early, the bat and horn included. Boosting, ramming, raising a shield and collecting a crate all keep it. Blasts, bats and horns can still shove a protected kart.
+- `Fighter.manualRespawn` is on for the practice player and for people in rooms. Bots and dummies come back by themselves after the same 3 s.
+- Online the server decides. Someone who drops while knocked out returns to the prompt. Someone who was never on the track in this match goes straight in.
+- `PROTOCOL` is 9, so pages from before are told to reload.
+- **R** in free practice still puts the kart back at once.
 
 ## Bots in rooms (2026-12-26)
 

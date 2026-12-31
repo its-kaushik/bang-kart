@@ -44,7 +44,8 @@ export function useUp(world: World, f: Fighter) {
 
 /** Common bookkeeping for firing: ends spawn protection, spends ammo and empties the slot. */
 export function spend(world: World, f: Fighter, cooldown: number) {
-  f.protection = 0;
+  // A shield is no attack.
+  if (f.weapon !== 'shield') f.protection = 0;
   f.cooldown = cooldown;
   f.ammo--;
   if (f.ammo <= 0) useUp(world, f);

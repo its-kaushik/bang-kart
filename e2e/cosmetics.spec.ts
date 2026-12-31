@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { comeBack } from './online';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const kartDev: any;
@@ -165,7 +166,7 @@ test('the whole look stays through reset, damage, a knockout and respawn, and a 
     await page.evaluate((n) => { const { me } = kartDev.combat(); kartDev.hurt(me.id, n, me.kart.x, me.kart.z); }, amount);
     await page.waitForTimeout(150);
   }
-  await expect.poll(() => page.evaluate(() => kartDev.combat().me.alive), { timeout: 8000 }).toBe(true);
+  await comeBack(page);
   expect(await worn()).toEqual(full);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Garage' }).click();

@@ -12,7 +12,6 @@ export const shield: Weapon = {
       spend(world, f, 0);
     } else if (pressed) {
       f.shield = f.ammo;
-      f.protection = 0;
       world.events.push({ type: 'fire', fighter: f.id, weapon: 'shield' });
     }
   },

@@ -139,7 +139,7 @@ describe('ramming', () => {
     expect(of(run(w, 10, a, HELD), 'ram')).toMatchObject([{ over: true }]);
   });
 
-  it('leaves someone who has just respawned alone, and ends the attacker\'s own protection', () => {
+  it('leaves someone who has just respawned alone, and keeps the attacker\'s own protection', () => {
     const w = field();
     const [a, b] = [join(w, 0, -3), join(w, 0, 0, Math.PI / 2)];
     a.kart.vz = 30;
@@ -150,7 +150,7 @@ describe('ramming', () => {
     c.kart.vz = 30;
     c.protection = 90;
     expect(of(run(v, 10, c, HELD), 'ram')).toHaveLength(1);
-    expect(c.protection).toBe(0);
+    expect(c.protection).toBe(80);
   });
 
   it('a new life forgets who rammed the last one', () => {

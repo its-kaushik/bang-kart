@@ -20,9 +20,10 @@ export const ticks = (seconds: number) => Math.round(seconds * SIM.tickRate);
 
 export const COMBAT = {
   maxHp: 100,
-  respawnDelay: 2,
-  /** Spawn protection. Ends early when the kart fires. */
-  protection: 1.5,
+  /** Shortest time off the track after a knockout. Players then come back when they press fire. */
+  respawnDelay: 3,
+  /** Spawn protection. Ends early only when the kart fires a weapon, and not for boosting, ramming or raising a shield. */
+  protection: 2.5,
   /** Hit circle for shots. Slightly larger than the physical kart, so near misses feel fair. */
   hitRadius: 1.2,
   /** Karts are treated as upright cylinders this tall. */

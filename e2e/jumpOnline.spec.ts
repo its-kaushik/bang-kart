@@ -110,7 +110,7 @@ test('knocked out in mid-air, both sides agree, and the next life starts on the 
   expect(down.kart.y).toBeGreaterThan(0.05);
   expect(down.kart.flip).toBe(0);
   await b.hold({});
-  await a.hold({});
+  await a.respawn();
   for (const c of all) await expect.poll(async () => (await c.fighter(you)).alive, { timeout: 8000 }).toBe(true);
   for (const c of all) expect((await c.fighter(you)).kart).toMatchObject({ air: 0, y: 0, airActions: 1, flip: 0 });
   expect((await b.fighter()).kos).toBe(1);
