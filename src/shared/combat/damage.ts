@@ -2,9 +2,10 @@ import { cancelDrift } from '../drift';
 import { endFlight } from '../flight';
 import { endFlip } from '../jump';
 import { DRIFT } from '../tuning';
-import { COMBAT, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
+import { dropTow } from './cable';
+import { COMBAT, MAARO, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
 import { exposed } from './sweep';
-import type { Fighter, World } from './types';
+import type { Fighter, PendingDamage, World } from './types';
 
 export const fighterById = (world: World, id: number) => world.fighters.find((f) => f.id === id);
 
@@ -74,20 +75,41 @@ export function explode(world: World, x: number, y: number, z: number, o: Explos
   }
 }
 
+/** Puts as much of a rival's hit as still fits into Maaro, and says how much that was. What came out of another Maaro never goes in. */
+function absorb(world: World, f: Fighter, { attacker, weapon, amount, x, z }: PendingDamage): number {
+  const a = f.absorb;
+  if (!a || weapon === 'maaro' || attacker === f.id) return 0;
+  const taken = Math.min(amount, MAARO.most - a.charge);
+  if (taken <= 0) return 0;
+  a.charge += taken;
+  // Flames come in fractions, so absorb the rounding.
+  if (a.charge > MAARO.most - 1e-6) a.charge = MAARO.most;
+  world.events.push({ type: 'absorb', target: f.id, attacker, weapon, amount: taken, charge: a.charge, x, z });
+  return taken;
+}
+
 /** Applies all damage found this tick at once, so two karts can knock each other out. */
 export function settleDamage(world: World) {
   for (const p of world.pending) {
     const f = fighterById(world, p.target);
     if (!f?.alive) continue;
     const { target, attacker, weapon, x, z } = p;
+    if (p.fatal) {
+      world.events.push({ type: 'damage', target, attacker, weapon, amount: f.hp, x, z, burn: false });
+      f.hp = 0;
+      knockOut(world, f, attacker, weapon);
+      continue;
+    }
     if (f.shield > 0 || f.protection > 0) {
       world.events.push({ type: 'blocked', target, attacker, weapon, x, z });
       continue;
     }
-    f.hp -= p.amount;
+    const amount = p.amount - absorb(world, f, p);
+    if (amount <= 0) continue;
+    f.hp -= amount;
     // Per-tick flame damage adds up in fractions, so absorb the rounding.
     if (f.hp < 1e-6) f.hp = 0;
-    world.events.push({ type: 'damage', target, attacker, weapon, amount: p.amount, x, z, burn: p.burn });
+    world.events.push({ type: 'damage', target, attacker, weapon, amount, x, z, burn: p.burn });
     if (f.hp === 0) knockOut(world, f, attacker, weapon);
   }
   world.pending.length = 0;
@@ -106,6 +128,7 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   f.kart.boostLock = 1;
   clearWeapon(f);
   clearBurn(f);
+  dropTow(world, f);
   f.control = null;
   // Knocking yourself out scores nothing.
   const scorer = attacker === f.id ? undefined : fighterById(world, attacker);
@@ -125,7 +148,24 @@ export function clearWeapon(f: Fighter) {
   f.struck = [];
   f.catches = 0;
   f.aim = null;
+  f.absorb = null;
+  f.ruko = null;
+  f.stack = null;
   f.announced = false;
+}
+
+/** One complete use of the item is over. The next copy of the same pickup takes its place, or the slot is empty. */
+export function finishItem(world: World, f: Fighter) {
+  const { weapon, stack: s, cooldown, announced } = f;
+  if (!weapon) return;
+  clearWeapon(f);
+  if (s?.stage !== 'kept' || s.copies < 2) {
+    world.events.push({ type: 'weaponEmpty', fighter: f.id, weapon });
+    return;
+  }
+  // Still the same pickup, so its voice line is not due again, and its pause between shots goes on.
+  Object.assign(f, { weapon, cooldown, announced, ammo: s.full, stack: { ...s, copies: s.copies - 1, held: 0, lock: true } });
+  world.events.push({ type: 'copyNext', investment: s.id, fighter: f.id, weapon, copies: s.copies - 1 });
 }
 
 export function clearBurn(f: Fighter) {

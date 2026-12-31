@@ -1,5 +1,6 @@
 import { AIM_TICKS, callStrike, HOLD, mayStrike } from '../airstrike';
 import { AIRSTRIKE as A } from '../config';
+import { strikeWaits } from '../paisa';
 import type { Weapon } from './weapon';
 import { announce, spend } from './weapon';
 
@@ -22,7 +23,7 @@ export const airstrike: Weapon = {
       } else f.aim = null;
       return;
     }
-    if (pressed) f.aim = { held: 0, yaw: 0 };
+    if (pressed && !strikeWaits(world, f)) f.aim = { held: 0, yaw: 0 };
     if (!f.aim) return;
     if (!held || f.aim.held >= HOLD + AIM_TICKS) {
       f.aim = null;

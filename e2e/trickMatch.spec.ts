@@ -2,6 +2,7 @@ import { expect, test, type Browser } from '@playwright/test';
 import { slowLine } from '../tests/net/slowLine';
 import { count, film, listen, told } from './meme';
 import { arm, begin, Client, comeBack, finish, gather } from './online';
+import { rigged } from './rigged';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const kartDev: any;
@@ -255,10 +256,14 @@ test('online, no way out of aiming calls a strike, and each gives back the camer
 });
 
 test('two strikes and two confusions at once, someone joining and someone reconnecting in the middle, with bots', async ({ browser }) => {
-  const { all: [a, b], code } = await gather(browser, ['Ravi', 'Mia']);
+  const rig = await rigged();
+  const { all: [a, b], code } = await gather(browser, ['Ravi', 'Mia'], [rig.url, rig.url]);
   await a.page.getByRole('button', { name: 'Fill with bots' }).click();
   await expect.poll(async () => (await a.room()).members.length).toBe(8);
   await begin([a, b], 300);
+  // Bots with nothing to pick up, or one of them may well fire a confusion or call a strike of its own in the middle.
+  rig.crate(null);
+  for (const m of (await a.room()).members) if (m.bot) await a.dev({ do: 'equip', member: m.id, weapon: null });
   for (const c of [a, b]) await listen(c.page);
   // Bots wander, so both shoot from close by.
   await place(a, a, -6, 31);
@@ -272,8 +277,7 @@ test('two strikes and two confusions at once, someone joining and someone reconn
     expect(s.tricks.fakes).toBeLessThanOrEqual(2);
   }
   await Promise.all([arm(a, a, 'airstrike'), arm(a, b, 'airstrike')]);
-  const callAt = (c: Client, x: number, z: number) => c.page.evaluate(async ([tx, tz]) => {
-    const { strikeOrder } = await import(/* @vite-ignore */ '/src/shared/combat/airstrike.ts' as string);
+  const callAt = (c: Client, x: number, z: number) => c.page.evaluate(([tx, tz]) => {
     let n = 0, done = false;
     kartDev.online.script(() => {
       const s = kartDev.online.state();
@@ -282,13 +286,12 @@ test('two strikes and two confusions at once, someone joining and someone reconn
       done = true;
       return { strike: { token: s.me.aims, x: tx, z: tz, yaw: s.me.aim.yaw } };
     });
-    return !!strikeOrder;
   }, [x, z] as const);
   await Promise.all([callAt(a, 10, 31), callAt(b, -10, -31)]);
   await expect.poll(() => strikes(a), { timeout: 5000 }).toBe(2);
   const both = (await a.state()).strikes;
   const c = await Client.open(browser, 'Zoya');
-  const joining = c.join(code).then(() => c.playing()).then(() => listen(c.page));
+  const joining = c.join(code, rig.url).then(() => c.playing()).then(() => listen(c.page));
   await b.page.evaluate(() => kartDev.online.cut());
   await joining;
   await b.playing();
@@ -306,6 +309,7 @@ test('two strikes and two confusions at once, someone joining and someone reconn
   const score = async (p: Client) => (await p.state()).fighters.map((f: any) => [f.id, f.kos, f.deaths]).sort((p: number[], q: number[]) => p[0] - q[0]);
   await expect.poll(async () => JSON.stringify(await score(b)) === JSON.stringify(await score(a)) && JSON.stringify(await score(c)) === JSON.stringify(await score(a))).toBe(true);
   await finish([a, b, c], true);
+  await rig.stop();
 });
 
 test('a parcel ticks on through aiming and takes its carrier, and a confused thrower still catches the chappal', async ({ browser, baseURL }) => {

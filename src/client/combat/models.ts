@@ -5,6 +5,10 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { WeaponId } from '../../shared/combat/config';
+import { mountedMaaro, mountedTow } from '../brawl/shapes';
+import type { BrawlWeapon } from '../brawl/view';
+import { mountedPaisa, mountedRuko } from '../hustle/shapes';
+import type { HustleWeapon } from '../hustle/view';
 import type { Graphics } from '../cel';
 import { Batch } from '../geometry';
 import { mattPaint } from '../kartView';
@@ -13,6 +17,7 @@ import type { MemeWeapon } from '../meme/view';
 import { mountedStrike, mountedUday } from '../tricks/shapes';
 import type { TrickWeapon } from '../tricks/view';
 import { FONT } from '../textures';
+import { flyingGrenade, flyingRocket, grenadeBody } from '../hustle/shotShapes';
 
 const QUARTER = Math.PI / 2;
 const DARK = 0x2a303c;
@@ -24,24 +29,6 @@ const CREAM = 0xfff1d6;
 const rounded = (w: number, h: number, d: number, r = 0.05) => new RoundedBoxGeometry(w, h, d, 2, r);
 /** Cylinder lying along Z. */
 const tube = (front: number, back: number, length: number, sides = 14) => new CylinderGeometry(front, back, length, sides).rotateX(QUARTER);
-
-function rocketBody(b: Batch, x: number, y: number, z: number, size = 1) {
-  b.add(tube(0.13 * size, 0.13 * size, 0.62 * size), CREAM, x, y, z);
-  b.add(new ConeGeometry(0.13 * size, 0.3 * size, 14).rotateX(QUARTER), RED, x, y, z + 0.46 * size);
-  b.add(tube(0.135 * size, 0.135 * size, 0.09 * size), RED, x, y, z + 0.1 * size);
-  b.add(tube(0.08 * size, 0.12 * size, 0.1 * size), DARK, x, y, z - 0.35 * size);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    b.box(RED, 0.03 * size, 0.2 * size, 0.24 * size, x + Math.sin(a) * 0.19 * size, y + Math.cos(a) * 0.19 * size, z - 0.24 * size, 0, 0, -a);
-  }
-}
-
-function grenadeBody(b: Batch, x: number, y: number, z: number, size = 1) {
-  b.add(new SphereGeometry(0.2 * size, 14, 10), 0x3fae4d, x, y, z);
-  b.add(new TorusGeometry(0.2 * size, 0.025 * size, 6, 18).rotateX(QUARTER), 0x246b35, x, y, z);
-  b.add(new CylinderGeometry(0.075 * size, 0.09 * size, 0.11 * size, 10), STEEL, x, y + 0.22 * size, z);
-  b.box(YELLOW, 0.06 * size, 0.04 * size, 0.24 * size, x, y + 0.27 * size, z - 0.07 * size, 0, 0.5);
-}
 
 function mineBody(b: Batch, y: number, size = 1) {
   b.add(new CylinderGeometry(0.4 * size, 0.5 * size, 0.16 * size, 16), DARK, 0, y, 0);
@@ -67,7 +54,7 @@ function cricketBat() {
 }
 
 /** Kart-mounted models. Barrels point along +Z and each has its own outline at a glance. */
-const mounted: Record<WeaponId | MemeWeapon | TrickWeapon, () => Batch> = {
+const mounted: Record<WeaponId | MemeWeapon | TrickWeapon | BrawlWeapon | HustleWeapon, () => Batch> = {
   rocket: () => {
     const b = new Batch();
     b.add(tube(0.23, 0.23, 0.95), 0x4c6fb8, 0, 0.12, 0);
@@ -141,6 +128,12 @@ const mounted: Record<WeaponId | MemeWeapon | TrickWeapon, () => Batch> = {
   // In flight, overhead and on a rival they are drawn by tricks/.
   controlUday: mountedUday,
   airstrike: mountedStrike,
+  // The hook, the cable and the shell are drawn by brawl/.
+  tow: mountedTow,
+  maaro: mountedMaaro,
+  // The field, the queue and the money are drawn by hustle/.
+  ruko: mountedRuko,
+  paisa: mountedPaisa,
 };
 
 const solid = (graphics: Graphics, geometry: BufferGeometry) => {
@@ -162,7 +155,7 @@ export class WeaponModels {
     return g;
   }
 
-  mounted(id: WeaponId | MemeWeapon | TrickWeapon) {
+  mounted(id: WeaponId | MemeWeapon | TrickWeapon | BrawlWeapon | HustleWeapon) {
     return solid(this.graphics, this.once(id, mounted[id]));
   }
 
@@ -172,11 +165,11 @@ export class WeaponModels {
   }
 
   rocket() {
-    return solid(this.graphics, this.once('flyingRocket', () => { const b = new Batch(); rocketBody(b, 0, 0, 0, 1.35); return b; }));
+    return solid(this.graphics, flyingRocket());
   }
 
   grenade() {
-    return solid(this.graphics, this.once('flyingGrenade', () => { const b = new Batch(); grenadeBody(b, 0, 0, 0, 1.35); return b; }));
+    return solid(this.graphics, flyingGrenade());
   }
 
   mine() {

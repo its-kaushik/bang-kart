@@ -1,6 +1,7 @@
 import { ROCKET as R, ticks } from '../config';
 import { explode } from '../damage';
 import { sweepCover } from '../sweep';
+import type { Projectile, World } from '../types';
 import type { Weapon } from './weapon';
 import { hit, spend } from './weapon';
 
@@ -31,3 +32,5 @@ export const rocket: Weapon = {
 
 export const ROCKET_LIFE = ticks(R.life);
 export const ROCKET_SAFE = ticks(R.safeTime);
+/** Let go by a Ruko so lately that it must not hurt whoever did. Its age says nothing about that, because it goes on from before. */
+export const justFreed = (world: World, p: Projectile) => p.freed !== undefined && world.tick - p.freed < ROCKET_SAFE;

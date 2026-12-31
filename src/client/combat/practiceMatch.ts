@@ -139,13 +139,13 @@ export class PracticeMatch {
     if (!this.running || this.over || !player.alive) return '';
     const k = player.kart;
     for (const p of world.projectiles) {
-      // The airstrike has a warning of its own.
-      if (p.bomb) continue;
+      // The airstrike has a warning of its own, but not for a bomb that was caught and let go.
+      if (p.bomb && p.freed === undefined) continue;
       if (p.owner === player.id) continue;
       const [dx, dz] = [k.x - p.x, k.z - p.z];
       const d = Math.hypot(dx, dz);
-      if (p.kind === 'grenade') {
-        if (d < PRACTICE_MATCH.grenade) return 'Grenade! Get clear';
+      if (p.kind === 'grenade' || p.bomb) {
+        if (d < PRACTICE_MATCH.grenade) return p.bomb ? 'Bomb! Get clear' : 'Grenade! Get clear';
         continue;
       }
       // A chappal on its way back is its thrower's worry.
@@ -156,7 +156,7 @@ export class PracticeMatch {
       if (along <= 0 || along > speed * PRACTICE_MATCH.rocket || Math.abs(dx * uz - dz * ux) / speed > COMBAT.hitRadius + 2) continue;
       // Yaw grows to the left.
       const from = wrapAngle(Math.atan2(-dx, -dz) - k.yaw);
-      const what = p.kind === 'chappal' ? 'Chappal' : p.kind === 'parcel' ? 'Parcel' : p.kind === 'controlUday' ? 'Confusion shot' : 'Rocket';
+      const what = p.kind === 'chappal' ? 'Chappal' : p.kind === 'parcel' ? 'Parcel' : p.kind === 'controlUday' ? 'Confusion shot' : p.kind === 'hook' ? 'Tow hook' : 'Rocket';
       return `${what} ${Math.abs(from) < 0.8 ? 'ahead' : Math.abs(from) > 2.3 ? 'behind you' : from > 0 ? 'from the left' : 'from the right'}!`;
     }
     return '';

@@ -1,5 +1,5 @@
 import { COMBAT, type WeaponId } from '../combat/config';
-import type { ChappalFlight, ControlEffect, Fighter, Fire, Mine, Parcel, Pickup, Projectile, RamPair, ShotKind, Strike, World } from '../combat/types';
+import type { Absorb, ChappalFlight, ControlEffect, Fighter, Fire, Fling, HeldKind, HeldShot, Mine, Parcel, Pickup, Projectile, RamPair, Ruko, ShotKind, Stack, Strike, Tow, World } from '../combat/types';
 import { ITEM_IDS } from '../combat/weapons';
 import { AT_REST, endFlight } from '../flight';
 import { createEvents, createKart } from '../kart';
@@ -52,15 +52,27 @@ const FLIGHT: Fields<typeof AT_REST> = [['pitch', 'f32'], ['roll', 'f32'], ['pit
   ['airTime', 'u8'], ['fromX', 'f32'], ['fromZ', 'f32'], ['spunPitch', 'f32'], ['spunRoll', 'f32'], ['fronts', 'u8'], ['backs', 'u8'], ['rolls', 'u8'], ['spoilt', 'u8']];
 const FIGHTER: Fields<Fighter> = [
   ['id', 'u32'], ['hp', 'f32'], ['respawn', 'u16'], ['protection', 'u8'], ['ammo', 'u16'], ['cooldown', 'u8'], ['shield', 'u16'],
-  ['heat', 'u16'], ['swing', 'u8'], ['uses', 'u16'], ['burn', 'u8'], ['burnFrom', 'u32'], ['trailing', 'u8'], ['kos', 'u16'], ['deaths', 'u16'],
+  ['heat', 'u16'], ['swing', 'u8'], ['uses', 'u16'], ['burn', 'u8'], ['burnFrom', 'u32'], ['trailing', 'u8'], ['kos', 'u16'], ['deaths', 'u16'], ['towRest', 'u8'],
 ];
 const FLAGS = ['alive', 'away', 'flaming', 'flameOn', 'announced', 'scorched', 'fireHeld'] as const satisfies readonly (keyof Fighter)[];
 /** The last bit of the flags: a control effect follows. */
 const CONTROLLED = 1 << FLAGS.length;
+/** A second set. All but the first say that more follows. */
+const MORE = { fireLost: 1, absorb: 2, flung: 4, ruko: 8, stack: 16 };
+const RUKO: Fields<Ruko> = [['id', 'u32'], ['until', 'u32'], ['held', 'u8']];
+const HELD: Fields<HeldShot> = [['id', 'u32'], ['from', 'u32'], ['age', 'u16'], ['speed', 'f32'], ['launch', 'f32']];
+const STACK: Fields<Stack> = [['id', 'u32'], ['copies', 'u8'], ['full', 'u16'], ['held', 'u16']];
+const STAGES: readonly Stack['stage'][] = ['armed', 'offer', 'kept'];
+const ABSORB: Fields<Absorb> = [['id', 'u32'], ['until', 'u32'], ['charge', 'f32'], ['held', 'u8']];
+const FLING: Fields<Fling> = [['tow', 'u32'], ['by', 'u32'], ['until', 'u32']];
+const TOW: Fields<Tow> = [['id', 'u32'], ['owner', 'u32'], ['target', 'u32'], ['at', 'u32'], ['until', 'u32'], ['from', 'f32']];
 const CONTROL: Fields<ControlEffect> = [['id', 'u32'], ['attacker', 'u32'], ['until', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['yaw', 'f32'], ['popped', 'u8']];
 const SHOT: Fields<Projectile> = [['id', 'u32'], ['owner', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['vx', 'f32'], ['vy', 'f32'], ['vz', 'f32'], ['age', 'u16'], ['launch', 'f32']];
 /** In the order of their numbers, so only ever add at the end. */
-const SHOTS: readonly ShotKind[] = ['rocket', 'grenade', 'chappal', 'parcel', 'controlUday', 'bomb'];
+const SHOTS: readonly ShotKind[] = ['rocket', 'grenade', 'chappal', 'parcel', 'controlUday', 'bomb', 'hook'];
+/** Added to that number when more follows: who first fired it, and when a Ruko let it go. */
+const FROM = 64;
+const FREED = 128;
 const STRIKE: Fields<Strike> = [['id', 'u32'], ['owner', 'u32'], ['at', 'u32'], ['x', 'f32'], ['z', 'f32'], ['yaw', 'f32']];
 const CHAPPAL: Fields<ChappalFlight> = [['thrower', 'u32'], ['leg', 'u8'], ['catches', 'u8'], ['turned', 'u8']];
 const PARCEL: Fields<Parcel> = [['id', 'u32'], ['attacker', 'u32'], ['passer', 'u32'], ['carrier', 'u32'], ['due', 'u32'], ['lock', 'u8'], ['barred', 'u32'], ['passes', 'u8']];
@@ -90,6 +102,24 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
     if (f.kart.air) write(w, FLIGHT, f.kart);
     w.put('u8', FLAGS.reduce((sum, key, i) => sum | Number(f[key]) << i, f.control ? CONTROLLED : 0));
     if (f.control) write(w, CONTROL, f.control);
+    w.put('u8', (f.fireLost ? MORE.fireLost : 0) | (f.absorb ? MORE.absorb : 0) | (f.flung ? MORE.flung : 0) | (f.ruko ? MORE.ruko : 0) | (f.stack ? MORE.stack : 0));
+    if (f.absorb) write(w, ABSORB, f.absorb);
+    if (f.flung) write(w, FLING, f.flung);
+    if (f.ruko) {
+      write(w, RUKO, f.ruko);
+      w.put('u8', f.ruko.shots.length);
+      for (const h of f.ruko.shots) {
+        w.put('u8', SHOTS.indexOf(h.kind));
+        write(w, HELD, h);
+        if (!h.bomb) continue;
+        w.put('u32', h.bomb.strike);
+        w.put('u8', h.bomb.index);
+      }
+    }
+    if (f.stack) {
+      write(w, STACK, f.stack);
+      w.put('u8', STAGES.indexOf(f.stack.stage) * 2 + Number(f.stack.lock));
+    }
     w.put('u8', f.weapon ? ITEM_IDS.indexOf(f.weapon) + 1 : 0);
     if (f.weapon === 'chappal') w.put('u8', f.catches);
     if (f.weapon === 'airstrike') {
@@ -103,8 +133,10 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
   }
   w.put('u8', world.projectiles.length);
   for (const p of world.projectiles) {
-    w.put('u8', SHOTS.indexOf(p.kind));
+    w.put('u8', SHOTS.indexOf(p.kind) | (p.from === undefined ? 0 : FROM) | (p.freed === undefined ? 0 : FREED));
     write(w, SHOT, p);
+    if (p.from !== undefined) w.put('u32', p.from);
+    if (p.freed !== undefined) w.put('u32', p.freed);
     if (p.bomb) {
       w.put('u32', p.bomb.strike);
       w.put('u8', p.bomb.index);
@@ -128,6 +160,8 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
   }
   w.put('u8', world.strikes.length);
   for (const s of world.strikes) write(w, STRIKE, s);
+  w.put('u8', world.tows.length);
+  for (const t of world.tows) write(w, TOW, t);
   w.put('u8', world.fires.length);
   for (const f of world.fires) write(w, FIRE, f);
   for (const p of world.pickups) {
@@ -148,8 +182,8 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
 
 const blankFighter = (id: number): Fighter => ({
   id, name: '', kart: createKart(0, 0, 0), contact: createEvents(), hp: 0, alive: false, away: false, respawn: 0, manualRespawn: false, protection: 0, weapon: null, ammo: 0,
-  cooldown: 0, shield: 0, flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], catches: 0, aim: null, aims: 0, control: null, uses: 0, announced: false, burn: 0, burnFrom: 0,
-  trailing: 0, scorched: false, fireHeld: false, rammedBy: 0, rammedAt: 0, stunts: createStuntLog(), kos: 0, deaths: 0, collects: true, home: null,
+  cooldown: 0, shield: 0, flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], catches: 0, aim: null, aims: 0, control: null, absorb: null, ruko: null, stack: null, flung: null, towRest: 0, uses: 0, announced: false, burn: 0, burnFrom: 0,
+  trailing: 0, scorched: false, fireHeld: false, fireLost: false, rammedBy: 0, rammedAt: 0, stunts: createStuntLog(), kos: 0, deaths: 0, collects: true, home: null,
 });
 
 /**
@@ -174,6 +208,26 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
     const flags = r.get('u8');
     FLAGS.forEach((key, i) => { f[key] = (flags >> i & 1) === 1; });
     f.control = flags & CONTROLLED ? read(r, CONTROL, {} as ControlEffect) : null;
+    const more = r.get('u8');
+    f.fireLost = (more & MORE.fireLost) > 0;
+    f.absorb = more & MORE.absorb ? read(r, ABSORB, {} as Absorb) : null;
+    f.flung = more & MORE.flung ? read(r, FLING, {} as Fling) : null;
+    f.ruko = null;
+    if (more & MORE.ruko) {
+      f.ruko = read(r, RUKO, {} as Ruko);
+      f.ruko.shots = Array.from({ length: r.get('u8') }, () => {
+        const kind = SHOTS[r.get('u8')] as HeldKind;
+        const h: HeldShot = { ...read(r, HELD, {} as HeldShot), kind };
+        if (kind === 'bomb') h.bomb = { strike: r.get('u32'), index: r.get('u8') };
+        return h;
+      });
+    }
+    f.stack = null;
+    if (more & MORE.stack) {
+      f.stack = read(r, STACK, {} as Stack);
+      const how = r.get('u8');
+      Object.assign(f.stack, { stage: STAGES[how >> 1], lock: (how & 1) === 1 });
+    }
     const weapon = r.get('u8');
     f.weapon = weapon ? (ITEM_IDS[weapon - 1] as WeaponId) : null;
     f.catches = f.weapon === 'chappal' ? r.get('u8') : 0;
@@ -190,8 +244,11 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
   world.fighters.splice(0, world.fighters.length, ...fighters);
   const list = <T>(one: () => T) => Array.from({ length: r.get('u8') }, one);
   world.projectiles = list(() => {
-    const kind = SHOTS[r.get('u8')];
+    const what = r.get('u8');
+    const kind = SHOTS[what & ~(FROM | FREED)];
     const p: Projectile = { ...read(r, SHOT, {} as Projectile), kind };
+    if (what & FROM) p.from = r.get('u32');
+    if (what & FREED) p.freed = r.get('u32');
     if (kind === 'bomb') p.bomb = { strike: r.get('u32'), index: r.get('u8'), turned: r.get('u8') === 1 };
     if (kind !== 'chappal') return p;
     p.chappal = read(r, CHAPPAL, {} as ChappalFlight);
@@ -211,6 +268,7 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
     return Object.assign(p, { x: k?.x ?? 0, y: (k?.y ?? 0) + COMBAT.bodyHeight, z: k?.z ?? 0 });
   });
   world.strikes = list(() => read(r, STRIKE, {} as Strike));
+  world.tows = list(() => read(r, TOW, {} as Tow));
   world.fires = list(() => read(r, FIRE, {} as Fire));
   for (const p of world.pickups as Pickup[]) {
     p.wait = r.get('u16');

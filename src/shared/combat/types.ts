@@ -10,6 +10,79 @@ export interface CombatInput extends KartInput {
   fire: boolean;
   /** Calls the airstrike being aimed. Only on the tick it is confirmed. Letting go of fire never does that by itself. */
   strike?: StrikeOrder;
+  /** Only from the server: fire really went down or up this many ticks ago, and the news of it came late. */
+  late?: number;
+  /** Only from the server: nothing has arrived for this tick, or something that contradicts it has, so fire is only thought to be down. */
+  unsure?: boolean;
+}
+
+export type HeldKind = 'rocket' | 'grenade' | 'controlUday' | 'bomb';
+/** A shot held by Ruko. It is out of the world, and none of its time runs. */
+export interface HeldShot {
+  /** The same as in flight. */
+  id: number;
+  kind: HeldKind;
+  /** Who first fired it. */
+  from: number;
+  age: number;
+  /** How fast it goes on. */
+  speed: number;
+  launch: number;
+  bomb?: { strike: number; index: number };
+}
+
+/** Ruko Zara, Sabar Karo, switched on. */
+export interface Ruko {
+  id: number;
+  /** The world tick on which it lets everything go by itself. */
+  until: number;
+  /** Ticks of the press so far, or 0. SPENT for a long one that found nothing. */
+  held: number;
+  /** Oldest first. */
+  shots: HeldShot[];
+}
+
+/** The next crate doubled, or what came of it. The kart keeps its one slot, with one copy in it at a time. */
+export interface Stack {
+  /** The investment. The same from arming to the last copy. */
+  id: number;
+  /** Waiting for a crate, prize in hand but not decided, or decided. */
+  stage: 'armed' | 'offer' | 'kept';
+  /** Complete uses left, with the one in the slot. */
+  copies: number;
+  /** Starting `Fighter.ammo` of one copy. */
+  full: number;
+  /** Ticks of the gamble so far, or 0. */
+  held: number;
+  /** Fire has to come up before it counts for the weapon. */
+  lock: boolean;
+}
+export type Outcome = 'jackpot' | 'safe' | 'scammed' | 'bankrupt';
+
+/** A cable from one kart to another. It has the id of the hook that latched. One per kart, at either end. */
+export interface Tow {
+  id: number;
+  owner: number;
+  target: number;
+  /** The world ticks on which it latched, and on which it lets go by itself. */
+  at: number;
+  until: number;
+  /** Length of the cable as it latched. It is reeled in from there. See `cableLength`. */
+  from: number;
+}
+
+/** A kart that was thrown off a cable, for as long as it can still hurt somebody. */
+export interface Fling { /** The cable it was thrown off. */ tow: number; by: number; /** The world tick on which that is over at the latest. */ until: number }
+
+/** Maaro Mujhe Maaro, switched on. */
+export interface Absorb {
+  id: number;
+  /** The world tick on which it goes off by itself. */
+  until: number;
+  /** Damage taken in, from 0 to MAARO.most. Only the server adds to it. */
+  charge: number;
+  /** Ticks of the second press so far, or 0. From MAARO.hold on, letting go fires the blast instead of the burst. */
+  held: number;
 }
 
 /** Where an airstrike should go, and which aim it belongs to. See `strikeOrder`. */
@@ -82,6 +155,12 @@ export interface Fighter {
   /** Counts aims, so that a late confirmation cannot be taken for a new one. Never goes back. */
   aims: number;
   control: ControlEffect | null;
+  absorb: Absorb | null;
+  ruko: Ruko | null;
+  stack: Stack | null;
+  flung: Fling | null;
+  /** Ticks for which no hook takes hold of this kart, after it got off a cable. */
+  towRest: number;
   /** Counts pickups, so each one can be told apart. Never goes back. */
   uses: number;
   /** This item has had its activation cue. */
@@ -95,6 +174,8 @@ export interface Fighter {
   scorched: boolean;
   /** Fire was held on the previous tick. Single shots need a fresh press. */
   fireHeld: boolean;
+  /** Fire was taken away by a menu, another window or a lost line, and has not been seen up since. Until then it is no fresh press for a tow or Maaro. */
+  fireLost: boolean;
   /** Who last rammed this kart in this life, and on which tick. Zero for nobody. Only the server's copy counts. */
   rammedBy: number;
   rammedAt: number;
@@ -120,7 +201,7 @@ export interface StuntLog {
   paid: { tick: number; fuel: number }[];
 }
 
-export type ShotKind = 'rocket' | 'grenade' | 'chappal' | 'parcel' | 'controlUday' | 'bomb';
+export type ShotKind = 'rocket' | 'grenade' | 'chappal' | 'parcel' | 'controlUday' | 'bomb' | 'hook';
 
 /** What a chappal in the air needs on top of any other shot. */
 export interface ChappalFlight {
@@ -175,6 +256,12 @@ export interface Projectile {
   chappal?: ChappalFlight;
   /** Only on a bomb from an airstrike. `turned` once a bat or a horn has sent it elsewhere. */
   bomb?: { strike: number; index: number; turned: boolean };
+  /** Only on a hook, on the tick a bat or a horn knocks it away. Never sent. */
+  swatted?: boolean;
+  /** Who first fired it, once it belongs to somebody else. */
+  from?: number;
+  /** The world tick on which a Ruko let it go. From then on no Ruko can hold it again. */
+  freed?: number;
 }
 
 export interface Mine {
@@ -236,6 +323,8 @@ export interface PendingDamage {
   z: number;
   /** Lingering burn rather than a hit. */
   burn: boolean;
+  /** Takes all health there is, through any protection. */
+  fatal?: true;
 }
 
 /** Why fuel was paid out. */
@@ -268,6 +357,10 @@ export interface RamPair {
   wait: number;
 }
 
+export type TowMiss = 'solid' | 'expired' | 'blocked' | 'immune' | 'busy' | 'swatted';
+/** Time was up, something solid `cut` it, it was `stretched` too far, a `shield` or a `horn` broke it, or either kart was `lost`: knocked out, reset or gone. */
+export type TowEnd = 'timeout' | 'cut' | 'stretched' | 'shield' | 'horn' | 'lost';
+
 /** What happened during one tick, for effects and the HUD. Never feeds back into the simulation. */
 export type CombatEvent =
   | { type: 'pickup'; pickup: number; fighter: number; weapon: WeaponId }
@@ -283,12 +376,12 @@ export type CombatEvent =
   | { type: 'flip'; fighter: number; flip: FlipKind; x: number; y: number; z: number }
   /** Wheels down on the floor, a deck or a roof, after a jump or a fall. `speed` is how fast it met the ground, in m/s. */
   | { type: 'land'; fighter: number; speed: number; x: number; y: number; z: number }
-  /** `shot` is the id of a thrown chappal, parcel or control shot, or of an airstrike. */
+  /** `shot` is the id of a thrown chappal, parcel, control shot or hook, of an airstrike, or of a use of Maaro, Ruko or Paisa. */
   | { type: 'fire'; fighter: number; weapon: WeaponId; shot?: number }
   /** One machine-gun round, from the muzzle to where it stopped. */
   | { type: 'shot'; fighter: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: 'kart' | 'solid' | 'none' }
   | { type: 'bounce'; x: number; y: number; z: number; speed: number }
-  /** `source` is the id of a parcel or a bomb. */
+  /** `source` is the id of a parcel, a bomb, or anything that a Ruko let go. */
   | { type: 'explosion'; weapon: WeaponId; x: number; y: number; z: number; radius: number; source?: number }
   /** A chappal met a rival. The harm it did comes as `damage` or `blocked`. */
   | { type: 'chappalHit'; shot: number; attacker: number; target: number; catches: number; x: number; y: number; z: number }
@@ -308,6 +401,35 @@ export type CombatEvent =
   | { type: 'decoyPop'; fighter: number; control: number; index: number; x: number; y: number; z: number }
   /** An airstrike was accepted. Exactly one per strike, only from the server. */
   | { type: 'strikeCall'; strike: number; fighter: number; at: number; x: number; z: number; yaw: number }
+  /** A hook took hold. `tow` is the id it was fired with. Only from the server. */
+  | { type: 'towLatch'; tow: number; fighter: number; target: number; until: number; x: number; y: number; z: number }
+  /** `blocked` by a shield or spawn protection, `immune` just after another cable, `busy` when either kart is on one, `swatted` by a bat or a horn. `target` is 0 when it met nobody. */
+  | { type: 'towMiss'; shot: number; fighter: number; target: number; reason: TowMiss; x: number; y: number; z: number }
+  /** The owner threw the kart on the cable. Comes instead of `towEnd`. (vx, vy, vz) is its velocity as it leaves. */
+  | { type: 'towFling'; tow: number; fighter: number; target: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }
+  /** The cable is gone and nobody was thrown. The place is the middle of it. */
+  | { type: 'towEnd'; tow: number; fighter: number; target: number; reason: TowEnd; x: number; y: number; z: number }
+  /** A thrown kart ran into somebody. Once per throw at most. The harm to both comes as `damage` or `blocked`. */
+  | { type: 'towHit'; tow: number; fighter: number; thrown: number; target: number; speed: number; x: number; y: number; z: number }
+  /** Damage taken in by Maaro. `charge` is the total afterwards. What did not fit comes as `damage`. */
+  | { type: 'absorb'; target: number; attacker: number; weapon: WeaponId; amount: number; charge: number; x: number; z: number }
+  /**
+   * Maaro went off, once per use. `fizzle` had no charge and does nothing. `auto` when time ran out. (x, y, z) is where it starts.
+   * A `blast` ends at (tx, ty, tz), at a kart (`target`), something `solid`, or neither. For the others that is where it started.
+   */
+  | { type: 'maaroRelease'; use: number; fighter: number; mode: 'fizzle' | 'burst' | 'blast'; auto: boolean; charge: number; target: number; solid: boolean; x: number; y: number; z: number; tx: number; ty: number; tz: number }
+  /** Ruko took a shot out of the air there. `count` includes it. `owner` is whose it was until now. */
+  | { type: 'rukoCatch'; use: number; fighter: number; shot: number; kind: HeldKind; owner: number; count: number; x: number; y: number; z: number }
+  /** Ruko let go of these, oldest first. `all` and `auto` end it, and `auto` may have had none. */
+  | { type: 'rukoRelease'; use: number; fighter: number; mode: 'one' | 'all' | 'auto'; shots: number[]; x: number; y: number; z: number }
+  /** An armed kart collected its prize. Follows the `pickup`. */
+  | { type: 'paisaPrize'; investment: number; fighter: number; weapon: WeaponId; copies: number }
+  /** The certain copies were kept, by letting go or because the keys were taken away (`cancelled`). */
+  | { type: 'paisaBank'; investment: number; fighter: number; weapon: WeaponId; copies: number; cancelled: boolean }
+  /** The gamble was drawn. Once per investment at most, and only from the server. */
+  | { type: 'paisaResult'; investment: number; fighter: number; weapon: WeaponId; outcome: Outcome; copies: number }
+  /** One copy is used up, and the next is in the slot. `copies` includes that one. */
+  | { type: 'copyNext'; investment: number; fighter: number; weapon: WeaponId; copies: number }
   | { type: 'mineExpired'; x: number; y: number; z: number }
   | { type: 'damage'; target: number; attacker: number; weapon: WeaponId; amount: number; x: number; z: number; burn: boolean }
   /** Damage stopped by a shield or spawn protection. */
@@ -370,6 +492,7 @@ export interface World {
   mines: Mine[];
   parcels: Parcel[];
   strikes: Strike[];
+  tows: Tow[];
   fires: Fire[];
   pickups: Pickup[];
   pads: Pad[];

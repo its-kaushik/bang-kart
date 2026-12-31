@@ -3,6 +3,9 @@ import {
 } from 'three';
 import type { Graphics } from '../cel';
 import { isElimination, SHOW, type EliminationId, type TrailId } from './catalog';
+import { flyingGrenade, flyingRocket } from '../hustle/shotShapes';
+import { coin, note, splinter, wad } from '../hustle/shapes';
+import { mark, strikeBomb } from '../tricks/shapes';
 import { Pool, type Owner, type PoolSpec } from './pool';
 import * as S from './shapes';
 import { Strokes } from './strokes';
@@ -60,6 +63,26 @@ const SPECS = {
   wave: { shape: S.hoop, count: 40, finish: 'glow', ink: null },
   billow: { shape: S.cloud, count: 130, ink: 0x3a3550, weight: .8 },
   confetti: { shape: S.star, count: 90, finish: 'glow', ink: 0x3b1a80, weight: .7 },
+  // The tow and the bank. A crash, a burst and a string of bombs can all come in the same second.
+  slam: { shape: S.pow, count: 40, finish: 'glow', ink: null },
+  sliver: { shape: S.spark, count: 280, finish: 'glow', ink: null },
+  hoopla: { shape: S.hoop, count: 48, finish: 'glow', ink: null },
+  poof: { shape: S.cloud, count: 130, ink: 0x3a3550, weight: .8 },
+  medal: { shape: S.star, count: 90, finish: 'glow', ink: 0x3b1a80, weight: .7 },
+  bits: { shape: S.clod, count: 60, weight: .7, shadow: true },
+  // Ruko Zara: the very shots that were caught, up to eight for each of eight karts, and the ice they come in.
+  heldRocket: { shape: flyingRocket, count: 64, shadow: true },
+  heldGrenade: { shape: flyingGrenade, count: 64, shadow: true },
+  heldBomb: { shape: strikeBomb, count: 64, shadow: true },
+  heldMark: { shape: mark, count: 64 },
+  ice: { shape: splinter, count: 420, finish: 'glow', ink: 0x1f6fd0, weight: .5 },
+  chill: { shape: S.hoop, count: 40, finish: 'glow', ink: null },
+  crack: { shape: S.pow, count: 40, finish: 'glow', ink: null },
+  frost: { shape: S.cloud, count: 90, ink: 0x7fb6e8, weight: .7 },
+  // Paisa Double.
+  note: { shape: note, count: 340, weight: .7 },
+  coin: { shape: coin, count: 160, weight: .7 },
+  wad: { shape: wad, count: 90, shadow: true },
 } satisfies Record<string, PoolSpec>;
 export type PoolId = keyof typeof SPECS;
 

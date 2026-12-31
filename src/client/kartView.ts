@@ -63,6 +63,9 @@ export class KartView {
   private blob: Mesh;
   /** How hard the engine shakes the kart, from 0 to 1. Set it before `update`. */
   rattle = 0;
+  /** Blows the bodywork up like a balloon: 0 is its own shape. Only the panels. The driver, the weapon and the wheels' places stay. Set it before `update`. */
+  puff = 0;
+  private puffed = false;
   private lastFwd = 0;
   private turn = 0;
   private skin: Mesh[];
@@ -315,7 +318,8 @@ export class KartView {
 
   settle(k: KartState) {
     this.unflash();
-    this.roll = this.pitch = this.bump = this.bumpSpeed = this.turn = this.rattle = 0;
+    this.roll = this.pitch = this.bump = this.bumpSpeed = this.turn = this.rattle = this.puff = 0;
+    this.inflate();
     this.lurch.fill(0);
     this.lurchSpeed.fill(0);
     this.level();
@@ -359,12 +363,24 @@ export class KartView {
     const locked = input.handbrake && !k.air && Math.abs(fwd) > 3 ? 0.25 : 1;
     this.body.update(this.turn, fwd * dt, locked);
     this.rideAlong();
+    this.inflate();
     this.steering.rotation.z = this.turn * 1.1;
     this.head.rotation.set(air.nod, -this.turn * 0.35, this.roll * 1.4);
     this.rider?.head.rotation.copy(this.head.rotation);
     const motion = { speed: fwd, still: this.calm, garage: this.showroom };
     this.hat?.update(dt, motion);
     this.coat?.update(dt, motion);
+  }
+
+  private inflate() {
+    // At rest nothing is written, because victory acts move the same parts.
+    if (!this.puff && !this.puffed) return;
+    this.puffed = this.puff > 0;
+    const { shell, wheels } = this.body, p = this.puff, tall = 1 + 0.42 * p;
+    shell.scale.set(1 + 0.62 * p, tall, 1 + 0.24 * p);
+    // Swells upwards from the axles, not down through the road.
+    shell.position.y = 0.3 * (1 - tall);
+    for (const { pivot } of wheels) pivot.scale.x = 1 + 0.7 * p;
   }
 
   /** Lays the jump over the pose of the chassis: springs and driver first, then one turn for everything together. */

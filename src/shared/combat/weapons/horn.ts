@@ -1,4 +1,5 @@
 import { wrapAngle } from '../../math';
+import { endTowOf } from '../cable';
 import { COMBAT, HORN as H } from '../config';
 import { push } from '../damage';
 import { canRedirect, hasId, redirect } from '../deflect';
@@ -35,6 +36,7 @@ export const horn: Weapon = {
       if (o === f || !o.alive) continue;
       const r = reach(o.kart.x, o.kart.y + COMBAT.bodyHeight, o.kart.z, COMBAT.hitRadius);
       if (!r) continue;
+      endTowOf(world, o.id, 'horn', 'owner');
       push(o, r.dx, r.dz, H.knockback * (1 - (1 - H.farShare) * Math.min(1, r.d / H.range)));
       world.events.push({ type: 'hornPush', fighter: f.id, target: 'kart', x: o.kart.x, y: o.kart.y + 0.9, z: o.kart.z });
     }
@@ -47,7 +49,8 @@ export const horn: Weapon = {
     for (const p of world.projectiles) {
       const r = canRedirect(p) && (!p.bomb || p.id === bomb?.id) && reach(p.x, p.y, p.z);
       if (!r) continue;
-      if (p.bomb) {
+      if (p.kind === 'hook') p.swatted = true;
+      else if (p.bomb) {
         // Falling, it has no speed of its own to turn round. It must also get away from a kart that is driving after it.
         const speed = H.grenadeSpeed + Math.max(0, f.kart.vx * r.dx + f.kart.vz * r.dz);
         redirect(p, f.id, r.dx * speed, H.grenadeUp, r.dz * speed);

@@ -20,6 +20,14 @@ export function stepRams(world: World) {
   });
 }
 
+/** Keeps two karts from ramming each other until they have been apart, when their crash has already been dealt with. */
+export function barRam(world: World, a: Fighter, b: Fighter) {
+  const [low, high] = [Math.min(a.id, b.id), Math.max(a.id, b.id)];
+  const old = world.rams.find((p) => p.a === low && p.b === high);
+  if (old) old.wait = REST;
+  else world.rams.push({ a: low, b: high, wait: REST });
+}
+
 /** Whether `f` is on the ground and boosting nose first into something in direction (nx, nz), and bringing enough of the speed itself. */
 function attacking({ kart: k }: Fighter, nx: number, nz: number): boolean {
   return k.boosting > 0 && !k.air && k.vx * nx + k.vz * nz >= RAM.attack && Math.sin(k.yaw) * nx + Math.cos(k.yaw) * nz >= NOSE;

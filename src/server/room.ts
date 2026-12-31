@@ -3,7 +3,9 @@ import { botLook, botName } from '../shared/bots/people';
 import type { BotLevel } from '../shared/bots/skills';
 import { Squad } from '../shared/bots/squad';
 import { COMBAT } from '../shared/combat/config';
-import { clearWeapon, fighterById } from '../shared/combat/damage';
+import { dropTow, endTowOf } from '../shared/combat/cable';
+import { fighterById, finishItem } from '../shared/combat/damage';
+import { isOffered } from '../shared/combat/paisa';
 import type { CombatEvent, CombatInput, Fighter, StrikeOrder, World } from '../shared/combat/types';
 import { addFighter, chooseSpawn, createWorld, equip, revealCrates, spawnFighter, stepWorld } from '../shared/combat/world';
 import { DEFAULT_MAP, findMap, isMap } from '../shared/maps';
@@ -54,6 +56,13 @@ export interface Member {
   quiet: number;
   /** Fire was tapped on a tick that arrived too late. It counts on the next one. */
   tap: boolean;
+  /** Ticks on which fire really went down and up, when that arrived too late, or 0. Only kept for items that time the key. */
+  lateDown: number;
+  lateUp: number;
+  /** When a press that still counts as held was really let go, or 0. It has to be seen up for a tick, even if fire is down again by now. */
+  gap: number;
+  /** The keys were taken away on a tick that arrived too late. It counts on the next one. */
+  lost: boolean;
   /** The controls of a press of Q that arrived too late, or 0. It also counts on the next tick, once, with the direction it was pressed with. */
   leap: number;
   /** The same for a press of W, which aims a front flip only while it is fresh. */
@@ -154,7 +163,7 @@ export class Room {
     while (slots.has(slot)) slot++;
     const m: Member = {
       id: this.nextMember++, slot, name: uniqueName(name, this.members.map((o) => o.name)), look, autoLevel: 1, token: randomBytes(24).toString('base64url'),
-      link, bot, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, order: null, bits: 0, quiet: 0, tap: false, leap: 0, lean: false, heard: 0, used: 0, missed: 0,
+      link, bot, droppedAt: 0, fighter: 0, parkedAt: 0, played: false, ping: 0, inputs: new Map(), newest: 0, order: null, bits: 0, quiet: 0, tap: false, lateDown: 0, lateUp: 0, gap: 0, lost: false, leap: 0, lean: false, heard: 0, used: 0, missed: 0,
     };
     this.members.push(m);
     return m;
@@ -190,7 +199,22 @@ export class Room {
     m.link = null;
     m.droppedAt = now;
     this.freshInputs(m);
+    this.letGoOf(m);
     this.share();
+  }
+
+  /** Nobody is towed by a driver who is not there. Their hook in the air goes with them. */
+  private letGoOf(m: Member) {
+    const { world } = this;
+    if (!world) return;
+    const said = world.events.length;
+    endTowOf(world, m.fighter, 'lost', 'owner');
+    world.projectiles = world.projectiles.filter((p) => {
+      if (p.kind !== 'hook' || p.owner !== m.fighter) return true;
+      world.events.push({ type: 'towMiss', shot: p.id, fighter: p.owner, target: 0, reason: 'expired', x: p.x, y: p.y, z: p.z });
+      return false;
+    });
+    for (const e of world.events.slice(said)) this.record(e);
   }
 
   /** Takes someone out for good. */
@@ -328,6 +352,11 @@ export class Room {
   /** Off the track: nothing can hit it, and it blocks nobody. Everything else about it waits as it was. */
   private park(m: Member, f: Fighter) {
     m.parkedAt = this.world!.tick;
+    // Off the track, nothing of theirs may go off later, and nobody stays tied to them.
+    const said = this.world!.events.length;
+    dropTow(this.world!, f);
+    for (const e of this.world!.events.slice(said)) this.record(e);
+    if (f.absorb || f.ruko || (f.weapon === 'tow' && !f.ammo)) this.endItem(f);
     f.alive = false;
     f.away = true;
     f.kart.vx = f.kart.vz = f.kart.yawRate = f.kart.burst = 0;
@@ -335,6 +364,14 @@ export class Room {
     endFlip(f.kart);
     // A flight goes on when they return, with the thrust it had left. Its tricks do not.
     f.kart.spoilt = f.kart.air;
+  }
+
+  /** Ends the item in use while its driver is away. Further copies of it stay theirs. */
+  private endItem(f: Fighter) {
+    const { world } = this;
+    const said = world!.events.length;
+    finishItem(world!, f);
+    for (const e of world!.events.slice(said)) this.record(e);
   }
 
   /** Back where it was, no better off than if it had stayed. Timers have run on with the match, but a burn still has to be sat out. */
@@ -359,7 +396,7 @@ export class Room {
     if (f.shield > gone) {
       f.shield -= gone;
       f.ammo -= gone;
-    } else if (f.shield > 0) clearWeapon(f);
+    } else if (f.shield > 0) this.endItem(f);
   }
 
   // Controls
@@ -372,6 +409,8 @@ export class Room {
     // Losing the line is not letting go of Shift.
     m.bits = DROPPED;
     m.tap = false;
+    m.lateDown = m.lateUp = m.gap = 0;
+    m.lost = false;
     m.leap = m.used = 0;
     m.lean = false;
     // A key still held down from before is not a new press.
@@ -392,6 +431,8 @@ export class Room {
         if (b & JUMP_BIT & ~m.heard && !wasDropped(b)) m.leap = b;
         if (b & FORWARD_BIT & ~m.heard && !wasDropped(b)) m.lean = true;
         m.bits = (m.bits & ~JUMP_BIT) | (b & JUMP_BIT);
+        if (wasDropped(b) && this.timesFire(m)) m.lost = true;
+        this.lateFire(m, tick, b);
         m.heard = b;
         // Nor may a menu that opened then pass for letting go of Shift now.
         const f = wasDropped(b) && this.fighterOf(m);
@@ -405,6 +446,36 @@ export class Room {
       }
       m.newest = Math.max(m.newest, tick);
     });
+  }
+
+  /** Whether what this player has in hand counts how long fire is held, or takes a second press for something else. */
+  private timesFire(m: Member): boolean {
+    const f = this.fighterOf(m);
+    return !!f && (f.weapon === 'maaro' || f.weapon === 'tow' || f.weapon === 'ruko' || f.weapon === 'paisa' || isOffered(f) || !!f.stack?.lock);
+  }
+
+  /**
+   * Maaro, Ruko and a gamble count how long fire is held, a hook is thrown by a second press, and a further copy waits for the key to come up. For those, late news of the key still
+   * settles whether it is down, and when that really changed. For everything else a late tap is all that matters.
+   */
+  private lateFire(m: Member, tick: number, b: number) {
+    if (!this.timesFire(m) || wasDropped(b) || wasDropped(m.bits) || !((b ^ m.bits) & FIRE_BIT)) return;
+    m.bits ^= FIRE_BIT;
+    if (b & FIRE_BIT) m.lateDown = tick;
+    else if (m.used & FIRE_BIT && !m.gap) m.gap = tick;
+    else m.lateUp = tick;
+  }
+
+  /** Ticks by which a change of the fire key on this tick was late. */
+  private latenessOf(m: Member, tick: number, b: number): number {
+    const down = (b & FIRE_BIT) > 0;
+    const { gap } = m;
+    m.gap = 0;
+    if (down === this.fighterOf(m)?.fireHeld) return 0;
+    const at = down ? m.lateDown : gap || m.lateUp;
+    if (down) m.lateDown = 0;
+    else if (!gap) m.lateUp = 0;
+    return at ? tick - at : 0;
   }
 
   /** Asks for an airstrike. Whether it is allowed is decided on the tick it is used. See `mayStrike`. */
@@ -434,9 +505,20 @@ export class Room {
       m.quiet = 0;
       m.bits = b;
     }
+    // First that they were taken away, and then whatever came after.
+    if (m.lost) {
+      m.lost = false;
+      return m.used = DROPPED;
+    }
     let used = m.bits;
     if (m.tap) used |= FIRE_BIT;
     m.tap = false;
+    // Up for this tick, or two presses would pass for one long one. The second counts from the next.
+    if (m.gap && used & FIRE_BIT) {
+      used &= ~FIRE_BIT;
+      m.tap = true;
+      m.lateDown ||= tick;
+    }
     // Seen up for a tick first when it was down already, or two quick presses would pass for one long one.
     if (m.leap && m.used & JUMP_BIT) used &= ~JUMP_BIT;
     else if (m.leap) {
@@ -489,7 +571,10 @@ export class Room {
       // During the countdown a bot sits still like everyone else.
       const b = !m.bot ? this.take(m, tick) : held(tick) ? 0 : this.squad!.bits(m.fighter, world);
       this.bits.set(m.fighter, b);
-      this.controls.set(m.fighter, inputAt(tick, b, m.bot ? this.squad!.strike(m.fighter) : this.orderAt(m, tick)));
+      const input = inputAt(tick, b, m.bot ? this.squad!.strike(m.fighter) : this.orderAt(m, tick), m.bot ? 0 : this.latenessOf(m, tick, b));
+      // Repeated because nothing has arrived, or a tap that is known to be over by now.
+      if (!m.bot && b & FIRE_BIT && (m.quiet > 0 || !(m.bits & FIRE_BIT))) input.unsure = true;
+      this.controls.set(m.fighter, input);
     }
     stepWorld(world, this.controls);
     for (const e of world.events) this.record(e);
@@ -510,6 +595,14 @@ export class Room {
         && (o.type !== 'damage' || e.type !== 'damage' || o.burn === e.burn));
       if (same) {
         if (same.type === 'damage' && e.type === 'damage') same.amount = round(same.amount + e.amount);
+        return;
+      }
+    }
+    if (e.type === 'absorb') {
+      const same = this.events.find((o) => o.type === 'absorb' && o.target === e.target && o.attacker === e.attacker && o.weapon === e.weapon);
+      if (same?.type === 'absorb') {
+        same.amount = round(same.amount + e.amount);
+        same.charge = round(e.charge);
         return;
       }
     }

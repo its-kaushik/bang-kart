@@ -354,18 +354,19 @@ export class CombatFx {
     this.rings = new Cards(scene, 8, ring);
   }
 
-  explosion(x: number, y: number, z: number, radius: number) {
+  /** `thin` keeps the flash, ring and sparks but leaves out what would hide the view of a driver in the middle of it who is still going. */
+  explosion(x: number, y: number, z: number, radius: number, thin = false) {
     const s = radius / 4;
-    this.stars.show(x, y + 0.5, z, 3.3 * s, 0.16, 0xffffff, 0xffe14a);
+    this.stars.show(x, y + 0.5, z, (thin ? 1.6 : 3.3) * s, 0.16, 0xffffff, 0xffe14a);
     this.rings.show(x, this.puffs.floor(x, y, z) + 0.05, z, radius, 0.38, 0xffffff, 0xffb03a, this.slope(x, y, z));
-    for (let i = 0; i < 11; i++) {
-      const a = (i / 11) * 6.28 + spread(0.3);
+    for (let i = 0; i < (thin ? 7 : 11); i++) {
+      const a = (i / (thin ? 7 : 11)) * 6.28 + spread(0.3);
       const v = (4 + Math.random() * 3) * s;
       this.puffs.add(PALETTE.fire, x + Math.cos(a) * 0.4 * s, y + 0.3, z + Math.sin(a) * 0.4 * s,
-        Math.cos(a) * v, 1.5 + Math.random() * 4, Math.sin(a) * v, 0.35 * s, (0.75 + Math.random() * 0.45) * s, 0.5 + Math.random() * 0.25, 1.5, 4);
+        Math.cos(a) * v, 1.5 + Math.random() * 4, Math.sin(a) * v, 0.35 * s, (0.75 + Math.random() * 0.45) * s * (thin ? 0.4 : 1), (0.5 + Math.random() * 0.25) * (thin ? 0.6 : 1), 1.5, 4);
     }
-    this.puffs.add(PALETTE.fire, x, y + 0.6, z, 0, 3, 0, 0.6 * s, 1.5 * s, 0.5, 2, 3);
-    for (let i = 0; i < 6; i++) {
+    if (!thin) this.puffs.add(PALETTE.fire, x, y + 0.6, z, 0, 3, 0, 0.6 * s, 1.5 * s, 0.5, 2, 3);
+    for (let i = 0; i < (thin ? 0 : 6); i++) {
       this.puffs.add(PALETTE.smoke, x + spread(0.8 * s), y + 0.8, z + spread(0.8 * s), spread(2), 2.5 + Math.random() * 2, spread(2),
         0.3 * s, (0.7 + Math.random() * 0.4) * s, 0.8 + Math.random() * 0.35, 1.2, 2.2);
     }

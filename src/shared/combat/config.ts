@@ -5,7 +5,7 @@ import { BOOST, SIM } from '../tuning';
  * Every combat balance number lives here.
  * Units are metres, seconds, radians and hit points unless a name says otherwise.
  */
-export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel' | 'controlUday' | 'airstrike';
+export type WeaponId = 'rocket' | 'machineGun' | 'grenade' | 'landmine' | 'flamethrower' | 'shield' | 'bat' | 'horn' | 'chappal' | 'parcel' | 'controlUday' | 'airstrike' | 'tow' | 'maaro' | 'ruko' | 'paisa';
 
 /** Full damage inside `inner`, then a straight fall to zero at `radius`. */
 export interface Blast {
@@ -46,7 +46,7 @@ export const PICKUPS = {
   radius: 1.9,
   respawn: 5,
   /** Relative odds of each weapon. Zero keeps it out of crates. */
-  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1, chappal: 1, parcel: 1, controlUday: 1, airstrike: 1 } as Record<WeaponId, number>,
+  odds: { rocket: 1, machineGun: 1, grenade: 1, landmine: 1, flamethrower: 1, shield: 1, bat: 1, horn: 1, chappal: 1, parcel: 1, controlUday: 1, airstrike: 1, tow: 1, maaro: 1, ruko: 1, paisa: 1 } as Record<WeaponId, number>,
 } as const;
 
 /** Boost pads. `radius` is from the middle of the pad to the middle of the kart. `cooldown` is in seconds. */
@@ -288,6 +288,102 @@ export const AIRSTRIKE = {
   turnedLife: 2,
   /** Most the heading in a confirmation may differ from the server's, in radians. */
   headingSlack: 0.25,
+} as const;
+
+/** #5 Delhi Traffic Police. */
+export const TOW = {
+  ammo: 1,
+  /** The hook, from a rocket's height and muzzle, and how far it flies. */
+  speed: 42,
+  range: 20,
+  muzzle: ROCKET.muzzle,
+  radius: ROCKET.radius,
+  /** From latching until it lets go. */
+  duration: 4,
+  /** The cable is reeled in to `length` over `reel` seconds, and breaks when the karts are `snap` apart. */
+  length: 7,
+  reel: 0.5,
+  snap: 22,
+  /** Speed the kart is drawn in at, per metre of stretch, and the most of it. */
+  draw: 4,
+  drawSpeed: 20,
+  /** How hard it is brought to that speed, per second, and the strongest pull in m/s². */
+  stiffness: 12,
+  pull: 140,
+  /** Fastest a kart moves on a tight cable, so a long hard turn holds it in a wide circle and does not snap the cable. */
+  topSpeed: 28,
+  /** Slows a kart that is being reeled in fast, so it does not end up in the back of the other. Only until `settle` seconds after latching. */
+  brake: 60,
+  settle: 0.9,
+  /** Grip left to a kart on a tight cable, so it keeps its sideways speed and swings wide. */
+  grip: 1.2,
+  /** Nobody can be hooked again for this long after getting off a cable. */
+  immunity: 1,
+  fling: {
+    /** Speed across for no swing and for a full one, and the swing in m/s around the towing kart that counts as full. */
+    slow: 16,
+    fast: 30,
+    fullSwing: 18,
+    /** Speed upwards, on top of a slope it is thrown up. 6 is about half a second in the air on level ground, 3 was half that. */
+    up: 6,
+    /** Share of the towing kart's own velocity that goes into the throw. */
+    momentum: 0.4,
+    /** Below `weak` the throw goes where the towing kart points, and from `strong` on where the swing goes. In m/s. */
+    weak: 3,
+    strong: 9,
+    /** Pull of the nose while the swing is weak, in m/s. */
+    nose: 10,
+    /** Longest it can still hurt somebody. Landing or hitting something solid ends that sooner. */
+    window: 0.7,
+    damage: 40,
+    selfDamage: 15,
+  },
+} as const;
+
+/** #9 Maaro Mujhe Maaro. C is the damage taken in. */
+export const MAARO = {
+  ammo: 1,
+  duration: 4,
+  most: 100,
+  /** A second press this long or longer aims the blast. A shorter one is a burst. */
+  hold: 0.25,
+  /** Damage of `share` x C at the centre and none at `radius`. Pushes everyone away, at up to `shove` m/s for a full charge. */
+  burst: { radius: 8, share: 0.75, shove: 10 },
+  /** To the first kart in the way, up to `most`. */
+  blast: { length: 22, width: 3, share: 1.1, most: 100, shove: 14 },
+  /** A last warning before it goes off by itself. */
+  warning: 0.5,
+} as const;
+
+/** #1 Ruko Zara, Sabar Karo. */
+export const RUKO = {
+  ammo: 1,
+  duration: 5,
+  /** Shots are caught this near to the middle of the kart, in every direction. */
+  radius: 6,
+  capacity: 8,
+  /** A second press this long lets everything go at once. A shorter one lets go of the oldest. */
+  hold: 0.25,
+  /** Furthest to either side that shots of one volley leave, and the widest gap between two, in radians. */
+  fan: (12 * Math.PI) / 180,
+  gap: (5 * Math.PI) / 180,
+  /** How a bomb is let go: from the height of a grenade, and a little upwards, or it would go off at the feet of whoever threw it. */
+  bombHeight: GRENADE.height,
+  bombLoft: 0.1,
+  /** The last seconds, for a warning. */
+  warning: 1,
+} as const;
+
+/** #4 25 Din Mein Paisa Double. */
+export const PAISA = {
+  ammo: 1,
+  /** Complete uses of the next weapon, for certain and after winning. */
+  copies: 2,
+  jackpot: 4,
+  /** How long fire is held to risk them. */
+  hold: 5,
+  /** Shares of one draw, in this order. */
+  odds: [['jackpot', 0.4], ['safe', 0.3], ['scammed', 0.2], ['bankrupt', 0.1]],
 } as const;
 
 /** Friction on a mine that has been pushed, in m/s². */

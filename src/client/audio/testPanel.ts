@@ -7,6 +7,8 @@ import { DRIFT_CUES } from './driftSounds';
 import { GAME_SOUNDS, MAP_SOUNDS } from './gameSounds';
 import type { AudioManager, At } from './manager';
 import { MEME_CUES, MEME_SOUNDS, type MemeCueId } from './memeSounds';
+import { BRAWL_CUES, BRAWL_SOUNDS, type BrawlCueId } from './brawlSounds';
+import { HUSTLE_CUES, HUSTLE_SOUNDS, type HustleCueId } from './hustleSounds';
 import { TRICK_CUES, TRICK_SOUNDS, type TrickCueId } from './trickSounds';
 import type { Ears } from './mix';
 import { RAM_CUES } from './ramSounds';
@@ -28,6 +30,14 @@ const FLIGHT_NAMES: Record<keyof typeof FLIGHT_CUES, string> = {
 const TRICK_NAMES: Record<TrickCueId, string> = {
   shoot: 'Uday: shot', daze: 'Uday: hit', squeal: 'Uday: wrong way', clear: 'Uday: over', fizzle: 'Uday: fizzles', blocked: 'Uday: blocked', pop: 'Fake crate', turn: 'Turned round',
   open: 'Aim: open', close: 'Aim: put away', hurry: 'Aim: hurry', call: 'Strike: accepted', jet: 'Strike: jet', whistle: 'Strike: falling', boom: 'Strike: blast',
+};
+const BRAWL_NAMES: Record<BrawlCueId, string> = {
+  shoot: 'Tow: hook fired', latch: 'Tow: latched, one siren', miss: 'Tow: missed', refused: 'Tow: blocked', letgo: 'Tow: let go', snap: 'Tow: cable cut', fling: 'Tow: fling', flung: 'Tow: you are flung', crash: 'Tow: third-kart crash',
+  brace: 'Bank: breath in', soak: 'Bank: hit swallowed', full: 'Bank: full', lock: 'Bank: aiming', last: 'Bank: about to burst', burst: 'Bank: shockwave', blast: 'Bank: blast', fizzle: 'Bank: nothing in it',
+};
+const HUSTLE_NAMES: Record<HustleCueId, string> = {
+  freeze: 'Ruko: freeze', catch: 'Ruko: caught', full: 'Ruko: queue full', loose: 'Ruko: one away', volley: 'Ruko: volley', thaw: 'Ruko: over, empty', tick: 'Ruko: last second', whistle: 'Ruko: bomb falling',
+  invest: 'Paisa: invested', double: 'Paisa: doubled', bank: 'Paisa: ×2 kept', beat: 'Paisa: heartbeat', jackpot: 'Paisa: jackpot', safe: 'Paisa: safe', scammed: 'Paisa: scammed', bankrupt: 'Paisa: bankrupt', next: 'Paisa: next copy',
 };
 const MEME_NAMES: Record<MemeCueId, string> = {
   throw: 'Chappal thrown', throwGold: 'Gold thrown', slap: 'Slap', slapBig: 'Big slap', catch: 'Caught', fumble: 'Pressed too early', miss: 'Own slipper: bonk', lost: 'Chappal lost', gold: 'Turns to gold', batted: 'Chappal batted away',
@@ -104,9 +114,15 @@ export class AudioTestPanel {
     const tricks = document.createElement('div');
     tricks.className = 'mixes';
     tricks.append(...Object.entries(TRICK_CUES).map(([id, cues]) => cue(TRICK_NAMES[id as TrickCueId], cues)));
+    const brawl = document.createElement('div');
+    brawl.className = 'mixes';
+    brawl.append(...Object.entries(BRAWL_CUES).map(([id, cues]) => cue(BRAWL_NAMES[id as BrawlCueId], cues)));
+    const hustle = document.createElement('div');
+    hustle.className = 'mixes';
+    hustle.append(...Object.entries(HUSTLE_CUES).map(([id, cues]) => cue(HUSTLE_NAMES[id as HustleCueId], cues)));
     const game = document.createElement('div');
     game.className = 'rows';
-    for (const [key, s] of Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS, ...MEME_SOUNDS, ...TRICK_SOUNDS })) {
+    for (const [key, s] of Object.entries({ ...GAME_SOUNDS, ...MAP_SOUNDS, ...MEME_SOUNDS, ...TRICK_SOUNDS, ...BRAWL_SOUNDS, ...HUSTLE_SOUNDS })) {
       game.append(this.row(key, s.loop ? `${s.label} (2 s)` : s.label, true, () => (s.loop ? this.hum(key) : this.effect(key))));
     }
     const voices = document.createElement('div');
@@ -117,7 +133,7 @@ export class AudioTestPanel {
       audio.settings.change((s) => { s.trim = {}; });
       for (const show of this.shows) show(1);
     });
-    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Drift and boost pads'), drift, heading('Ramming and heat'), ram, heading('Jumping and flying'), air, heading('Chappal and parcel'), meme, heading('Control Uday and airstrike'), tricks, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
+    this.root.append(top, this.status, bar, where, heading('Together'), mixes, heading('Engines'), motors, heading('Drift and boost pads'), drift, heading('Ramming and heat'), ram, heading('Jumping and flying'), air, heading('Chappal and parcel'), meme, heading('Control Uday and airstrike'), tricks, heading('Traffic police and Maaro'), brawl, heading('Ruko and Paisa'), hustle, heading('Game sounds'), game, heading('Meme recordings'), voices, reset);
     document.body.append(this.root);
     // Buttons and sliders give focus back, so Space and arrows keep driving the kart.
     this.root.addEventListener('click', (e) => { if (!(e.target instanceof HTMLSelectElement)) (document.activeElement as HTMLElement | null)?.blur(); });

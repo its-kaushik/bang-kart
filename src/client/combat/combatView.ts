@@ -36,6 +36,12 @@ import { readPads } from '../pads/view';
 import { AimControl, type AimKeys } from '../tricks/aim';
 import { TrickShow, type TrickScene } from '../tricks/show';
 import { aimRules, readTrickNews, readTricks } from '../tricks/view';
+import { BrawlShow, type BrawlScene } from '../brawl/show';
+import { readBrawl, readBrawlNews } from '../brawl/view';
+import { looseMarks } from '../../shared/combat/airstrike';
+import { readHustle, readHustleNews } from '../hustle/link';
+import { HustleShow } from '../hustle/show';
+import type { HustleScene } from '../hustle/view';
 import { RamFx } from '../ram/ramFx';
 import { severityOf, shakeOf } from '../ram/view';
 import { FlairKit, isElimination, isTrail, KEEPS, type Show, type Trail } from '../flair';
@@ -132,8 +138,10 @@ export class CombatView {
   private rams: RamFx;
   private heat: HeatFx;
   private meme: MemeShow;
-  private memeScene: TrickScene;
+  private memeScene: TrickScene & BrawlScene & HustleScene;
   private tricks: TrickShow;
+  private brawl: BrawlShow;
+  private hustle: HustleShow;
   private airs = new Airs();
   private air: AirFx;
   private mark: LandingMark;
@@ -171,8 +179,13 @@ export class CombatView {
       mount: (id) => (here(id) ? this.views.get(id)!.kart.mount : null),
       slope: (x, y, z) => slopeAt(world.arena, x, y, z),
       everyone: () => world.fighters.filter((f) => f.alive).map((f) => f.id),
+      body: (id) => (here(id) ? this.views.get(id)!.kart : null),
+      flying: (id) => !!fighterById(world, id)?.kart.air,
+      last: (id) => this.shown.get(id) ?? null,
     };
     this.tricks = new TrickShow(scene, this.flair, hud.tricks, (id) => fighterById(world, id)?.name ?? 'someone', () => world.arena, (x, z) => isLegal(world.arena, x, z), (x, y, z) => slopeAt(world.arena, x, y, z));
+    this.brawl = new BrawlShow(scene, this.flair, hud.brawl, (id) => fighterById(world, id)?.name ?? 'someone', (x, y, z, n) => this.rumble(x, y, z, n));
+    this.hustle = new HustleShow(scene, this.flair, hud.hustle, (x, y, z) => slopeAt(world.arena, x, y, z), (x, y, z, n) => this.rumble(x, y, z, n));
     this.air = new AirFx(this.flair);
     this.mark = new LandingMark(scene);
     this.flight = new FlightFx(this.flair);
@@ -237,6 +250,12 @@ export class CombatView {
   /** What is on screen of Control Uday and the airstrike, for tests. */
   get trickStats() { const { uday, strike, sky, aim } = this.tricks; return { ...uday.stats, ...strike.stats, above: sky.share, at: aim?.at ? { ...aim.at } : null }; }
 
+  /** What is on screen of the tow and Maaro, for tests. */
+  get brawlStats() { return this.brawl.stats; }
+
+  /** What is on screen of Ruko Zara and Paisa Double, for tests. */
+  get hustleStats() { return this.hustle.stats; }
+
   /** Matches the views to whoever is in the world now. */
   sync() {
     const { world, views } = this;
@@ -270,6 +289,8 @@ export class CombatView {
     this.heat.clear();
     this.meme.clear();
     this.tricks.clear(this.chase.camera);
+    this.brawl.clear(this.memeScene);
+    this.hustle.clear();
     this.air.clear();
     this.airs.clear();
     this.mark.clear();
@@ -319,6 +340,8 @@ export class CombatView {
     this.shows.clear();
     this.meme.prepare(renderer, scene, this.chase.camera);
     this.tricks.prepare(renderer, scene, this.chase.camera);
+    this.brawl.prepare(renderer, scene, this.chase.camera);
+    this.hustle.prepare(renderer, scene, this.chase.camera);
     this.flair.prepare(renderer, scene, this.chase.camera, ids, this.views.get(this.me.id)?.kart);
   }
 
@@ -405,6 +428,8 @@ export class CombatView {
     this.heat.clear();
     this.meme.clear();
     this.tricks.clear(this.chase.camera);
+    this.brawl.clear(this.memeScene);
+    this.hustle.clear();
     this.air.clear();
     this.airs.clear();
     this.mark.clear();
@@ -509,6 +534,10 @@ export class CombatView {
     if (meme) this.meme.play(meme, this.memeScene);
     const trick = readTrickNews(e, world);
     if (trick) this.tricks.play(trick, this.memeScene);
+    const brawl = readBrawlNews(e, world);
+    if (brawl) this.brawl.play(brawl, this.memeScene);
+    const hustle = readHustleNews(e);
+    if (hustle) this.hustle.play(hustle, this.memeScene);
     switch (e.type) {
       case 'pickup': {
         const k = fighter(e.fighter).kart;
@@ -598,7 +627,11 @@ export class CombatView {
         break;
       case 'explosion':
         // The parcel and the airstrike have blasts of their own.
-        if (e.weapon !== 'parcel' && e.weapon !== 'airstrike') fx.explosion(e.x, e.y, e.z, e.radius);
+        if (e.weapon !== 'parcel' && e.weapon !== 'airstrike') {
+          // With Maaro on, a direct hit is survived, and the next moment is the one to aim in.
+          const k = me.kart, thin = !!me.absorb && Math.hypot(e.x - k.x, e.y - k.y, e.z - k.z) < 4.5;
+          fx.explosion(e.x, e.y, e.z, e.radius, thin);
+        }
         // Eight in a row would shake the way out off the screen.
         this.rumble(e.x, e.y, e.z, e.weapon === 'airstrike' ? 0.32 : 0.75);
         break;
@@ -641,7 +674,7 @@ export class CombatView {
         this.rumble(f.kart.x, f.kart.y, f.kart.z, 0.6);
         const self = e.attacker === e.target;
         const weapon = WEAPONS[e.weapon].noun ?? WEAPONS[e.weapon].name;
-        if (e.target === me.id) this.hud.knockedOut(self ? `Caught by your own ${weapon.toLowerCase()}.` : `${fighterById(world, e.attacker)?.name ?? 'Someone'} got you with ${/^[aeiou]/i.test(weapon) ? 'an' : 'a'} ${weapon.toLowerCase()}.`);
+        if (e.target === me.id) this.hud.knockedOut(self && e.weapon === 'paisa' ? 'You went bankrupt.' : self ? `Caught by your own ${weapon.toLowerCase()}.` : `${fighterById(world, e.attacker)?.name ?? 'Someone'} got you with ${/^[aeiou]/i.test(weapon) ? 'an' : 'a'} ${weapon.toLowerCase()}.`);
         else if (e.attacker === me.id) this.hud.say(`You knocked out ${f.name}`);
         break;
       }
@@ -763,6 +796,8 @@ export class CombatView {
     const back = (1 - alpha) * SIM.dt;
     this.meme.update(dt, readMeme(world), back, this.memeScene);
     this.tricks.update(dt, readTricks(world, this.me), back, this.memeScene);
+    this.brawl.update(dt, readBrawl(world, this.me), back, this.memeScene);
+    this.hustle.update(dt, readHustle(world, looseMarks(world)), this.memeScene);
     this.flair.update(dt, this.chase.camera.position);
     this.drift.frame(dt);
     this.rams.frame(dt);
@@ -833,6 +868,8 @@ export class CombatView {
     const e = camera.matrixWorld.elements;
     this.shake.apply(camera, dt);
     this.tricks.frame(dt, camera, this.memeScene);
+    this.brawl.frame(dt, this.me.id);
+    this.hustle.frame(dt, this.me.id);
     this.meme.frame(dt, readMeme(this.world), camera, this.me.id, this.me.alive);
     this.hud.update(this.me, Math.atan2(-e[8], -e[10]), dt, this.drifts.of(this.me.id), this.heatOf(this.me), !!this.inputs.get(this.me.id)?.boost, this.airs.of(this.me.id));
   }

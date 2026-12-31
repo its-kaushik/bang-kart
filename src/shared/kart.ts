@@ -149,12 +149,12 @@ const SETTLE = (BOOST.topSpeed - H.topSpeed) / BOOST.settle;
 
 const contact: Contact = { nx: 0, nz: 0, depth: 0, px: 0, pz: 0 };
 
-/** Advances one kart by one tick. Deterministic: same state and input, same result. */
-export function stepKart(k: KartState, input: KartInput, solids: readonly Box[], dt: number, ev: KartEvents) {
+/** Advances one kart by one tick. Deterministic: same state and input, same result. `towed` lets it be dragged faster than it drives, also backwards. */
+export function stepKart(k: KartState, input: KartInput, solids: readonly Box[], dt: number, ev: KartEvents, towed = false) {
   ev.impact = 0;
   ev.scrape = 0;
   steer(k, input, dt);
-  drive(k, input, dt);
+  drive(k, input, dt, towed);
   k.x += k.vx * dt;
   k.z += k.vz * dt;
   collide(k, solids, dt, ev);
@@ -185,13 +185,13 @@ function steer(k: KartState, input: KartInput, dt: number) {
   k.yaw += k.yawRate * dt;
 }
 
-function drive(k: KartState, input: KartInput, dt: number) {
+function drive(k: KartState, input: KartInput, dt: number, towed: boolean) {
   const fx = Math.sin(k.yaw);
   const fz = Math.cos(k.yaw);
   let fwd = k.vx * fx + k.vz * fz;
   let side = k.vx * fz - k.vz * fx;
-  const limit = speedLimit(k);
-  const back = lerp(H.reverseSpeed, RAM.backwards, carried(k));
+  const limit = towed ? BOOST.topSpeed : speedLimit(k);
+  const back = towed ? BOOST.topSpeed : lerp(H.reverseSpeed, RAM.backwards, carried(k));
   if (k.shoved) k.shoved--;
 
   if (input.brake) {

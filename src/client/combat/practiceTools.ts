@@ -11,6 +11,7 @@ import { ITEM_IDS, WEAPONS } from '../../shared/combat/weapons';
 import { equip, NO_COMBAT_INPUT, spawnFighter } from '../../shared/combat/world';
 import { SIM } from '../../shared/tuning';
 import type { Cue, Cues } from './cues';
+import { HUSTLE_HELP } from '../hustle/practice';
 import { PRACTICE_MATCH, PracticeMatch } from './practiceMatch';
 
 /** For items that need more than one press to understand. */
@@ -19,6 +20,9 @@ const HELP: Partial<Record<WeaponId, string>> = {
   parcel: 'Space fires it at a rival. If you get it, ram someone',
   controlUday: 'Space fires it. Whoever it hits steers the wrong way for 4 s',
   airstrike: 'Hold Space, aim with the mouse or arrows, then let go',
+  tow: 'Space hooks a rival. Swing them, then Space again to fling',
+  maaro: 'Space, get hit, then tap Space to burst or hold it to aim',
+  ...HUSTLE_HELP,
 };
 
 interface Setup {
@@ -74,7 +78,10 @@ export class PracticeTools {
     this.warning.hidden = true;
     const toggle = () => this.panel.classList.toggle('closed');
     this.panel.append(this.button('P', 'Practice', toggle));
-    this.panel.classList.toggle('closed', innerHeight < 700 || innerWidth < 1000);
+    // Also when the window is made that small later. P still opens it.
+    const small = matchMedia('(max-height: 699.9px), (max-width: 999.9px)');
+    this.panel.classList.toggle('closed', small.matches);
+    small.addEventListener('change', () => { if (small.matches) this.panel.classList.add('closed'); });
 
     const items = document.createElement('div');
     ITEM_IDS.forEach((id, i) => {

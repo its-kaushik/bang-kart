@@ -8,7 +8,7 @@ import { AIRSTRIKE as A, COMBAT, ticks } from './config';
 import { explode } from './damage';
 import { createHit, exposed, meetsFalling, sweepCover } from './sweep';
 import type { Arena, Fighter, Projectile, Strike, StrikeOrder, World } from './types';
-import { ROCKET_SAFE } from './weapons/rocket';
+import { justFreed, ROCKET_SAFE } from './weapons/rocket';
 
 const hit = createHit();
 export const HOLD = ticks(A.hold);
@@ -85,7 +85,7 @@ const spot = (s: Lane, index: number): [number, number] => {
  * What one tick of flight meets: the share of the tick until something solid, and whether there was anything.
  * `go` moves the bomb that far or less.
  */
-function flyBomb(arena: Arena, p: Projectile) {
+export function flyBomb(arena: Arena, p: Projectile) {
   const { dt } = SIM;
   if (p.bomb!.turned) p.vy -= A.gravity * dt;
   const [ex, ey, ez] = [p.vx * dt, p.vy * dt, p.vz * dt];
@@ -162,7 +162,7 @@ export function strikeView(world: World, s: Strike): LiveMark[] {
     const id = s.id + 1 + index;
     const wait = releaseTick(s, index) - world.tick;
     const falling = wait <= 0;
-    const p = falling ? world.projectiles.find((o) => o.id === id) : undefined;
+    const p = falling ? world.projectiles.find((o) => o.id === id && o.freed === undefined) : undefined;
     if (falling && !p) continue;
     // One that was turned round has a new way to go. The rest fall as they always would have.
     const at = p?.bomb!.turned ? landing(arena, p) : all[index];
@@ -173,6 +173,14 @@ export function strikeView(world: World, s: Strike): LiveMark[] {
   }
   return live;
 }
+
+export interface LooseMark { /** Of the bomb. */ id: number; strike: number; index: number; owner: number; x: number; y: number; z: number; /** Until it lands. */ ticks: number }
+/** Where the bombs come down that a Ruko let go. They belong to no strike any more. */
+export const looseMarks = (world: World): LooseMark[] => world.projectiles.flatMap((p) => {
+  if (!p.bomb || p.freed === undefined) return [];
+  const { x, y, z, ticks } = landing(world.arena, p);
+  return [{ id: p.id, strike: p.bomb.strike, index: p.bomb.index, owner: p.owner, x, y: y - A.radius, z, ticks }];
+});
 
 /** The first bomb whose blast would reach this kart where it is now. Null when there is none, or something solid is in between. */
 export function threatTo(world: World, f: Fighter): { strike: number; ticks: number } | null {
@@ -209,7 +217,7 @@ export function stepStrikes(world: World) {
   if (!world.strikes.length) return;
   world.strikes = world.strikes.filter((s) => {
     for (let i = 0; i < A.bombs; i++) if (releaseTick(s, i) === world.tick && isLegal(world.arena, ...spot(s, i))) world.projectiles.push(bombAt(world.arena, s, i));
-    return world.tick < releaseTick(s, A.bombs - 1) || world.projectiles.some((p) => p.bomb?.strike === s.id);
+    return world.tick < releaseTick(s, A.bombs - 1) || world.projectiles.some((p) => p.bomb?.strike === s.id && p.freed === undefined);
   });
 }
 
@@ -232,7 +240,7 @@ export function stepBomb(world: World, p: Projectile): boolean {
   p.age++;
   if (!direct && !solid && !(p.bomb!.turned && p.age >= TURNED_LIFE)) return true;
   explode(world, p.x, p.y, p.z, {
-    owner: p.owner, weapon: 'airstrike', blast: A.blast, source: p.id, spareOwner: p.bomb!.turned && p.age <= ROCKET_SAFE,
+    owner: p.owner, weapon: 'airstrike', blast: A.blast, source: p.id, spareOwner: (p.bomb!.turned && p.age <= ROCKET_SAFE) || justFreed(world, p),
     direct: direct && { target: direct, damage: A.directDamage },
   });
   return false;

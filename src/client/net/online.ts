@@ -223,7 +223,7 @@ export class Online {
       ...plain, events: [], me, stats, ready, match: this.match,
       looks: Object.fromEntries(world.fighters.map((f) => [f.id, this.combat.lookOf(f)])),
       shown: Object.fromEntries(world.fighters.map((f) => [f.id, { x: this.combat.shownKart(f).x, y: this.combat.shownKart(f).y, z: this.combat.shownKart(f).z, yaw: this.combat.shownKart(f).yaw }])),
-      offsets: Object.fromEntries(offsets), flair: this.combat.flair.stats(), tricks: this.combat.trickStats,
+      offsets: Object.fromEntries(offsets), flair: this.combat.flair.stats(), tricks: this.combat.trickStats, brawl: this.combat.brawlStats, hustle: this.combat.hustleStats,
     });
   }
 }

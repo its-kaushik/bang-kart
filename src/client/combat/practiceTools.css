@@ -2,9 +2,10 @@
 #practice > button { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; padding: 3px 8px 1px; font-weight: 800; font-size: 14px; background: none; }
 #practice.closed { width: 128px; padding: 3px; }
 #practice.closed > :not(:first-child) { display: none; }
-#practice div { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 4px; }
+/* Close together: sixteen items are eight rows, and the help card starts right below them on a laptop. */
+#practice div { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 4px; }
 #practice div button {
-  display: flex; align-items: center; gap: 5px; padding: 3px 5px 2px; border-radius: 6px; background: #1d273314;
+  display: flex; align-items: center; gap: 5px; padding: 1px 5px; border-radius: 6px; background: #1d273314;
   font-size: 12px; line-height: 1.1; font-weight: 700; text-align: left;
 }
 #practice div button:hover { background: #1d27332b; }
@@ -12,6 +13,7 @@
 #practice b { flex: none; width: 16px; height: 16px; border-radius: 4px; background: #1d2733; color: #fff; font-size: 11px; line-height: 17px; text-align: center; }
 #practice b:empty { background: #1d273340; }
 #practice .special { box-shadow: inset 0 0 0 2px #6a37d8; }
+@media (max-height: 719px) { #practice div { gap: 1px; } #practice div button { padding-block: 0; } #practice div b { height: 15px; line-height: 16px; } }
 
 #practice-warning {
   position: fixed; left: 50%; top: 9%; transform: translateX(-50%); padding: 3px 16px 1px; border-radius: 10px; white-space: nowrap;
@@ -48,5 +50,5 @@ body:has(#practice-result:not([hidden])) #hud .down { display: none; }
 #practice-result button:hover { filter: brightness(1.06); }
 #practice-result kbd { padding: 1px 7px 0; border-radius: 6px; background: #14172e; color: #fff; font: inherit; font-size: 13px; }
 @media (max-width: 760px) { .p-versus { grid-template-columns: 84px 84px; gap: 96px; } .p-versus > div { height: 36px; padding: 3px 8px 0; gap: 6px; font-size: 12px; } .p-versus b { font-size: 22px; } }
-/* Six rows of items only just fit above the help card on a laptop. */
-@media (max-height: 780px) { #practice div { gap: 2px 3px; margin-top: 3px; } }
+/* Seven rows of items only just fit above the help card on a laptop. */
+@media (max-height: 780px) { #practice { padding: 5px 8px; } #practice div { gap: 2px 3px; margin-top: 2px; } #practice div button { padding: 1px 5px 0; } }

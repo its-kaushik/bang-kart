@@ -23,6 +23,8 @@ export interface Dummy {
 /** How long a practice shot warns before it fires, and for how long before firing the aim is locked. */
 export const TELEGRAPH = 1.2;
 const LOCK = ticks(0.25);
+/** Seconds from a dummy's hook to its throw. */
+const THROW = 2;
 
 export interface DummyPlan { name: string; x: number; z: number; y?: number; yaw: number; speed?: number; route?: [number, number][] }
 
@@ -80,12 +82,13 @@ function followOrder(d: Dummy): CombatInput {
     const { x, z } = (order.at ?? fighter).kart;
     return { ...NO_COMBAT_INPUT, strike: { token: fighter.aims, x, z, yaw: fighter.aim?.yaw ?? 0 } };
   }
-  if (fire) d.order = null;
+  // A second press, to throw whoever it caught.
+  if (fire) d.order = order.weapon === 'tow' && fighter.ammo ? { weapon: 'tow', at: null, wait: ticks(THROW) } : null;
   return { ...NO_COMBAT_INPUT, fire };
 }
 
 export function steerDummy(d: Dummy): CombatInput {
-  if (!d.fighter.alive) d.order = null;
+  if (!d.fighter.alive || (d.order?.weapon === 'tow' && d.fighter.weapon !== 'tow')) d.order = null;
   if (d.order?.at) return followOrder(d);
   const drive = followRoute(d);
   if (!d.order) return drive;
@@ -157,7 +160,7 @@ export function parkMine(world: World, owner: Fighter, x: number, z: number, y =
 
 /** Clears the floor and moves everyone into place, at full health. */
 export function startDrill(world: World, player: Fighter, dummies: Dummy[], drill: Drill) {
-  world.projectiles.length = world.mines.length = world.fires.length = world.parcels.length = world.strikes.length = 0;
+  world.projectiles.length = world.mines.length = world.fires.length = world.parcels.length = world.strikes.length = world.tows.length = 0;
   // Knocked out, they come straight back to the drill.
   player.home = drill.player;
   spawnFighter(world, player, drill.player);

@@ -53,10 +53,11 @@ it.concurrent.each(['depot-07', 'bellshot-bay'].flatMap((map) => [50, 100, 200].
 
 it.concurrent.each(['depot-07', 'bellshot-bay'])('%s: someone who joins late or comes back sees who is overheated', { timeout: 40_000 }, async (map) => {
   const { a, b, port } = await pair(map, 50);
-  a.socket.emit('dev', { do: 'place', member: a.welcome.you, x: -30, z: spot[map], yaw: Math.PI / 2 });
+  // Straight at the wall. Going round in circles, it crossed energy pads now and then, and never overheated.
+  a.socket.emit('dev', { do: 'place', member: a.welcome.you, x: -30, z: spot[map], yaw: spot[map] > 0 ? 0 : Math.PI });
   await until('in place', () => Math.abs(a.me.kart.x + 30) < 0.5);
   await wait(200);
-  a.drive = () => ({ throttle: true, steer: 1, boost: true });
+  a.drive = () => ({ throttle: true, boost: true });
   await until('overheated on both screens', () => a.me.kart.overheat > 0 && b.other(a.me.id).kart.overheat > 0, 12_000);
   const late = new Player(port);
   stops.push(() => late.stop());

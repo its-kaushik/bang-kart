@@ -7,6 +7,8 @@ const vary = (by: number) => 1 + (Math.random() * 2 - 1) * by;
 const OVERHEAD = 1.9;
 /** Seconds before landing at which a bomb starts to whistle. */
 const WHISTLE = 0.48;
+/** The whistle of one bomb, so that it can end with the bomb's fall. */
+export const whistleOf = (bomb: number) => `whistle${bomb}`;
 
 /** Control Uday and the Airstrike, heard. The spoken lines are not here: they come with the `activate` event, like every other. */
 export class TrickAudio {
@@ -73,7 +75,7 @@ export class TrickAudio {
         const key = `${s.id} ${m.n}`, from = this.falls.get(key);
         this.falls.set(key, m.left);
         // Every other one, or they would run into each other.
-        if (from !== undefined && from > WHISTLE && m.left <= WHISTLE && m.left > 0.2 && (m.n % 2 === 0 || m.turned)) this.cue('whistle', { x: m.x, z: m.z }, { rate: vary(0.05) });
+        if (from !== undefined && from > WHISTLE && m.left <= WHISTLE && m.left > 0.2 && (m.n % 2 === 0 || m.turned)) this.cue('whistle', { x: m.x, z: m.z }, { rate: vary(0.05), tag: whistleOf(s.id + 1 + m.n) });
       }
     }
     for (const id of this.sirens) if (!wailing.has(id)) this.stop(`siren${id}`);
