@@ -50,7 +50,7 @@ const beam = new ShaderMaterial({
     }`,
 });
 
-interface CrateView { root: Group; box: Mesh; mark: ShaderMaterial; light: Mesh; ready: boolean; since: number; toX: number; toZ: number }
+interface CrateView { root: Group; box: Mesh; mark: ShaderMaterial; light: Mesh; ready: boolean; since: number; toX: number; toZ: number; /** Seconds for which it is only pretending to be gone. */ feigned: number }
 
 export class Crates {
   private views: CrateView[] = [];
@@ -81,7 +81,7 @@ export class Crates {
       const light = new Mesh(column, beam);
       root.add(box, ground, light);
       scene.add(root);
-      return { root, box, mark, light, ready: true, since: 9, toX: 0, toZ: 0 };
+      return { root, box, mark, light, ready: true, since: 9, toX: 0, toZ: 0, feigned: 0 };
     });
   }
 
@@ -91,16 +91,25 @@ export class Crates {
     Object.assign(v, { ready: false, since: 0, toX: x - v.root.position.x, toZ: z - v.root.position.z });
   }
 
+  /** A double pretends to take it. It leaps like any other, and is back in a moment, because it never left. */
+  feign(x: number, z: number) {
+    let near: CrateView | null = null, far = 4;
+    for (const v of this.views) { const d = Math.hypot(v.root.position.x - x, v.root.position.z - z); if (v.ready && d < far) [near, far] = [v, d]; }
+    if (near) Object.assign(near, { ready: false, since: 0, feigned: COLLECT + .3, toX: x - near.root.position.x, toZ: z - near.root.position.z });
+  }
+
   /** Takes one away at once, marker and all, without disturbing the others. */
   hide(id: number) { this.views[id].root.visible = false; }
 
   update(pickups: readonly Pickup[], dt: number, time: number) {
     this.views.forEach((v, i) => {
-      const ready = pickups[i].wait === 0;
+      v.feigned = Math.max(0, v.feigned - dt);
+      // Somebody may really take it in the meantime.
+      const ready = pickups[i].wait === 0 && !v.feigned;
       if (ready && !v.ready) v.since = 0;
       v.ready = ready;
       v.since += dt;
-      v.mark.uniforms.filled.value = ready ? 1 : 1 - pickups[i].wait / ticks(PICKUPS.respawn);
+      v.mark.uniforms.filled.value = pickups[i].wait === 0 ? Number(!v.feigned) : 1 - pickups[i].wait / ticks(PICKUPS.respawn);
       v.mark.uniforms.time.value = time + i * 0.37;
       v.light.visible = ready;
       const { box, since } = v;

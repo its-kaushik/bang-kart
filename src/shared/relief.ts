@@ -3,7 +3,7 @@ import { circleVsBox, type Box, type Contact } from './collision';
 import { chargeDrift } from './drift';
 import { flightCeiling, restThrust, stepFlight, takeOff } from './flight';
 import { stepFlip, stepJump, touchDown } from './jump';
-import { collide, stepKart, type KartEvents, type KartInput, type KartState } from './kart';
+import { collide, NO_INPUT, stepKart, type KartEvents, type KartInput, type KartState } from './kart';
 import { isGround, roofOf, type Dome, type Solid } from './map';
 import { BOOST, HANDLING } from './tuning';
 
@@ -30,6 +30,7 @@ export interface Ground {
 }
 
 export const RELIEF = {
+  /** For every kart that is not in a lift. See `gravityAt` in combat/lift.ts. */
   gravity: 22,
   /** Tall enough for the highest driver and hat. */
   clearance: 2.4,
@@ -122,13 +123,14 @@ const contact: Contact = { nx: 0, nz: 0, depth: 0, px: 0, pz: 0 };
 /**
  * Advances one kart by one tick: what Q does, whether the rocket fires, then the move itself, then what the slide has earned.
  * With `reversed`, left and right are swapped for everything but the direction of a flip, which Q takes from the keys as they are.
+ * `gravity` is what pulls this kart down on this tick.
  */
-export function driveKart(k: KartState, raw: KartInput, ground: Ground, dt: number, ev: KartEvents, recover?: number, reversed = false, towed = false) {
+export function driveKart(k: KartState, raw: KartInput, ground: Ground, dt: number, ev: KartEvents, recover?: number, reversed = false, towed = false, gravity: number = RELIEF.gravity) {
   stepJump(k, raw, ev);
   const input = reversed ? { ...raw, steer: -raw.steer } : raw;
   restThrust(k);
   stepBoost(k, input, !k.air, recover);
-  move(k, input, ground, dt, ev, towed);
+  move(k, input, ground, dt, ev, towed, gravity);
   chargeDrift(k, input, ev);
 }
 
@@ -136,16 +138,23 @@ export function driveKart(k: KartState, raw: KartInput, ground: Ground, dt: numb
  * All steering, power, grip and wall response on the ground come from `stepKart`.
  * This only decides which solids are at the kart's height, and moves it up and down.
  */
-function move(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents, towed: boolean) {
-  if (k.air) return fly(k, input, ground, dt, ev);
+function move(k: KartState, input: KartInput, ground: Ground, dt: number, ev: KartEvents, towed: boolean, gravity: number) {
+  if (k.air) return fly(k, input, ground, dt, ev, gravity);
   const { solids, relief } = ground;
   // Most driving is on a flat floor, where everything is at the kart's height.
   if (!relief && k.y === 0) return stepKart(k, input, solids, dt, ev, towed);
   near.length = 0;
   for (const s of solids) if (close(k, s) && meetsKart(s, k)) near.push(s);
 
-  const onTop = !!relief?.over(k.x, k.z) && k.y >= relief.height(k.x) - RELIEF.step;
+  const onTop = isOnTop(k, ground);
   stepKart(k, input, near, dt, ev, towed);
+  followGround(k, ground, onTop, dt);
+}
+
+const isOnTop = (k: KartState, { relief }: Ground) => !!relief?.over(k.x, k.z) && k.y >= relief.height(k.x) - RELIEF.step;
+
+/** Puts a kart that has just rolled on along the ground at its new height, or lets it go over an edge. `onTop` is where it was before. */
+function followGround(k: KartState, { solids, relief }: Ground, onTop: boolean, dt: number) {
   const under = relief?.over(k.x, k.z) ? relief.height(k.x) : 0;
   if (onTop && under > 0) {
     k.vy = (under - k.y) / dt;
@@ -170,7 +179,7 @@ const onRoof = (k: KartState, solids: readonly Solid[]): boolean =>
  * Up and down come first, then across, then what is underfoot, then walls. At the fastest a kart can go, one tick is
  * 0.55 m across and under 0.4 m down. Both are less than what they are tested against, so nothing is passed through.
  */
-function fly(k: KartState, input: KartInput, g: Ground, dt: number, ev: KartEvents) {
+function fly(k: KartState, input: KartInput, g: Ground, dt: number, ev: KartEvents, gravity: number) {
   ev.impact = ev.scrape = 0;
   if (k.shoved) k.shoved--;
   stepFlip(k);
@@ -182,24 +191,132 @@ function fly(k: KartState, input: KartInput, g: Ground, dt: number, ev: KartEven
 
   stepFlight(k, input, dt);
   // Never faster upwards than what gravity stops at the ceiling, so a kart eases up to it.
-  k.vy = Math.min(k.vy, Math.sqrt(2 * RELIEF.gravity * Math.max(0, flightCeiling(g) - k.y)));
+  k.vy = Math.min(k.vy, Math.sqrt(2 * gravity * Math.max(0, flightCeiling(g) - k.y)));
 
   const from = k.y;
   const rising = k.vy;
-  k.vy -= RELIEF.gravity * dt;
+  k.vy -= gravity * dt;
   k.y += ((rising + k.vy) / 2) * dt;
   if (k.y > from) bumpHead(k, g, from);
   const slope = g.relief?.over(k.x, k.z) ? g.relief.height(k.x) : Infinity;
   k.x += k.vx * dt;
   k.z += k.vz * dt;
 
-  if (settle(k, g, from, slope, ev)) return;
+  if (!settle(k, g, from, slope, ev)) brush(k, g, dt, ev);
+}
+
+/** Longest step of a dive, in metres. Everything a kart is tested against is thicker. */
+const STRIDE = 0.2;
+
+/**
+ * One tick of a slam instead of `driveKart`: hanging in the air with `down` 0, or going down at that speed. No key does anything.
+ * It keeps its speed across, up to `across`. The tick is taken in short steps, each with the usual tests for
+ * what is underneath and at the sides, so that nothing is passed through at any speed.
+ * Returns whether something holds it up, be it ground or a top it slides off.
+ */
+export function plungeKart(k: KartState, raw: KartInput, g: Ground, dt: number, ev: KartEvents, down: number, across: number): boolean {
+  ev.impact = ev.scrape = ev.leap = ev.landed = ev.trick = ev.clean = 0;
+  // Keys that are down all through it are no fresh press afterwards.
+  k.jumpHeld = Number(!!raw.jump || !!raw.dropped);
+  k.aim = 15;
+  k.lean = k.dive = 0;
+  if (k.shoved) k.shoved--;
+  stepBoost(k, NO_INPUT, false);
+  stepFlight(k, NO_INPUT, dt);
+  const over = Math.hypot(k.vx, k.vz) / across;
+  if (over > 1) {
+    k.vx /= over;
+    k.vz /= over;
+  }
+  k.vy = down ? -down : 0;
+  const steps = Math.max(1, Math.ceil((Math.max(down, Math.hypot(k.vx, k.vz)) * dt) / STRIDE));
+  const h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    const from = k.y;
+    const slope = g.relief?.over(k.x, k.z) ? g.relief.height(k.x) : Infinity;
+    k.y -= down * h;
+    k.x += k.vx * h;
+    k.z += k.vz * h;
+    // On a top it slides off, `settle` only stops the fall.
+    if (settle(k, g, from, slope, ev) || (down > 0 && k.vy === 0)) return true;
+    brush(k, g, h, ev);
+  }
+  return false;
+}
+
+/**
+ * One tick of a dash instead of `driveKart`: along (nx, ny, nz) at `speed`, in the same short steps as a slam. On the
+ * ground it follows ramps and goes over edges, and in the air it keeps to its line. No key and no gravity does anything.
+ * It ends at the first thing it runs into, be that a side, an underside or the floor. Anything less than `graze` of
+ * head-on is only brushed along. Returns whether something has stopped it.
+ */
+export function dashKart(k: KartState, raw: KartInput, g: Ground, dt: number, ev: KartEvents, nx: number, ny: number, nz: number, speed: number, graze: number): boolean {
+  ev.impact = ev.scrape = ev.leap = ev.landed = ev.trick = ev.clean = 0;
+  k.jumpHeld = Number(!!raw.jump || !!raw.dropped);
+  k.aim = 15;
+  k.lean = k.dive = k.yawRate = k.pitchRate = k.rollRate = 0;
+  if (k.shoved) k.shoved--;
+  stepBoost(k, NO_INPUT, false);
+  const [x, y, z] = [k.x, k.y, k.z];
+  const steps = Math.max(1, Math.ceil((speed * dt) / STRIDE));
+  const go = (speed * dt) / steps;
+  let stopped = false;
+  for (let i = 0; i < steps && !stopped; i++) {
+    const from = k.y;
+    const slope = g.relief?.over(k.x, k.z) ? g.relief.height(k.x) : Infinity;
+    const onTop = isOnTop(k, g);
+    k.x += nx * go;
+    k.z += nz * go;
+    if (k.air) {
+      k.vy = ny * speed;
+      // The top of the sky is no wall.
+      k.y = Math.min(k.y + ny * go, Math.max(from, flightCeiling(g)));
+      if (k.y > from) {
+        bumpHead(k, g, from);
+        stopped = k.vy !== ny * speed;
+      }
+      const rise = g.relief?.over(k.x, k.z) ? g.relief.slope(k.x) * nx : 0;
+      if (settle(k, g, from, slope, ev)) stopped ||= rise - ny > graze;
+      else if (ny < 0 && k.vy === 0) stopped = true;
+    } else followGround(k, g, onTop, dt);
+    beside(k, g);
+    for (const s of near) {
+      if (!circleVsBox(k.x, k.z, HANDLING.radius, s, contact)) continue;
+      k.x += contact.nx * contact.depth;
+      k.z += contact.nz * contact.depth;
+      const into = -(nx * contact.nx + nz * contact.nz);
+      if (into <= graze) continue;
+      stopped = true;
+      Object.assign(ev, { impact: into * speed, px: contact.px, pz: contact.pz, nx: contact.nx, nz: contact.nz });
+    }
+  }
+  // What it really did, for everything that works out where a kart has come from.
+  k.vx = (k.x - x) / dt;
+  k.vz = (k.z - z) / dt;
+  k.vy = k.air || g.relief ? (k.y - y) / dt : 0;
+  return stopped;
+}
+
+/** Keeps a kart in the air out of everything at its height. */
+function brush(k: KartState, g: Ground, dt: number, ev: KartEvents) {
+  beside(k, g);
+  if (near.length) collide(k, near, dt, ev, RELIEF.ease);
+}
+
+/** Lists everything solid at the height of a kart and close to it. */
+function beside(k: KartState, g: Ground) {
   near.length = 0;
   for (const s of g.solids) if (close(k, s) && meetsKart(s, k)) near.push(s);
-  for (const list of [g.overhead, g.airspace]) for (const s of list ?? []) {
+  if (k.air) for (const list of [g.overhead, g.airspace]) for (const s of list ?? []) {
     if (close(k, s) && k.y + RELIEF.clearance > soffit(s) + 0.01 && k.y < s.height) near.push(s);
   }
-  if (near.length) collide(k, near, dt, ev, RELIEF.ease);
+}
+
+/** Whether a kart could be right here: at this height, and not inside anything by more than `slack`. */
+export function fitsAt(k: KartState, g: Ground, slack = 0): boolean {
+  if (k.y < floorAt(g, k.x, k.y, k.z) - RELIEF.edge) return false;
+  beside(k, g);
+  return !near.some((s) => circleVsBox(k.x, k.z, HANDLING.radius, s, contact) && contact.depth > slack);
 }
 
 /** Stops a rising kart at the underside of whatever it is beneath. */

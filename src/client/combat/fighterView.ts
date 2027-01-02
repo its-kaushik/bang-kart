@@ -7,6 +7,7 @@ import { clamp, lerp, smoothstep } from '../../shared/math';
 import type { Graphics } from '../cel';
 import { KartView } from '../kartView';
 import { GOLD, readHeld } from '../meme/view';
+import type { Veil } from '../stealth/veils';
 import type { WeaponModels } from './models';
 import { SwingArc } from './sector';
 import { Wreck } from './wreck';
@@ -83,6 +84,11 @@ const barShader = {
     }`,
 };
 
+/** These are out in the world once they have been called, and no longer on the kart. */
+const CALLED = new Set<string>(['utha', 'stealth', 'decoys']);
+/** What is shown in place of the truth, on a kart that has traded places with a double. See decoys/masks.ts. */
+export interface Mask { hp: number; weapon: WeaponId | null }
+
 /** What a kart stands on: the height of the floor anywhere, and the slope under its wheels. */
 export interface Ground { floor(x: number, y: number, z: number): number; slope: number }
 const LEVEL: Ground = { floor: () => 0, slope: 0 };
@@ -91,11 +97,15 @@ const LEVEL: Ground = { floor: () => 0, slope: 0 };
 export class FighterView {
   readonly kart: KartView;
   readonly wreck: Wreck;
-  private weapons = {} as Record<WeaponId, Mesh>;
+  private weapons: Partial<Record<WeaponId, Mesh>> = {};
   /** Stands in for the ordinary chappal once it is gold. */
   private golden: Mesh;
   /** The change to gold is being shown, so the rack waits for it. */
   gilding = false;
+  /** Mr. India's cloth over this kart, or null. Set it before `update`. */
+  veil: Veil | null = null;
+  /** Set it before `update`. */
+  mask: Mask | null = null;
   private shown: WeaponId | null = null;
   private pop = 1;
   private bubble: Mesh<IcosahedronGeometry, ShaderMaterial>;
@@ -110,16 +120,12 @@ export class FighterView {
   private swung = 9;
   private arc = new SwingArc();
 
-  constructor(scene: Object3D, graphics: Graphics, models: WeaponModels, paint: number, accent: number) {
+  /** `spare` for a double, whose weapons are only made as it needs them. */
+  constructor(scene: Object3D, graphics: Graphics, private models: WeaponModels, readonly paint: number, readonly accent: number, spare = false) {
     this.kart = new KartView(paint, graphics, accent);
     scene.add(this.kart.root);
     this.wreck = new Wreck(scene, accent, graphics);
-    for (const id of ITEM_IDS) {
-      const mesh = models.mounted(id);
-      mesh.visible = false;
-      this.weapons[id] = mesh;
-      this.kart.mount.add(mesh);
-    }
+    if (!spare) for (const id of ITEM_IDS) this.carry(id);
     this.golden = models.goldenMount();
     this.golden.visible = false;
     this.kart.mount.add(this.golden);
@@ -138,6 +144,15 @@ export class FighterView {
     this.kart.root.add(this.bar);
   }
 
+  private carry(id: WeaponId) {
+    const had = this.weapons[id];
+    if (had) return had;
+    const mesh = this.models.mounted(id);
+    mesh.visible = false;
+    this.kart.mount.add(mesh);
+    return this.weapons[id] = mesh;
+  }
+
   /** Shows the health bar without the white hit flash. */
   smoulder() {
     this.barTime = 3;
@@ -147,6 +162,12 @@ export class FighterView {
     this.kart.flash();
     if (amount >= 5) this.kart.hit(Math.min(9, amount * 0.35));
     this.barTime = 3;
+  }
+
+  /** Starts out just as another one is now: a double that steps out of a kart has its bar up if that has. */
+  like(other: FighterView) {
+    this.barTime = other.barTime;
+    this.ghost = other.ghost;
   }
 
   blocked() {
@@ -169,6 +190,8 @@ export class FighterView {
   /** Off the track, with nothing left behind. The view can be used again. */
   hide() {
     this.wreck.clear();
+    this.veil = this.mask = null;
+    this.kart.cover(null, 0);
     this.kart.root.visible = false;
   }
 
@@ -179,6 +202,7 @@ export class FighterView {
   }
 
   respawn(k: KartState) {
+    this.veil = this.mask = null;
     this.kart.settle(k);
     this.kart.root.visible = true;
     this.barTime = 0;
@@ -205,22 +229,25 @@ export class FighterView {
       return;
     }
     this.kart.update(shown, input, dt, time, ground.slope);
-    // Classic blink while spawn protection holds.
-    this.kart.root.visible = f.protection === 0 || Math.floor(f.protection / 5) % 2 === 0;
+    const { veil } = this, away = veil?.look === 'gone' || veil?.look === 'shade';
+    this.kart.cover(veil, time);
+    // Classic blink while spawn protection holds. Out of sight takes everything that hangs on the kart with it, both shadows too.
+    this.kart.root.visible = (f.protection === 0 || Math.floor(f.protection / 5) % 2 === 0) && !(veil?.look === 'gone' && veil.on >= 1);
 
     this.swung += dt;
     this.arc.update(this.swung / BAT.active);
-    if (f.weapon !== this.shown) {
-      if (this.shown) this.weapons[this.shown].visible = false;
-      this.shown = f.weapon;
+    const held = this.mask ? this.mask.weapon : f.weapon && CALLED.has(f.weapon) && !f.ammo ? null : f.weapon;
+    if (held !== this.shown) {
+      if (this.shown) this.carry(this.shown).visible = false;
+      this.shown = held;
       this.pop = 0;
       this.barrel = 0;
       this.swung = 9;
-      if (f.weapon) this.weapons[f.weapon].visible = true;
+      if (held) this.carry(held).visible = true;
     }
     this.golden.visible = false;
     if (this.shown) {
-      const mesh = this.weapons[this.shown];
+      const mesh = this.carry(this.shown);
       const chappal = readHeld(f);
       if (chappal) {
         // The rack is empty while it flies.
@@ -251,7 +278,7 @@ export class FighterView {
     }
 
     this.hit = Math.max(0, this.hit - dt * 5);
-    this.bubble.visible = f.shield > 0;
+    this.bubble.visible = f.shield > 0 && !away;
     if (f.shield > 0) {
       const u = this.bubble.material.uniforms;
       u.time.value = time;
@@ -262,9 +289,9 @@ export class FighterView {
     }
 
     this.barTime -= dt;
-    const hp = f.hp / COMBAT.maxHp;
+    const hp = (this.mask?.hp ?? f.hp) / COMBAT.maxHp;
     this.ghost = Math.max(hp, this.ghost - dt * 0.7);
-    this.bar.visible = this.showBar && hp < 1 && this.barTime > 0;
+    this.bar.visible = this.showBar && hp < 1 && this.barTime > 0 && !away;
     this.bar.material.uniforms.hp.value = hp;
     this.bar.material.uniforms.ghost.value = this.ghost;
   }

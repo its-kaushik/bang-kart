@@ -6,6 +6,7 @@ import { isElimination, SHOW, type EliminationId, type TrailId } from './catalog
 import { flyingGrenade, flyingRocket } from '../hustle/shotShapes';
 import { coin, note, splinter, wad } from '../hustle/shapes';
 import { mark, strikeBomb } from '../tricks/shapes';
+import { crown, ray } from '../utha/shapes';
 import { Pool, type Owner, type PoolSpec } from './pool';
 import * as S from './shapes';
 import { Strokes } from './strokes';
@@ -83,6 +84,24 @@ const SPECS = {
   note: { shape: note, count: 340, weight: .7 },
   coin: { shape: coin, count: 160, weight: .7 },
   wad: { shape: wad, count: 90, shadow: true },
+  // Utha Le Re Baba. Eight karts can be up at once, and somebody can land among them.
+  crown: { shape: crown, count: 8, ink: 0x14172e },
+  ray: { shape: ray, count: 200, finish: 'glow', ink: null },
+  sparkle: { shape: S.twinkle, count: 150, finish: 'glow', ink: 0x7a3a08, weight: .6 },
+  nimbus: { shape: S.hoop, count: 48, finish: 'glow', ink: null },
+  plume: { shape: S.cloud, count: 130, ink: 0x8a6a48, weight: .7 },
+  rubble: { shape: S.clod, count: 90, weight: .7, shadow: true },
+  crash: { shape: S.pow, count: 16, finish: 'glow', ink: null },
+  // Mr. India. Eight can vanish, dash and come back in the same second.
+  dart: { shape: S.spark, count: 240, finish: 'glow', ink: null },
+  sheen: { shape: S.hoop, count: 40, finish: 'glow', ink: null },
+  gleam: { shape: S.twinkle, count: 60, finish: 'glow', ink: 0x0b3a52, weight: .7 },
+  mist: { shape: S.cloud, count: 110, ink: 0x3a3a66, weight: .7 },
+  // Teen Guna Lagaan. Twenty-four doubles can go at once.
+  party: { shape: S.cube, count: 420, finish: 'toon', ink: 0x1a1038, weight: .6 },
+  jest: { shape: S.pow, count: 48, finish: 'glow', ink: null },
+  toot: { shape: S.hoop, count: 40, finish: 'glow', ink: null },
+  haze: { shape: S.cloud, count: 120, ink: 0x6a4a8a, weight: .7 },
 } satisfies Record<string, PoolSpec>;
 export type PoolId = keyof typeof SPECS;
 

@@ -28,12 +28,18 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3D.1, Legendary Chappal and Pass the Parcel**: integrated on `feature/phase-3d-01-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. Merged to `main` in PR #19. Build 06 is not started.
 - **Phase 3D.2, Control Uday and Airstrike**: integrated on `feature/phase-3d-02-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.3 is not started.
 - **Phase 3D.3, Delhi Traffic Police and Maaro Mujhe Maaro**: integrated on `feature/phase-3d-03-integration`, and accepted by the owner on 2026-12-31 as the baseline for 3D.4, with every tuning value as it is. Tested as listed in its section below. Playtest with friends pending. Deploy client and server together.
-- **Phase 3D.4, Ruko Zara Sabar Karo and 25 Din Mein Paisa Double**: integrated on `feature/phase-3d-04-integration`, and released with 3D.3 from `release/phase-3d-01-to-04`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.5 is not started.
+- **Phase 3D.4, Ruko Zara Sabar Karo and 25 Din Mein Paisa Double**: integrated on `feature/phase-3d-04-integration`, and released with 3D.3 from `release/phase-3d-01-to-04`. Tested as listed in its section below. Merged to `main` in PR #21 and deployed. Owner playtest pending. Deploy client and server together.
+- **Phase 3D.5, Utha Le Re Baba**: integrated on `feature/phase-3d-05-integration`, and accepted by the owner on 2026-12-31 as the baseline for 3D.6. Tested as listed in its section below. Playtest with friends pending. Deploy client and server together.
+- **Phase 3D.6, Mr. India and Teen Guna Lagaan**: integrated on `feature/phase-3d-06-integration`, and released with 3D.5 from `release/phase-3d-05-to-06`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.7 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
 
-Playtest Phase 3D.4 with a friend. Judge whether the queue is readable while being chased, whether it is obvious that doing nothing keeps ×2 safe, and whether four airstrikes in a row leave rivals enough chances to hit back. Listen to the new sounds (F8). Write the answers down before changing any balance. Do not start 3D.5 before the owner asks.
+Playtest Phase 3D.6 with two friends. Judge whether a victim of Mr. India feels fairly warned, whether the caster can choose the double they mean while driving, whether the grey "Something solid is in between" comes up too often, and whether a fooled player laughs without doubting the scoreboard. Listen to the new sounds (F8). Do not start 3D.7 before the owner asks.
+
+Playtest Phase 3D.5 with a friend. Judge whether the caster can land a direct hit on purpose, whether rivals can spot and punish the dive in 0.35 seconds, and whether the lift leaves enough view to keep fighting. Listen to the new sounds (F8). Do not start 3D.6 before the owner asks.
+
+Playtest Phase 3D.4 with a friend. Judge whether the queue is readable while being chased, whether it is obvious that doing nothing keeps ×2 safe, and whether four airstrikes in a row leave rivals enough chances to hit back. Listen to the new sounds (F8). Write the answers down before changing any balance.
 
 Playtest Phase 3D.3 with a friend. Judge whether a first-time driver can hit a third kart on purpose after two or three swings, and whether players choose the aimed blast under pressure or burst by accident. Listen to the new sounds (F8).
 
@@ -65,6 +71,108 @@ Try saving: equip a full look in the Garage, refresh, then close and reopen the 
 
 Use F8 in practice to audition individual sounds and combat mixes. Do not start 2B.2 before the user asks.
 
+## Phase 3D.6, Mr. India and Teen Guna Lagaan (2027-01-01)
+
+Nineteen items. `stealth` and `decoys` come last, and all earlier ids are as before. `PROTOCOL` is 15. In ordinary crates Mr. India is 1 in 37 and every other item 2 in 37. From Paisa Double, which leaves itself out, Mr. India is 1 in 35 and the others 2 in 35. Rules are in `phase-3d6/CONTRACT.md`, decisions in `RULES-HANDOFF.md`, looks and sounds in `HANDOFF.md`. Numbers are in `combat/config.ts`, as the rules branch had them, plus `DECOYS.over`, below.
+
+Changed at integration:
+
+- `phase-3d6/integration.patch` was applied once. Added by hand: `swap` in `connection.ts`, its way through `online.ts`, and `heardBy` in `main.ts`, so practice keeps the same secrets as a room.
+- **A swap could go straight through a stack of containers.** Only walls, decks and ramps stopped it. Now anything solid taller than 2 m (`DECOYS.over`) does, and the card says "Something solid is in between". Crates, barriers and rails can still be crossed. Nothing is spent on a refusal. With random driving the marked double was refused for this 20% of the time on Depot 07 and at most 27% on Bellshot Bay.
+- **Practice gave fake shots away.** The danger warning only counted real rockets and grenades. It now counts fake ones too (`client/combat/danger.ts`).
+- `spar` in the practice tools also clears doubles and fake shots.
+- **Name tags covered the cards at the top**, such as the slam of Utha and the swap while towed. Names now have a layer of their own under the combat HUD, in rooms and in practice, so no card can be covered at any window size.
+- **A blocked double is plain to see before pressing**: red, struck through, and the card reads "No. 2 blocked" with the reason. It was pale grey, which got lost in front of containers.
+- **Slides on sand show better**, for every kart alike: wider and darker marks, and a little more smoke that hangs a little longer. A hidden kart that stands still or drives straight leaves as little as before.
+- `online.state()` reports veils, what each kart wears and the tyre marks, for tests.
+- **The jump limit in `combat/jump`.** The rules branch had raised it from 5.7 to 7.1 m on Depot. That is justified: ordinary jumps, a double jump off a container included, peak at 5.58 m, but an Utha lift reaches about 6.9 m, with the 3D.5 items too. A rocket in the air alone reaches 5.89 m, so Utha is not the only reason. 7.1 m stays as the limit for everyone, and 5.7 m is back for karts that are neither lifted nor on a rocket. Ordinary jump heights have tests of their own.
+
+Checked: type checks and build. 984 unit and network tests in 48 files around the change, then 190 of them again on the last code. `e2e/illusionMatch.spec.ts` with three players on Depot 07 at 0 ms and Bellshot Bay at 150 ms:
+
+- Mr. India: seen, named, heard and announced only for its driver. Heart by distance, tyre marks and smoke while sliding, flicker at the end. One dash on a full-health kart is one KO and one reward. A miss cuts the engine (15.9 to 13.0 m/s, and 17.3 again 0.4 s later). Shield, Maaro, a live parcel, Utha with the end time kept.
+- Teen Guna: three doubles, a swap at 22 m/s on Depot and 12 m/s on Bellshot, fake KO and then SCAM HO GAYA after about 0.5 s without reward, a dash wasted on a double, parcels, tow, Ruko, and each refused swap.
+- Both: two copies from Paisa, joining late, reconnecting, KO, respawn, the match ending during both, and a rematch.
+- In practice: privacy, and the panel with all 19 at 1280×720. The real 3D.5 page is told to refresh on Create and on Join.
+
+Players and positions in these tests are scripted, and the server, pages and controls are real. At a swap no body moved more than 0.34 m in a frame.
+
+Performance, a real match with one page and seven bots on an Apple M5, headless Chrome at 1280×720. Frame cost is without the frame limit, two rounds each:
+
+| | 8 karts | 8 karts and 24 doubles |
+| --- | --- | --- |
+| Frame, mean | 1.5 to 1.8 ms | 3.0 to 3.4 ms |
+| Slowest 5% | 2.4 to 2.5 ms | 4.6 to 5.0 ms |
+| Frames per second, no limit | 550 to 660 | 300 to 330 |
+| Draw calls | 202 to 250 | 605 to 754 |
+| Server tick, median | 0.16 to 0.21 ms | 0.27 to 0.28 ms |
+| Server tick, p99 | 0.6 to 1.1 ms | 1.2 ms |
+| Snapshot | 960 B | 1957 to 2030 B |
+| Per player | 28 kB/s | 57 to 60 kB/s |
+
+After six more rounds of doubles the counts of geometries, textures, shaders and views were the same. The JavaScript heap read 116, then 132 MB in one run and 151, then 152 in the other, without a forced collection. The scripted scene in `HANDOFF.md` (1.7 to 3.6 ms, 367 to 976 draw calls) is a different measurement.
+
+Film: `phase-3d6/gameplay/india-guna-live.mp4`, both screens side by side, scripted players in a real match, no sound, not to be committed.
+
+Known:
+
+- Hiding is only visual. The position of a hidden kart is still sent to every page, so a changed client could show it. Accepted by the owner.
+- Doubles do not collide, so driving into one tells it apart.
+- Watching the score in the half second after a hit gives the fake KO away.
+- A hidden kart leaves marks and smoke only when it slides.
+- Doubles about double the traffic and triple the draw calls while all 24 are out.
+
+Not checked: the full suites, the sounds by ear, feel and balance, people on real networks, slower laptops, other browsers.
+
+### Release check of 3D.5 and 3D.6 (2027-01-01)
+
+On `release/phase-3d-05-to-06`. `main` had nothing new since PR #21. A clean build from the files that Railway gets, all 2109 unit tests, all 235 network tests, and the full browser suite, one worker: 310 tests in 43 files, and every one of them has passed. The first run of 306 passed 287. Eleven of the other 19 were the causes below. The last eight ran into the Mac going to sleep on an empty battery, and passed afterwards.
+
+What the browser run found, both fixed here:
+
+- **Warnings were partly covered with a card open**, since 3D.5. The groups of cards for Utha, Mr. India and Teen Guna are empty most of the time, and each still left a gap of 9 px in the stack. That pushed the Ruko queue down over AIRSTRIKE!, and BANKRUPT over the wait to come back. The groups take no room of their own any more.
+- **The practice panel covered the top of the help card** in windows of 786 to 821 and 921 to 942 px, since nineteen items are ten rows. The closer rows now start at 830 px and the smaller help card at 950 px. The test covers 23 window sizes instead of 19.
+- Tests put right, without loosening one: the list of voice files has all fourteen lines, and two tests of what covers what now measure what is inside the layer of marks over doubles, which is as large as the screen, instead of the layer.
+- **Bots knock each other out about 8% less than before**: 18.5 times in two minutes on Depot 07 instead of 20.2, and 16.8 instead of 18.3 on Bellshot Bay, over 40 matches each. Some hits go to doubles now. `bots` wanted more than 12 in each of three matches, which even the last release misses now and then, and it got 11 on GitHub. It now takes twelve matches a map, and wants more than 13.5 on average.
+- Not the game: on a Mac whose sound output is asleep the audio tests need `KART_NO_SPEAKERS=1`. Soon after `npm run dev` starts, Vite's page can lose its line and reload itself in the middle of a test. The built game does not do that (12 of 12).
+
+Not checked: the sounds by ear, feel and balance, people on real networks, slower laptops, other browsers.
+
+## Phase 3D.5, Utha Le Re Baba (2026-12-31)
+
+Seventeen items, each 1 in 17 of ordinary crates. Picked by name in the practice panel, and the number keys are as before. `PROTOCOL` is 14. Rules and events are in `phase-3d5/CONTRACT.md`, decisions in `RULES-HANDOFF.md`, looks and sounds in `HANDOFF.md`. All numbers are `UTHA` in `combat/config.ts`, as the rules branch had them. No other weapon changed.
+
+- **Utha Le Re Baba** (power 10, `lift.wav`). Space lifts the caster and every rival within 12 m that is in the open, about 3 m, with 40% gravity for 4 s, also after landing. A fresh Space in the air, with 0.6 m of room, locks a slam: 0.35 s of warning, then the dive. 100 to a kart it comes down on, 60 out to 4 m, 30 out to 8 m, and a shove. Knock out the caster and everybody drops at once, without an impact.
+- A shield stops the harm, not the lift or the shove. Maaro banks it. Copies from Paisa Double are used one after the other. There is no ordinary ground slam, and F is unbound.
+
+Changed at integration:
+
+- `phase-3d5/integration.patch` was applied once. It holds the wiring, closer rows in the practice panel, and the held model that goes away once the lift is called.
+- **The spoken line covered the keys for the air** at 1280×720, since Utha puts everyone up there just as it is spoken. Lines now sit above those keys while they show.
+- **The warning now follows a caster who is pushed**, as the owner asked. Both rings, the card and its arrow go by `slamLanding`, which takes the steps that are left of the warning and the dive, with the same code as the server. Every page works it out from the kart it already has, so nothing more is sent. The ring slides there in about a tenth of a second, ignores changes under 8 cm, and goes to another level at once. Physics, damage and timing are as before.
+- A shorter help line in practice, which ran over the panel.
+- `online.state()` reports what is on screen of Utha, for tests.
+- **Tests the rules branch had loosened are firm again.** Gambling bots: "more than 0" only shows that it happens in play, so there are now fixed cases for a willing bot, an unwilling one, a rival near and a rival closing in, and 1000 offers that must come to about 35%. Drift: Utha has cases of its own, for a drift that ends unpaid and a free boost that keeps its clock. Boost: fuel must match exactly what the rocket burnt, in the air too. The change to `copWeapons` was right: `collects` is not sent, so the copy took a crate that the original could not. `strikeLive` now refuses protocol 13 too.
+
+Checked: type checks and build. 270 unit and network tests in 15 files around the change, and `bots`. `e2e/uthaMatch.spec.ts` with three players on Depot 07 at 0 ms and Bellshot Bay at 150 ms: both damage rings and a direct hit with its credit, a rocket at the caster in the warning, a second jump in low gravity, a horn at three moments, from the start of the warning to the dive, shield, Maaro, a live parcel, overlapping lifts, two copies from a crate, the deck from both sides, the lowest rib, container roofs, joining late, lost lines, coming back during the lift, and a rematch. Eight karts with Utha all the time held 60 FPS with one page open, with and without reduced motion, and left nothing on screen or playing. `uthaView` in practice at 1280×720, `audio`, and the released 3D.4 page told to refresh.
+
+The ring against the real impact, on all three pages, last frame before it. "Mark" is how far off it was before the correction:
+
+| Horn | Mark | Ring at 0 ms | Ring at 150 ms |
+| --- | --- | --- | --- |
+| None | 0.00 m | 0.00 m | 0.00 m |
+| Tick 1 of 21 | 2.84 m | 0.00 m | 0.00 m |
+| Tick 12 | 0.55 m | 0.00 m | 0.31 m at most |
+| Tick 22, as it dives | 0.97 m | 0.54 to 0.97 m | 0.97 m |
+
+It never moved without a push, and never trembled. Film, from before this correction: `phase-3d5/gameplay/utha-live.mp4`, scripted players in a real match, not to be committed.
+
+Known:
+
+- A shove just as the dive begins leaves about 0.1 s until the impact. News of it takes a snapshot or more to arrive, so most pages hear of it too late to move the ring much, or at all (0.54 to 0.97 m off in the match test at 0 ms, 0.97 m at 150 ms). Whoever blew the horn sees it at once. Harm always follows the real landing.
+- Bots clear out of the place that was locked, and do not take a later push into account.
+
+Not checked: the full suites, the sounds by ear, feel and balance, people on real networks, other browsers.
+
 ## Phase 3D.4, Ruko Zara Sabar Karo and 25 Din Mein Paisa Double (2026-12-31)
 
 Sixteen items, each 1 in 16 of ordinary crates. Both are picked by name in the practice panel, and the number keys are as before. `PROTOCOL` is 13. Rules and events are in `phase-3d4/CONTRACT.md`, decisions in `RULES-HANDOFF.md`, looks and sounds in `HANDOFF.md`. All numbers are `RUKO` and `PAISA` in `combat/config.ts`, as the rules branch had them.
@@ -93,7 +201,7 @@ Known:
 
 ### Release check of 3D.3 and 3D.4 (2026-12-31)
 
-On `release/phase-3d-01-to-04`, with `main` merged in: a clean build from the files that Railway gets, all 1930 unit tests, all 213 network tests, and 35 of the 39 browser files, one worker. Before the merge the owner chose to leave out the four that this release does not touch: `flightView`, `garage`, `loadout` and `ramView`.
+On `release/phase-3d-01-to-04`, with `main` merged in: a clean build from the files that Railway gets, all 1930 unit tests, all 213 network tests, and 35 of the 39 browser files, one worker. Before the merge the owner chose to leave out the four that this release does not touch: `flightView`, `garage`, `loadout` and `ramView`. Those four passed after PR #21 was merged, as reported by the owner, so all 39 have passed.
 
 - **The practice panel covered the top of the help card** on laptop screens, since sixteen items take two more rows. Its rows are closer, the smaller help cards start sooner, and the panel also closes itself when the window is made small later. The test covers 19 window sizes instead of 15.
 - Tests put right: the list of voice files is now all eleven, the garage trips get the time that spawn protection takes, and the bots of `trickMatch` find no crates in the test of two strikes at once, where one of them now and then fired a confusion or called a strike of its own.

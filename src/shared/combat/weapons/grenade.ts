@@ -3,7 +3,7 @@ import type { Fighter, Projectile } from '../types';
 import type { Weapon } from './weapon';
 import { spend } from './weapon';
 
-export const throwGrenade = (f: Fighter, id: number): Projectile => {
+export const throwGrenade = (f: Pick<Fighter, 'id' | 'kart'>, id: number): Projectile => {
   const { x, y, z, yaw, vx, vz } = f.kart;
   const up = G.throwUp + f.kart.vy;
   const tx = vx + Math.sin(yaw) * G.throwSpeed;

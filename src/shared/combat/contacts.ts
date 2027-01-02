@@ -3,6 +3,7 @@ import { cancelDrift } from '../drift';
 import { meetsKart, RELIEF, sameLevel } from '../relief';
 import { DRIFT, HANDLING, SIM } from '../tuning';
 import { COMBAT } from './config';
+import { cameDownOn } from './lift';
 import { judgeRam, stepRams } from './ram';
 import { passing } from './tow';
 import type { World } from './types';
@@ -18,7 +19,7 @@ export function stepContacts(world: World) {
     let touched = false;
     for (let i = 0; i < fighters.length; i++) for (let j = i + 1; j < fighters.length; j++) {
       const [a, b] = [fighters[i], fighters[j]];
-      if (!a.alive || !b.alive || !sameLevel(a.kart.y, b.kart.y) || passing(a, b)) continue;
+      if (!a.alive || !b.alive || !sameLevel(a.kart.y, b.kart.y) || passing(a, b) || cameDownOn(world, a, b)) continue;
       let nx = b.kart.x - a.kart.x;
       let nz = b.kart.z - a.kart.z;
       const d = Math.hypot(nx, nz);

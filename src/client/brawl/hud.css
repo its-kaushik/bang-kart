@@ -1,6 +1,7 @@
 #hud .brawl [hidden] { display: none; }
 #hud .brawl kbd { display: inline-block; padding: 4px 9px 1px; color: #14172e; font-size: .82em; line-height: 1; }
 /* Below whatever the parcel and Control Uday have put at the top. */
+/* The groups of cards in here are `display: contents`, or every empty one would leave a gap and push the rest down over the warnings. */
 #hud .brawl .cards { position: absolute; left: 50%; top: 66px; transform: translateX(-50%); display: grid; gap: 9px; justify-items: center; }
 #hud:has(.timer:not([hidden])) .brawl .cards, #hud:has(.flip:not([hidden])) .brawl .cards { top: 128px; }
 #hud:has(.flip:not([hidden])):has(.timer:not([hidden])) .brawl .cards { top: 188px; }

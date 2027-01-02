@@ -12,6 +12,8 @@ import { rookieNod } from './drivers/gestures';
 import { Batch, layFlat } from './geometry';
 import { contactPatch } from './textures';
 import { findBody, type BodyId } from './bodies';
+import { Cloth } from './stealth/cloth';
+import type { Veil } from './stealth/veils';
 import { cleanLook, DEFAULT_LOOK, type Flair, type Look } from '../shared/net/looks';
 import { applyPaint, cleanStyle, hexOf, mountHeadgear, mountWheels, PLAIN, type Style } from './cosmetics';
 import { Body, CREAM, DARK, QUARTER, STEEL, YELLOW, glossPaint, mattPaint, mesh, rounded, shared } from './bodies/parts';
@@ -73,6 +75,8 @@ export class KartView {
   private flashed: { mesh: Mesh; material: Material | Material[] }[] = [];
   private flashLeft = 0;
   private flashWait = 0;
+  /** Mr. India's cloth, made the first time it is needed. */
+  private cloth: Cloth | null = null;
   /** Equipped weapon models hang here, above the right rear wheel, and lean with the chassis. */
   readonly mount = new Group();
   static readonly MOUNT = { x: -0.66, y: 1.05, z: -0.42 } as const;
@@ -152,7 +156,7 @@ export class KartView {
   setBody(id?: string) {
     const entry = findBody(id);
     if (entry.id === this.current) return;
-    this.unflash();
+    this.bare();
     this.strip();
     this.body.release();
     this.current = entry.id;
@@ -182,7 +186,7 @@ export class KartView {
       next.paint !== was.paint || next.primary !== was.primary || next.secondary !== was.secondary];
     if (!hat && !tyres && !coat) return;
     // A flash remembers materials, so it has to end before any of them change.
-    this.unflash();
+    this.bare();
     this.worn = next;
     if (hat) this.fitHat();
     if (tyres) this.fitTyres();
@@ -215,8 +219,8 @@ export class KartView {
 
   /** Copies of styled running gear and the finish on the panels, for a knockout. Null where factory parts apply. */
   debris() {
-    // The fatal hit has just turned everything white.
-    this.unflash();
+    // The fatal hit has just turned everything white, and may have found it hidden.
+    this.bare();
     return {
       wheels: this.tyres && this.body.wheels.map(({ pivot, spin }) => ({ at: pivot.position, model: spin.clone() })),
       pads: this.tyres?.pads.map((pad) => ({ at: pad.position, model: pad.clone() })) ?? [],
@@ -226,7 +230,9 @@ export class KartView {
 
   /** Drop the view after release. Geometry, textures, materials and ink are shared. */
   release() {
-    this.unflash();
+    this.bare();
+    this.cloth?.dispose();
+    this.cloth = null;
     this.strip();
     this.hat?.release();
     this.hat = null;
@@ -240,7 +246,7 @@ export class KartView {
   /** Swaps only the seated driver. The kart, its pose and its weapon stay as they are. */
   setDriver(id: string) {
     if (id === this.driverId) return;
-    this.unflash();
+    this.bare();
     // The hat hangs on the old head and may have hidden part of it.
     this.hat?.release();
     this.rider?.release();
@@ -316,8 +322,32 @@ export class KartView {
     this.flashed.length = 0;
   }
 
-  settle(k: KartState) {
+  /** Its own materials again, for whatever is about to change or copy them. */
+  private bare() {
     this.unflash();
+    if (!this.cloth?.on) return;
+    this.cloth.off();
+    this.blob.visible = true;
+  }
+
+  /** Draws the kart under a cloth, as far as that is on. Null takes it off. Call it once per drawn frame, after `update`. */
+  cover(veil: Veil | null, time: number) {
+    if (!veil || veil.on <= 0) {
+      if (this.cloth?.on) this.bare();
+      return;
+    }
+    const cloth = this.cloth ??= new Cloth(), ghost = veil.look === 'ghost', shade = veil.look === 'shade';
+    if (!cloth.on) {
+      this.unflash();
+      cloth.put([this.chassis, this.body.base], this.mount);
+    }
+    cloth.set({ on: veil.on, ghost, shade }, this.root.position.y, time, veil.strength);
+    // Their own shadow still tells the driver how high they are.
+    this.blob.visible = ghost || (!shade && veil.on < 0.5);
+  }
+
+  settle(k: KartState) {
+    this.bare();
     this.roll = this.pitch = this.bump = this.bumpSpeed = this.turn = this.rattle = this.puff = 0;
     this.inflate();
     this.lurch.fill(0);

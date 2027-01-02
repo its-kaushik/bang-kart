@@ -6,20 +6,26 @@ import type { ArenaMap, Spawn } from '../map';
 import { driveKart, sameLevel } from '../relief';
 import { SIM } from '../tuning';
 import { dropTow } from './cable';
+import { endCloak } from './cloak';
 import { COMBAT, PICKUPS, ticks, type WeaponId } from './config';
 import { stepStrikes } from './airstrike';
 import { stepContacts } from './contacts';
 import { isReversed, stepControl } from './control';
 import { clearBurn, clearWeapon, settleDamage } from './damage';
 import { roll as random } from './dice';
+import { driveDoubles, splitAsked, stepFakes, stepSwaps } from './doubles';
 import { stepDodges, watchDodges } from './dodge';
 import { stepBurns, stepFires } from './fire';
 import { stepPads } from './pads';
 import { canCollect, givePrize, isArmed, isOffered, stepOffer } from './paisa';
 import { recovery, settleRewards } from './rewards';
 import { dropParcels, passParcels, stepParcels, type Start } from './parcels';
+import { checkLifts, dropLift, gravityAt } from './lift';
 import { stepMines, stepProjectiles } from './projectiles';
 import { stepFields } from './ruko';
+import { castAsked, driveSlam, stepSlams } from './slam';
+import { checkSplits, dropSplit, settleWasted } from './split';
+import { driveDash, settleDashes, stalled, stepDashes } from './stealth';
 import { createStuntLog, restStunts } from './stunts';
 import { checkTows, isTowed, pullTows, stepFlings, throwAsked } from './tow';
 import type { CombatInput, Fighter, World } from './types';
@@ -29,6 +35,7 @@ export const NO_COMBAT_INPUT: Readonly<CombatInput> = { ...NO_INPUT, fire: false
 
 const ground = (map: ArenaMap) => ({
   arena: {
+    map,
     solids: map.solids,
     cover: [...map.solids.map((s) => (s.kind === 'wall' ? { ...s, height: 100 } : s)), ...(map.overhead ?? []).filter((s) => s.blocks)],
     spawns: map.spawns,
@@ -46,7 +53,7 @@ const ground = (map: ArenaMap) => ({
 /** Moves a world to another map and clears its floor. Fighters stay, and must be placed again. */
 export function changeMap(world: World, map: ArenaMap) {
   Object.assign(world, ground(map));
-  world.projectiles.length = world.mines.length = world.parcels.length = world.strikes.length = world.tows.length = world.fires.length = world.pending.length = world.rewards.length = world.rams.length = world.dodges.length = world.events.length = 0;
+  world.projectiles.length = world.mines.length = world.parcels.length = world.strikes.length = world.tows.length = world.lifts.length = world.splits.length = world.fakes.length = world.wasted.length = world.fires.length = world.pending.length = world.rewards.length = world.rams.length = world.dodges.length = world.events.length = 0;
 }
 
 export function createWorld(map: ArenaMap, seed = 1): World {
@@ -61,6 +68,10 @@ export function createWorld(map: ArenaMap, seed = 1): World {
     parcels: [],
     strikes: [],
     tows: [],
+    lifts: [],
+    splits: [],
+    fakes: [],
+    wasted: [],
     fires: [],
     pending: [],
     rewards: [],
@@ -76,7 +87,7 @@ export function addFighter(world: World, o: FighterOptions): Fighter {
   const f: Fighter = {
     id: world.nextId++, name: o.name, kart: createKart(o.at.x, o.at.z, o.at.yaw, o.at.y), contact: createEvents(),
     hp: COMBAT.maxHp, alive: true, away: false, respawn: 0, manualRespawn: o.manualRespawn ?? false, protection: 0, weapon: null, ammo: 0, cooldown: 0, shield: 0,
-    flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], catches: 0, aim: null, aims: 0, control: null, absorb: null, ruko: null, stack: null, flung: null, towRest: 0, uses: 0, announced: false,
+    flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], catches: 0, aim: null, aims: 0, control: null, absorb: null, ruko: null, stack: null, flung: null, cloak: null, stall: 0, towRest: 0, uses: 0, announced: false,
     burn: 0, burnFrom: 0, trailing: 0, scorched: false, fireHeld: false, fireLost: false, rammedBy: 0, rammedAt: 0, stunts: createStuntLog(), kos: 0, deaths: 0, collects: o.collects ?? true, home: o.home ?? null,
   };
   world.fighters.push(f);
@@ -96,6 +107,9 @@ export function spawnFighter(world: World, f: Fighter, at: Spawn, protection = 0
   // Moved while still alive, it leaves its parcel behind.
   dropParcels(world, f.id);
   dropTow(world, f);
+  dropLift(world, f, 'lost');
+  endCloak(world, f, 'lost');
+  dropSplit(world, f, 'lost');
   // A boost cut short by a knockout or a reset does not carry on in the next life. It takes a fresh press. So does Q.
   const boostLock = Number(f.kart.boosting > 0 || f.kart.boostLock > 0);
   const { autoLevel } = f.kart;
@@ -104,6 +118,7 @@ export function spawnFighter(world: World, f: Fighter, at: Spawn, protection = 0
   clearWeapon(f);
   clearBurn(f);
   f.control = null;
+  f.stall = 0;
   f.hp = COMBAT.maxHp;
   f.alive = true;
   f.away = false;
@@ -193,6 +208,9 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
   world.tick++;
   world.events.length = 0;
   from.clear();
+  checkLifts(world);
+  checkSplits(world);
+  if (authority && world.splits.length) stepSwaps(world, inputs);
   pullTows(world);
 
   for (const f of world.fighters) {
@@ -204,10 +222,10 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
       const tier = driftTier(f.kart);
       const idle = !f.kart.burst;
       const { x, y, z } = f.kart;
-      const input = inputs.get(f.id) ?? NO_COMBAT_INPUT;
+      const input = stalled(f, inputs.get(f.id) ?? NO_COMBAT_INPUT);
       // Only a fresh press can be a dodge.
       const before = authority && input.jump && !f.kart.jumpHeld && world.projectiles.length ? { ...f.kart } : null;
-      driveKart(f.kart, input, world.arena, SIM.dt, f.contact, recovery(f), isReversed(world, f), isTowed(world, f));
+      if (!driveSlam(world, f, input) && !driveDash(world, f, input)) driveKart(f.kart, input, world.arena, SIM.dt, f.contact, recovery(f), isReversed(world, f), isTowed(world, f), gravityAt(world, f));
       if (authority) restStunts(f);
       if (idle && f.kart.burst) world.events.push({ type: 'driftBoost', fighter: f.id, tier });
       const { leap, landed, trick, clean } = f.contact;
@@ -225,8 +243,11 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
       if (authority && (f.manualRespawn ? asked : !f.respawn)) spawnFighter(world, f, chooseSpawn(world, f), COMBAT.protection);
     }
   }
+  if (world.splits.length) driveDoubles(world, from, authority);
   if (authority) passParcels(world, from);
   stepFlings(world, from);
+  stepSlams(world, from);
+  stepDashes(world, from);
   stepContacts(world);
   checkTows(world, authority);
 
@@ -248,11 +269,15 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
     f.fireHeld = held;
   }
   throwAsked(world);
+  castAsked(world);
+  splitAsked(world);
+  settleDashes(world);
   stepFires(world);
   stepBurns(world);
   stepStrikes(world);
   stepFields(world);
   stepProjectiles(world, authority, guess);
+  stepFakes(world, authority);
   stepControl(world, authority ? undefined : guess, authority);
   stepMines(world);
   stepParcels(world);
@@ -260,7 +285,8 @@ export function stepWorld(world: World, inputs: ReadonlyMap<number, CombatInput>
     stepDodges(world);
     settleDamage(world);
     settleRewards(world);
-  } else world.pending.length = world.rewards.length = 0;
+    settleWasted(world);
+  } else world.pending.length = world.rewards.length = world.wasted.length = 0;
   // After damage, so a knockout or reset also ends the flames.
   for (const f of world.fighters) {
     if (f.flaming === f.flameOn) continue;

@@ -31,6 +31,17 @@ import { BrawlAudio } from './brawlAudio';
 import { looseMarks } from '../../shared/combat/airstrike';
 import { readHustle, readHustleNews } from '../hustle/link';
 import { HustleAudio } from './hustleAudio';
+import { groundBelow } from '../../shared/relief';
+import { slamSpot } from '../../shared/combat/slam';
+import { readUtha, readUthaNews } from '../utha/link';
+import { SLAM_FALL } from '../utha/view';
+import { UthaAudio } from './uthaAudio';
+import { asLatch, asStrike, readDecoyNews, withFakeTows, type RulesWorld as DecoyWorld } from '../decoys/link';
+import { isDouble } from '../decoys/view';
+import { readStealth, readStealthNews } from '../stealth/link';
+import { unseen, type StealthView } from '../stealth/view';
+import { DecoyAudio } from './decoyAudio';
+import { HUSHED, StealthAudio } from './stealthAudio';
 import { HISS, RAM_CUES, REWARD_CUE, STRAIN, type RamCueId } from './ramSounds';
 
 /** Bat, horn and flamethrower come with voice lines, so CombatAudio plays them. */
@@ -52,15 +63,18 @@ const ramp = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v
 /** Slight changes of pitch stop repeated sounds from feeling mechanical. */
 const vary = (by = 0.06) => 1 + (Math.random() * 2 - 1) * by;
 
+/** Doubles near enough to be heard one by one. The rest are lost in the noise. */
+const HEARD = 6;
+
 /** A kart without a trail borrows the Afterburner's roar, lower and quieter. */
 const STOCK_THRUST = { key: 'afterburner', gain: 0.7, rate: 0.82 };
 /** A boost starts loud and high, then settles into its loop. It is one sound throughout, so it can never play twice. */
 const KICK = { gain: 0.55, rate: 0.4 };
 
-interface Rig { gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean; ignition: Ignition; drift: DriftWatch; bite: number; heat: HeatWatch; tried: boolean; air: AirWatch; flight: FlightWatch }
+interface Rig { /** Names its loops. Kept through a swap, so that every body goes on sounding as it did. */ voice: number; gear: number; revs: number; load: number; slide: number; scrape: number; shielded: boolean; ignition: Ignition; drift: DriftWatch; bite: number; heat: HeatWatch; tried: boolean; air: AirWatch; flight: FlightWatch }
 /** What someone has equipped, and how hard they are boosting, from 0 to 1. */
 export interface FlairNow { trail: string; elimination: string; boost: number; /** Left out, or null, while the rules have no drift charge. */ drift?: DriftView | null; /** The same for heat. */ heat?: HeatView | null; /** The same for a jump. */ air?: AirView | null }
-interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined; flair(f: Fighter): FlairNow }
+interface Source { body(f: Fighter): string; shown(f: Fighter): KartState; input(f: Fighter): KartInput | undefined; flair(f: Fighter): FlairNow; /** The doubles of Teen Guna Lagaan, dressed up as fighters. See decoys/company.ts. */ doubles?(): readonly Fighter[] }
 
 /** Engines, tyres, collisions, weapons and player feedback. Only listens: it never changes the game. */
 export class GameAudio {
@@ -73,18 +87,40 @@ export class GameAudio {
   private tricks = new TrickAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id), (tag, at) => this.audio.panEffect(tag, at));
   private brawl = new BrawlAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id));
   private hustle = new HustleAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id), undefined, (tag) => this.audio.stopEffect(tag));
+  private utha = new UthaAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id), undefined, (tag) => this.audio.stopEffect(tag));
+  private stealth = new StealthAudio((key, at, shape) => this.audio.effect(key, at, shape), (id, key, shape) => this.audio.stream(id, key, shape), (id) => this.audio.stopStream(id));
+  /** Who is hidden from the player, and whatever hidden is near them. */
+  private hidden: StealthView = { cloaks: [], aim: null, heart: null };
+  private decoys = new DecoyAudio((key, at, shape) => this.audio.effect(key, at, shape), {
+    knockout: (fighter, key, at) => { this.fall(fighter, at, `ko${key}`); this.play('ko_yours'); },
+    hush: (key) => this.audio.stopEffect(`ko${key}`),
+    shoot: (weapon, at) => this.play(FIRE[weapon]!, at, { rate: vary(0.04) }),
+    burst: (weapon, at) => this.play(BLAST[weapon]!, at, { rate: vary(0.05), range: FAR }),
+    pickup: (at) => this.play('crate_pickup', at, { range: 18 }),
+    hurt: () => { if (this.due('confirm', GAP.confirm)) this.play('hit_confirm'); },
+  });
 
   constructor(private audio: AudioManager, private world: World, private me: Fighter, private from: Source) {}
 
   private rig(f: Fighter) {
     let r = this.rigs.get(f.id);
-    if (!r) this.rigs.set(f.id, r = { gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false, ignition: new Ignition(), drift: new DriftWatch(), bite: 0, heat: new HeatWatch(), tried: false, air: new AirWatch(), flight: new FlightWatch() });
+    if (!r) this.rigs.set(f.id, r = { voice: f.id, gear: 0, revs: 0, load: 0, slide: 0, scrape: 0, shielded: false, ignition: new Ignition(), drift: new DriftWatch(), bite: 0, heat: new HeatWatch(), tried: false, air: new AirWatch(), flight: new FlightWatch() });
     return r;
   }
 
   private at(id: number): At {
-    const f = this.world.fighters.find((o) => o.id === id);
+    const f = (isDouble(id) ? this.doubles : this.world.fighters).find((o) => o.id === id);
     return !f || f === this.me ? null : { x: f.kart.x, z: f.kart.z };
+  }
+
+  private get doubles() { return this.from.doubles?.() ?? []; }
+
+  /** Two bodies have changed drivers. Whatever each was sounding like stays with the body. */
+  trade(a: number, b: number) {
+    const [x, y] = [this.rigs.get(a), this.rigs.get(b)];
+    if (!x || !y) return;
+    this.rigs.set(a, y);
+    this.rigs.set(b, x);
   }
 
   /** Match an existing contact point to the visible prop, allowing for rounding.
@@ -109,8 +145,8 @@ export class GameAudio {
   }
 
   /** One of the drift and pad sounds. Every one goes through the usual volume, distance and limits. */
-  cue(id: DriftCueId, at: At = null, most = Infinity) {
-    for (const { key, gain, rate, range } of DRIFT_CUES[id]) this.play(key, at, { gain, rate: rate * vary(0.015), range: Math.min(most, range ?? 45) });
+  cue(id: DriftCueId, at: At = null, most = Infinity, loudness = 1) {
+    for (const { key, gain, rate, range } of DRIFT_CUES[id]) this.play(key, at, { gain: gain * loudness, rate: rate * vary(0.015), range: Math.min(most, range ?? 45) });
   }
 
   /** One of the ram, reward and heat sounds, through the same volume, distance and limits. */
@@ -131,11 +167,11 @@ export class GameAudio {
   }
 
   /** The rocket lighting and running out in the air, and the rush of a roll. */
-  private aloft(f: Fighter, r: Rig, air: AirView | null, dt: number, silent: boolean, at: At) {
-    const id = `kart${f.id}`, mine = f === this.me, far = mine ? 1 : FLIGHT_RIVAL.gain;
+  private aloft(f: Fighter, r: Rig, air: AirView | null, dt: number, silent: boolean, at: At, faint = false) {
+    const id = `kart${r.voice}`, mine = f === this.me, far = mine ? 1 : FLIGHT_RIVAL.gain * (faint ? HUSHED.exhaust : 1);
     // Steps on through a pause as well, so that resuming brings no old news.
     for (const cue of r.flight.step(dt, air)) {
-      if (silent || cue.kind === 'trick') continue;
+      if (silent || faint || cue.kind === 'trick') continue;
       // Only the driver needs to know that it ran out.
       if (cue.kind === 'dry' ? mine : mine || this.due('flight ignite', GAP.flight)) this.flightCue(cue.kind, at);
     }
@@ -163,15 +199,15 @@ export class GameAudio {
   }
 
   /** Jumps and landings, once each. Rivals who jump together make one sound, not a volley. */
-  private leap(f: Fighter, r: Rig, air: AirView | null, dt: number, silent: boolean, at: At) {
+  private leap(f: Fighter, r: Rig, air: AirView | null, dt: number, silent: boolean, at: At, faint = false) {
     // Steps on through a pause as well, so that resuming brings no old news.
     const cue = r.air.step(dt, air);
     if (!cue || silent) return;
     const force = cue.kind === 'land' ? landingForce(cue.fall) : 1;
     if (cue.kind === 'land' && force < LANDS.silent) return;
     if (f !== this.me && !this.due(`air ${cue.kind}`, GAP.air)) return;
-    if (cue.kind === 'land') this.airCue(force < LANDS.heavy ? 'landLight' : 'landHeavy', at, 0.35 + 0.65 * force);
-    else this.airCue(cue.kind === 'flip' ? FLIP_CUE[cue.flip] : cue.kind, at);
+    if (cue.kind === 'land') this.airCue(force < LANDS.heavy ? 'landLight' : 'landHeavy', at, (0.35 + 0.65 * force) * (cue.fall > SLAM_FALL ? 0.4 : 1) * (faint ? HUSHED.landing : 1));
+    else this.airCue(cue.kind === 'flip' ? FLIP_CUE[cue.flip] : cue.kind, at, faint ? HUSHED.landing : 1);
   }
 
   /** Two karts rammed. It replaces the ordinary bump of the same two, so call it before `tick`. */
@@ -213,7 +249,7 @@ export class GameAudio {
     // First, because a ram stands in for the bump of the same contact.
     for (const e of this.world.events) if (e.type === 'ram') this.ram(e);
     for (const e of this.world.events) this.hear(e);
-    for (const f of this.world.fighters) {
+    for (const f of [...this.world.fighters, ...this.doubles]) {
       const r = this.rig(f);
       const { impact, scrape } = f.contact;
       if (f.alive && impact > WALL.soft && this.due(`wall${f.id}`, GAP.wall)) {
@@ -227,7 +263,7 @@ export class GameAudio {
       }
       r.scrape = Math.max(r.scrape * 0.86, f.alive && impact > 0 ? ramp(scrape, 2, 14) : 0);
       const shielded = f.alive && f.shield > 0;
-      if (r.shielded && !shielded && f.alive) this.play('shield_off', this.at(f.id));
+      if (r.shielded && !shielded && f.alive && !this.unheard(f.id)) this.play('shield_off', this.at(f.id));
       r.shielded = shielded;
     }
   }
@@ -243,6 +279,16 @@ export class GameAudio {
     if (brawl) this.brawl.play(brawl, (id) => this.at(id));
     const hustle = readHustleNews(e);
     if (hustle) this.hustle.play(hustle, (id) => this.at(id));
+    const utha = readUthaNews(e);
+    if (utha) this.utha.play(utha, (id) => this.at(id));
+    const stealth = readStealthNews(e, (id) => this.world.fighters.find((f) => f.id === id)?.kart ?? null);
+    if (stealth) this.stealth.play(stealth, (id) => this.at(id));
+    const decoy = readDecoyNews(e);
+    if (decoy) this.decoys.play(decoy, me);
+    const latch = decoy && asLatch(decoy);
+    if (latch) this.brawl.play(latch, (id) => this.at(id));
+    const strike = decoy && asStrike(decoy);
+    if (strike) this.stealth.play(strike, (id) => this.at(id));
     switch (e.type) {
       case 'pickup': this.play('crate_pickup', this.at(e.fighter), { range: 18 }); break;
       case 'padTaken': this.padTaken(this.world.pads[e.pad].kind, e.fighter); break;
@@ -282,7 +328,7 @@ export class GameAudio {
       case 'blocked': if (this.due(`blocked${e.target}`, GAP.blocked)) this.play('shield_block', this.at(e.target), { rate: vary() }); break;
       case 'ko':
         this.knockout(e.target);
-        if (e.attacker === me && e.target !== me) this.play('ko_yours');
+        if (e.attacker === me && e.target !== me) { this.decoys.realKo(); this.play('ko_yours'); }
         break;
       case 'respawn':
         this.audio.stopEffect(`ko${e.fighter}`);
@@ -300,12 +346,15 @@ export class GameAudio {
 
   /** The equipped effect brings its own sound. The usual crash stays only where the usual blast does. */
   private knockout(id: number) {
+    this.fall(id, this.at(id), `ko${id}`);
+  }
+
+  private fall(id: number, at: At, tag: string) {
     const f = this.world.fighters.find((o) => o.id === id);
     const style = f ? this.from.flair(f).elimination : '';
-    const at = this.at(id);
     if (!isElimination(style)) return this.play('ko', at, { range: FAR });
     // Several of one kind at the same moment sound once, rather than as one very loud copy.
-    if (this.due(`flair ${style}`, GAP.flair) || f === this.me) this.play(style, at, { range: FAR, tag: `ko${id}` });
+    if (this.due(`flair ${style}`, GAP.flair) || at === null) this.play(style, at, { range: FAR, tag });
     if (KEEPS[style].blast) this.play('ko', at, { range: FAR });
   }
 
@@ -323,6 +372,10 @@ export class GameAudio {
     this.tricks.silence();
     this.brawl.silence();
     this.hustle.silence();
+    this.utha.silence();
+    this.stealth.silence();
+    this.decoys.silence();
+    this.hidden = { cloaks: [], aim: null, heart: null };
     this.stopEngine('preview');
     this.rigs.clear();
     this.rockets.clear();
@@ -331,26 +384,43 @@ export class GameAudio {
   }
 
   private stop(id: number) {
-    this.stopEngine(`kart${id}`);
-    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail', 'charge', 'roar', 'shudder', 'hiss', 'jet', 'whirl']) this.audio.stopStream(`kart${id}.${part}`);
-    this.audio.stopEffect(`ko${id}`);
+    const voice = this.rigs.get(id)?.voice ?? id;
+    this.stopEngine(`kart${voice}`);
+    for (const part of ['scrub', 'skid', 'scrape', 'brake', 'reverse', 'shield', 'trail', 'charge', 'roar', 'shudder', 'hiss', 'jet', 'whirl']) this.audio.stopStream(`kart${voice}.${part}`);
+    // A mock knockout outlives its double, for as long as it is believed.
+    if (!isDouble(id)) this.audio.stopEffect(`ko${id}`);
   }
+
+  /** Hidden from the player: no engine, and nothing else that tells who or where it is. */
+  private unheard(id: number) { return unseen(this.hidden, id, this.me.id); }
 
   /** Call once per drawn frame, after the listener has moved. */
   frame(dt: number, paused: boolean) {
     this.showOff(dt);
     // Someone may have left the match.
-    for (const id of this.rigs.keys()) if (!this.world.fighters.some((f) => f.id === id)) {
+    const doubles = this.doubles;
+    for (const id of this.rigs.keys()) if (!this.world.fighters.some((f) => f.id === id) && !doubles.some((f) => f.id === id)) {
       this.stop(id);
       this.rigs.delete(id);
     }
+    this.hidden = readStealth(this.world, this.me.id);
     for (const f of this.world.fighters) this.kart(f, dt, paused || !f.alive);
+    if (doubles.length) {
+      // The nearest are heard like any kart. With all of them on, eight splits would be one roar.
+      const { x, z } = this.me.kart, far = (f: Fighter) => (f.kart.x - x) ** 2 + (f.kart.z - z) ** 2;
+      const near = doubles.length > HEARD ? [...doubles].sort((a, b) => far(a) - far(b)).slice(0, HEARD) : doubles;
+      for (const f of doubles) this.kart(f, dt, paused || !near.includes(f));
+    }
+    this.stealth.frame(dt, this.hidden, this.me.id, paused, (id) => this.at(id));
+    this.decoys.frame(dt, paused);
     this.flights(paused);
     this.meme.frame(readMeme(this.world), this.me.id, paused, (id) => this.at(id));
     this.tricks.frame(readTricks(this.world, this.me), this.me.id, paused, dt);
     this.tricks.aim(readAim(this.me));
-    this.brawl.frame(readBrawl(this.world, this.me), this.me.id, paused, (id) => this.at(id));
+    this.brawl.frame(withFakeTows(readBrawl(this.world, this.me), this.world as DecoyWorld), this.me.id, paused, (id) => this.at(id));
     this.hustle.frame(readHustle(this.world, looseMarks(this.world)), paused, (id) => this.at(id));
+    const { x, y, z } = this.me.kart;
+    this.utha.frame(readUtha(this.world, this.me.id, () => slamSpot(this.world.arena, this.me.kart)), this.me.id, paused, (id) => this.at(id), y - groundBelow(this.world.arena, x, y, z));
     if (!this.me.alive || this.me.hp > LOW_HP) {
       this.warnedLow = false;
     } else if (!paused && !this.warnedLow && this.me.hp > 0) {
@@ -384,6 +454,7 @@ export class GameAudio {
     const mine = f === this.me;
     const at: At = mine ? null : this.from.shown(f);
     const on = silent ? 0 : 1;
+    const faint = !mine && this.unheard(f.id), sliding = faint ? HUSHED.drift : 1;
 
     const { eager, gears } = ENGINES[body];
     // A respawn or a new kart starts again in first.
@@ -393,9 +464,9 @@ export class GameAudio {
     const reversing = speed < -0.3;
     const pulling = !silent && ((throttle && !brake) || (brake && reversing));
     r.load += (Number(pulling) - r.load) * (1 - Math.exp(-dt * 14));
-    this.engine(`kart${f.id}`, body, r.revs, r.load, on * (mine ? 1 : 0.7), at);
+    const id = `kart${r.voice}`;
+    this.engine(id, body, r.revs, r.load, on * (faint ? HUSHED.engine : mine ? 1 : 0.7), at);
 
-    const id = `kart${f.id}`;
     // The rear tyres start to scrub before the visible skid marks at 3.6 m/s.
     // Crossfade to the higher squeal as grip breaks and ease out as the kart straightens.
     const lateral = sideSpeed(f.kart);
@@ -408,27 +479,27 @@ export class GameAudio {
     const angle = ramp(r.slide, 0.24, 0.95) * Math.PI / 2;
     const localPan = -0.35 * Math.tanh(lateral / 5);
     const { trail, boost, drift = null, heat = null, air = null } = this.from.flair(f);
-    this.leap(f, r, air, dt, silent, at);
-    this.aloft(f, r, air, dt, silent, at);
+    this.leap(f, r, air, dt, silent, at, faint);
+    this.aloft(f, r, air, dt, silent, at, faint);
     // Steps on through a pause as well, so that resuming brings no old news.
     const news = r.drift.step(dt, drift);
     r.bite = news?.kind === 'start' ? 1 : Math.max(0, r.bite - dt / BITE.seconds);
-    if (news && news.kind !== 'start' && !silent) this.cue(`${news.kind === 'tier' ? 'charge' : 'release'}${news.tier as 1 | 2 | 3}`, at, mine ? Infinity : RIVAL_RANGE);
+    if (news && news.kind !== 'start' && !silent) this.cue(`${news.kind === 'tier' ? 'charge' : 'release'}${news.tier as 1 | 2 | 3}`, at, mine ? Infinity : RIVAL_RANGE, sliding);
     const rate = 0.91 + 0.1 * ramp(Math.hypot(speed, slip), 3, H.topSpeed) + 0.08 * r.slide + BITE.rate * r.bite;
     const bite = 1 + BITE.gain * r.bite;
-    this.audio.stream(`${id}.scrub`, 'scrub', { gain: Math.sqrt(r.slide) * Math.cos(angle) * bite, rate, localPan, at });
-    this.audio.stream(`${id}.skid`, 'skid', { gain: r.slide * Math.sin(angle) * bite, rate, localPan, at });
+    this.audio.stream(`${id}.scrub`, 'scrub', { gain: sliding * Math.sqrt(r.slide) * Math.cos(angle) * bite, rate, localPan, at });
+    this.audio.stream(`${id}.skid`, 'skid', { gain: sliding * r.slide * Math.sin(angle) * bite, rate, localPan, at });
     const charge: Tier = drift?.sliding ? drift.tier : 0;
-    this.audio.stream(`${id}.charge`, CHARGE_HUM.key, { gain: on * CHARGE_HUM.gain[charge] * (mine ? 1 : 0.6), rate: CHARGE_HUM.rate[charge], at });
+    this.audio.stream(`${id}.charge`, CHARGE_HUM.key, { gain: on * sliding * CHARGE_HUM.gain[charge] * (mine ? 1 : 0.6), rate: CHARGE_HUM.rate[charge], at });
     this.audio.stream(`${id}.scrape`, 'scrape', { gain: on * r.scrape, rate: 0.9 + 0.2 * r.scrape, at });
-    this.audio.stream(`${id}.brake`, 'brake', { gain: on * (brake && speed > 1 && !flying ? ramp(speed, 1, 14) : 0), rate: 0.9 + 0.16 * ramp(speed, 0, 22), at });
-    this.audio.stream(`${id}.reverse`, 'reverse', { gain: on * (reversing ? ramp(-speed, 0.3, 3) : 0), rate: 0.89 + 0.23 * ramp(-speed, 0, H.reverseSpeed), at, bus: 'engine' });
+    this.audio.stream(`${id}.brake`, 'brake', { gain: on * sliding * (brake && speed > 1 && !flying ? ramp(speed, 1, 14) : 0), rate: 0.9 + 0.16 * ramp(speed, 0, 22), at });
+    this.audio.stream(`${id}.reverse`, 'reverse', { gain: on * (reversing && !faint ? ramp(-speed, 0.3, 3) : 0), rate: 0.89 + 0.23 * ramp(-speed, 0, H.reverseSpeed), at, bus: 'engine' });
     const thrust = isTrail(trail) ? { key: trail, gain: 1, rate: 1 } : STOCK_THRUST;
     // Follows the boost itself rather than the pause, so resuming does not sound like a new one.
     r.ignition.step(dt, boost);
     const kick = r.ignition.level * RELEASE_KICK[drift?.burst ?? 0];
-    this.audio.stream(`${id}.trail`, thrust.key, { gain: on * boost * thrust.gain * (1 + KICK.gain * kick), rate: thrust.rate * (1 + KICK.rate * kick * kick + STRAIN.trail * this.strain(f, r, heat, !!input?.boost, dt, silent, at)), at });
-    this.audio.stream(`${id}.shield`, 'shield_hum', { gain: on * Number(f.shield > 0), at });
+    this.audio.stream(`${id}.trail`, thrust.key, { gain: on * (faint ? HUSHED.exhaust : 1) * boost * thrust.gain * (1 + KICK.gain * kick), rate: thrust.rate * (1 + KICK.rate * kick * kick + STRAIN.trail * this.strain(f, r, heat, !!input?.boost, dt, silent || faint, at)), at });
+    this.audio.stream(`${id}.shield`, 'shield_hum', { gain: on * Number(f.shield > 0 && !faint), at });
     if (mine) {
       const fast = ramp(Math.abs(speed), 7, H.topSpeed);
       this.audio.stream('wind', 'wind', { gain: on * Math.min(1, fast ** 1.5 + (flying ? (AIR_WIND + FLIGHT_WIND * (air?.flight?.thrust ?? 0)) * ramp(air?.above ?? 0, 0.3, 1.5) : 0)), rate: 0.91 + 0.18 * fast, bus: 'engine' });
@@ -437,7 +508,7 @@ export class GameAudio {
 
   /** Emergency thrust, overheating and the way back. Returns how strained the engine is, from 0 to 1. */
   private strain(f: Fighter, r: Rig, heat: HeatView | null, boost: boolean, dt: number, silent: boolean, at: At) {
-    const id = `kart${f.id}`, mine = f === this.me, locked = !!heat && heat.lock > 0;
+    const id = `kart${r.voice}`, mine = f === this.me, locked = !!heat && heat.lock > 0;
     // Steps on through a pause as well, so that resuming brings no old news.
     const cue = r.heat.step(dt, heat);
     if (cue && !silent) {
@@ -460,7 +531,7 @@ export class GameAudio {
 
   private flights(paused: boolean) {
     const flying = new Set<number>();
-    for (const p of paused ? [] : this.world.projectiles) {
+    for (const p of paused ? [] : [...this.world.projectiles, ...((this.world as DecoyWorld).fakes ?? [])]) {
       if (p.kind !== 'rocket' || !this.world.fighters.some((f) => f.id === p.owner && f.alive)) continue;
       flying.add(p.id);
       this.audio.stream(`rocket${p.id}`, 'rocket_fly', { gain: 1, at: p });

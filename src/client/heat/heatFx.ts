@@ -5,6 +5,7 @@ import type { FlairKit, PoolId } from '../flair/kit';
 import { KartRig, type RigPose } from '../kartRig';
 import type { HeatView } from './view';
 import { HeatWatch } from './watch';
+import { trade } from '../trade';
 
 const POOLS: PoolId[] = ['ember', 'lick', 'shock', 'steam', 'waft', 'pow', 'chip', 'twinkle'];
 const GLOW = [new Color(0x7a1408), new Color(0xe8300c), new Color(0xff8a1c), new Color(0xfff0b8)];
@@ -136,6 +137,9 @@ export class HeatFx {
       }
     }
   }
+
+  /** These two bodies have changed drivers, and keep what is theirs. */
+  trade(a: number, b: number) { trade(this.rigs, a, b); }
 
   /** Takes a kart's effects away at once, for a respawn or when it leaves. */
   drop(id: number) {

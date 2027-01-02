@@ -8,6 +8,7 @@ import { AXIS, PIVOT, type AirPose } from './pose';
 import { rideOf } from './ride';
 import { landingForce, type AirView, type Flip } from './view';
 import type { AirCue } from './watch';
+import { trade } from '../trade';
 
 const POOLS: PoolId[] = ['smoke', 'grit', 'ember', 'chip', 'shock', 'pow', 'gust'];
 const DUST = [0xf6ecd8, 0xe2d3b8, 0xd2bf9f], WASH = [0xe2fbff, 0xb5eef7], GRIT = [0x6d6258, 0x4f4943, 0x8b7d6c];
@@ -149,6 +150,9 @@ export class AirFx {
       rig.add('chip', o);
     });
   }
+
+  /** These two bodies have changed drivers, and keep what is theirs. */
+  trade(a: number, b: number) { trade(this.rigs, a, b); }
 
   /** Takes a kart's effects away at once, for a respawn or when it leaves. */
   drop(id: number) {

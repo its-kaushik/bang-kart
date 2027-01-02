@@ -1,8 +1,9 @@
 import { hug } from '../../relief';
+import { bodies } from '../bodies';
 import { COMBAT, MACHINE_GUN as M, ticks } from '../config';
 import { hurt } from '../damage';
 import { inBody, sweepCircle, sweepCover } from '../sweep';
-import type { Arena, Fighter } from '../types';
+import type { Arena, Body } from '../types';
 import type { Weapon } from './weapon';
 import { hit, spend } from './weapon';
 
@@ -41,8 +42,8 @@ export const machineGun: Weapon = {
     // Rounds land on the tick they are fired, so they cannot skip past anything.
     let hitKind: 'kart' | 'solid' | 'none' = path.solid ? 'solid' : 'none';
     let t = hit.t;
-    let target: Fighter | null = null;
-    for (const other of world.fighters) {
+    let target: Body | null = null;
+    for (const other of bodies(world, f.id)) {
       if (other === f || !other.alive) continue;
       const at = sweepCircle(x - other.kart.x, z - other.kart.z, ex, ez, COMBAT.hitRadius);
       if (at < 0 || at >= t || !inBody(heightAt(at), other.kart.y)) continue;

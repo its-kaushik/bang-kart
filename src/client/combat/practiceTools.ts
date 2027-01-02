@@ -12,6 +12,10 @@ import { equip, NO_COMBAT_INPUT, spawnFighter } from '../../shared/combat/world'
 import { SIM } from '../../shared/tuning';
 import type { Cue, Cues } from './cues';
 import { HUSTLE_HELP } from '../hustle/practice';
+import { DECOY_HELP } from '../decoys/practice';
+import { STEALTH_HELP } from '../stealth/practice';
+import { UTHA_HELP } from '../utha/practice';
+import type { Double } from '../net/matchHud';
 import { PRACTICE_MATCH, PracticeMatch } from './practiceMatch';
 
 /** For items that need more than one press to understand. */
@@ -23,6 +27,9 @@ const HELP: Partial<Record<WeaponId, string>> = {
   tow: 'Space hooks a rival. Swing them, then Space again to fling',
   maaro: 'Space, get hit, then tap Space to burst or hold it to aim',
   ...HUSTLE_HELP,
+  ...UTHA_HELP,
+  ...STEALTH_HELP,
+  ...DECOY_HELP,
 };
 
 interface Setup {
@@ -39,6 +46,10 @@ interface Setup {
   moved(): void;
   shown(f: Fighter): KartState;
   camera: PerspectiveCamera;
+  /** Hidden from the player: no name over it. */
+  unseen(id: number): boolean;
+  /** Everything else that has to carry a rival's name. */
+  doubles(): readonly Double[];
   shout(text: string): void;
   sound(id: string): void;
 }
@@ -69,7 +80,7 @@ export class PracticeTools {
 
   constructor(private s: Setup) {
     this.match = new PracticeMatch({
-      world: s.world, player: s.player, rivals: s.dummies.map((d) => d.fighter), shown: s.shown, camera: s.camera, shout: s.shout, sound: s.sound,
+      world: s.world, player: s.player, rivals: s.dummies.map((d) => d.fighter), shown: s.shown, camera: s.camera, unseen: s.unseen, doubles: s.doubles, shout: s.shout, sound: s.sound,
       rematch: () => this.again(), harder: () => this.nextLevel(), leave: () => this.usual(),
     });
     this.panel.id = 'practice';
@@ -223,7 +234,7 @@ export class PracticeTools {
       const { world, player, dummies, moved } = this.s;
       spawnFighter(world, player, world.arena.spawns[0], COMBAT.protection);
       // Nothing left lying about from before.
-      world.projectiles.length = world.mines.length = world.fires.length = 0;
+      world.projectiles.length = world.mines.length = world.fires.length = world.splits.length = world.fakes.length = 0;
       this.sparring = new Sparring(world, player, dummies, level);
       this.match.start();
       this.panel.classList.add('closed');

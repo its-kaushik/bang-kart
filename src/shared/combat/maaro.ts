@@ -1,6 +1,7 @@
 import { noseOf } from '../flight';
 import { floorAt, hug, inRamp } from '../relief';
 import { SIM } from '../tuning';
+import { bodies } from './bodies';
 import { COMBAT, MAARO as M, ROCKET, ticks } from './config';
 import { allied, hurt, push } from './damage';
 import { createHit, exposed, sweepCover } from './sweep';
@@ -50,7 +51,7 @@ export function blastPath(world: World, f: Fighter): Beam {
     y += ey * share;
     z += ez * share;
     let nearest = Infinity;
-    for (const o of world.fighters) {
+    for (const o of bodies(world, f.id)) {
       if (o === f || !o.alive || allied(world, o, f.id)) continue;
       const [dx, dy, dz] = [o.kart.x - x, o.kart.y - y, o.kart.z - z];
       // Only what this piece has just reached, so that the nearest is found first and nobody beyond the end.
@@ -83,7 +84,7 @@ export function letGo(world: World, f: Fighter, aimed: boolean, auto: boolean) {
   if (aimed) {
     const beam = blastPath(world, f);
     world.events.push({ ...say, mode: 'blast', ...beam });
-    const o = world.fighters.find((p) => p.id === beam.target);
+    const o = bodies(world, f.id).find((p) => p.id === beam.target);
     if (!o) return;
     hurt(world, o, f.id, 'maaro', Math.min(M.blast.most, charge * M.blast.share), x, z);
     push(o, Math.sin(f.kart.yaw), Math.cos(f.kart.yaw), M.blast.shove * full);

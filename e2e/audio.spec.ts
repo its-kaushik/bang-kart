@@ -37,7 +37,7 @@ const quiet = (page: Page) => expect.poll(async () => (await stats(page)).sounds
 
 test('loads only current items, and waits silently for the first key', async ({ page }) => {
   await open(page);
-  expect(requests.filter((r) => !r.startsWith('game/')).sort()).toEqual(['absorb', 'chappal', 'control', 'double', 'freeze', 'gully_cricket', 'jaldi_hato', 'mkb_aag', 'parcel', 'strike', 'tow'].map((n) => `vo_original/${n}.wav`));
+  expect(requests.filter((r) => !r.startsWith('game/')).sort()).toEqual(['absorb', 'chappal', 'control', 'decoy', 'double', 'freeze', 'gully_cricket', 'invisible', 'jaldi_hato', 'lift', 'mkb_aag', 'parcel', 'strike', 'tow'].map((n) => `vo_original/${n}.wav`));
   expect(new Set(requests).size).toBe(requests.length);
   await page.evaluate(() => kartDev.audio.effect('horn'));
   expect(await stats(page)).toMatchObject({ context: 'waiting for a key or click', sounds: 0 });

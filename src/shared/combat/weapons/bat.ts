@@ -1,11 +1,12 @@
 import { wrapAngle } from '../../math';
 import { sameLevel } from '../../relief';
 import { SIM } from '../../tuning';
+import { bodies } from '../bodies';
 import { AIRSTRIKE, BAT as B, COMBAT, ticks } from '../config';
 import { push } from '../damage';
 import { canRedirect, hasId, redirect } from '../deflect';
 import { clearLine, exposed, sweepCircle, sweepCover } from '../sweep';
-import type { Fighter, Projectile, World } from '../types';
+import type { Body, Fighter, Projectile, World } from '../types';
 import type { Weapon } from './weapon';
 import { announce, hit, useUp } from './weapon';
 
@@ -66,7 +67,7 @@ function returnShot(world: World, f: Fighter, p: Projectile) {
   world.events.push({ type: 'batHit', fighter: f.id, target: p.kind, ...(hasId(p) && { shot: p.id }), perfect, late: late / SIM.tickRate, x, y, z });
 }
 
-function knockKart(world: World, f: Fighter, other: Fighter) {
+function knockKart(world: World, f: Fighter, other: Body) {
   const k = f.kart;
   const dx = other.kart.x - k.x;
   const dz = other.kart.z - k.z;
@@ -104,7 +105,7 @@ export const bat: Weapon = {
       for (const p of world.projectiles) if (!f.struck.includes(p.id)) returnShot(world, f, p);
       // Karts are struck once the bat has come round to the front.
       if (f.swing > CENTRE - PERFECT) {
-        for (const other of world.fighters) {
+        for (const other of bodies(world, f.id)) {
           if (other !== f && other.alive && !f.struck.includes(other.id)) knockKart(world, f, other);
         }
       }

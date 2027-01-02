@@ -310,8 +310,8 @@ it('a fight carries on identically from a copy taken mid-drift and mid-boost', (
   }
 });
 
-// Holding fire only aims an airstrike. See airstrike.test.ts.
-it.each(WEAPON_IDS.filter((id) => id !== 'airstrike').map((id) => [id]))('%s fires on the same ticks in a drift and a free boost as in plain driving, and spoils neither', (id) => {
+// Holding fire only aims an airstrike. See airstrike.test.ts. Utha takes its own kart off the ground, which ends a drift.
+it.each(WEAPON_IDS.filter((id) => id !== 'airstrike' && id !== 'utha').map((id) => [id]))('%s fires on the same ticks in a drift and a free boost as in plain driving, and spoils neither', (id) => {
   const shoot = (slide: boolean) => {
     const w = field();
     const a = join(w, 0, 0);
@@ -325,4 +325,44 @@ it.each(WEAPON_IDS.filter((id) => id !== 'airstrike').map((id) => [id]))('%s fir
   expect(slid.uses).toEqual(plain.uses);
   expect(of(slid.log, 'driftBoost')).toMatchObject([{ tier: 2 }]);
   expect(slid.a.kart.fuel).toBe(100);
+});
+
+describe('Utha, which the test above leaves out', () => {
+  /** Called on tick 40 of the same drive, and again as a slam on tick 80. */
+  const drive = (slide: boolean) => {
+    const w = field(), a = join(w, 0, 0);
+    a.kart.vz = 22;
+    equip(a, 'utha');
+    const log = run(w, 170, a, (t) => ({ ...(slide && t < 100 ? SLIDE : GO), fire: (t >= 40 && t < 50) || (t >= 80 && t < 90) }));
+    return { a, log, uses: log.filter((e) => ['fire', 'activate', 'slamLock'].includes(e.type)).map((e) => [e.type, e.tick]) };
+  };
+
+  it('is called and slams on the same ticks out of a drift, which ends unpaid and costs nothing', () => {
+    const [plain, slid] = [drive(false), drive(true)];
+    expect(plain.uses.map(([type]) => type).sort()).toEqual(['activate', 'fire', 'slamLock']);
+    expect(slid.uses).toEqual(plain.uses);
+    expect(of(slid.log, 'slamImpact')).toHaveLength(1);
+    expect(of(slid.log, 'driftBoost')).toHaveLength(0);
+    expect(slid.a.kart.fuel).toBe(100);
+  });
+
+  it('leaves a free boost its own clock, pays no second one, and a slam ends it', () => {
+    const { w, a } = charged(100);
+    const log = run(w, 2, a, GO);
+    expect(of(log, 'driftBoost')).toHaveLength(1);
+    equip(a, 'utha');
+    a.fireHeld = false;
+    const left = a.kart.burst;
+    log.push(...run(w, 1, a, { ...GO, fire: true }));
+    expect([a.kart.air > 0, a.kart.burst]).toEqual([true, left - 1]);
+    log.push(...run(w, 10, a, GO));
+    // In the air it has nothing to push with, and its clock goes on.
+    expect([a.kart.burst, a.kart.boosting]).toEqual([left - 11, 0]);
+    log.push(...run(w, 1, a, { ...GO, fire: true }));
+    expect(of(log, 'slamLock')).toHaveLength(1);
+    expect(a.kart.burst).toBe(0);
+    log.push(...run(w, 60, a, GO));
+    expect(of(log, 'driftBoost')).toHaveLength(1);
+    expect(a.kart.fuel).toBe(100);
+  });
 });

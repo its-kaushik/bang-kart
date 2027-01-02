@@ -1,4 +1,5 @@
 import { TOW as T } from '../config';
+import { mockTowOf, popDouble } from '../split';
 import { askFling, fireHook, hookOf, towOf } from '../tow';
 import type { Weapon } from './weapon';
 import { announce, useUp } from './weapon';
@@ -15,6 +16,14 @@ export const tow: Weapon = {
     if (!f.ammo) {
       if (on) {
         if (fresh) askFling(on.tow);
+        return;
+      }
+      const mock = mockTowOf(world, f);
+      if (mock) {
+        // Thrown, it comes apart. It only looks like a throw.
+        if (!fresh || !authority) return;
+        popDouble(world, mock, f.id, 'tow', 'tow');
+        useUp(world, f);
       // Missed, or gone in some other way. A browser waits to be told, or a catch would look like a miss.
       } else if (authority && !hookOf(world, f)) useUp(world, f);
       return;

@@ -64,7 +64,7 @@ test('the gauge tells used-up thrust from an empty tank, and stays clear of the 
       const gauge = document.querySelector('#hud .air')!, parts = [...gauge.querySelectorAll<HTMLElement>(':scope > .on')].map((e) => e.getBoundingClientRect()), out: string[] = [];
       for (const a of parts) {
         if (a.bottom > innerHeight || a.left < 0 || a.right > innerWidth) out.push('leaves the screen');
-        for (const e of document.querySelectorAll<HTMLElement>('#hud > *:not(.edge):not(.hits):not(.air), #practice')) {
+        for (const e of document.querySelectorAll<HTMLElement>('#hud > *:not(.edge):not(.hits):not(.air):not(.decoys-over), #hud .decoys-over > *, #practice')) {
           const b = e.getBoundingClientRect();
           if (!b.width || !b.height || getComputedStyle(e).visibility === 'hidden') continue;
           if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(e.id || e.className);

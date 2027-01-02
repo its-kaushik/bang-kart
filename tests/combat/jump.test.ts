@@ -4,12 +4,16 @@ import type { WeaponId } from '../../src/shared/combat/config';
 import type { CombatInput, Fighter, World } from '../../src/shared/combat/types';
 import { addFighter, createWorld, equip, NO_COMBAT_INPUT, spawnFighter, stepWorld } from '../../src/shared/combat/world';
 import { ITEM_IDS } from '../../src/shared/combat/weapons';
+import { liftOf } from '../../src/shared/combat/lift';
+import { AIR_THRUST, flightCeiling } from '../../src/shared/flight';
 import { MAPS } from '../../src/shared/maps';
 import { bay, put } from '../bellshotHelp';
 import { box, field, FIRE, join, of, run, tap } from './helpers';
 
 const Q: CombatInput = { ...NO_COMBAT_INPUT, jump: true };
 const D = BAY.deck;
+/** Highest that jumps alone get anyone: on Depot 07 two of them, 3 m, off a container of 2.6 m. The rocket and Utha go higher, up to `flightCeiling`. */
+const JUMPED = (map: (typeof MAPS)[number]) => (map.relief ? D.top + 4.5 : 5.7);
 /** Holds a kart at a height, as if caught at that moment of a jump. */
 const hang = (f: Fighter, y: number) => Object.assign(f.kart, { y, vy: 22 / 120, air: 1 });
 const mine = (w: World, owner: Fighter, x: number, z: number, y = 0) =>
@@ -239,17 +243,53 @@ it.each(MAPS)('$name: eight karts jumping, flipping and firing everything stay i
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const all = map.spawns.slice(0, 8).map((at, i) => addFighter(w, { name: `p${i}`, at }));
   const inputs = new Map<number, CombatInput>();
+  /** Lifted by an Utha, or under rocket power in the air, since their wheels last touched the ground. */
+  const helped = new Set<number>();
   for (let t = 0; t < 3600; t++) {
     for (const f of all) {
+      if (liftOf(w, f)) helped.add(f.id);
       if ((t + f.id * 3) % 12 === 0) inputs.set(f.id, { throttle: rand() < 0.9, brake: false, steer: Math.floor(rand() * 3) - 1, handbrake: rand() < 0.1, boost: rand() < 0.6, fire: rand() < 0.4, jump: rand() < 0.4 });
       if (f.alive && !f.weapon) equip(f, ITEM_IDS[Math.floor(rand() * ITEM_IDS.length)]);
     }
     stepWorld(w, inputs);
-    for (const { kart: k } of all) {
+    for (const f of all) {
+      const k = f.kart;
+      if (liftOf(w, f) || (k.air && k.boosting === AIR_THRUST)) helped.add(f.id);
+      else if (!k.air) helped.delete(f.id);
       expect(Number.isFinite(k.x + k.y + k.z)).toBe(true);
       expect(map.relief ? Math.hypot(k.x / map.halfX, k.z / map.halfZ) <= 1 : Math.abs(k.x) <= map.halfX && Math.abs(k.z) <= map.halfZ, `${k.x},${k.y},${k.z}`).toBe(true);
       expect(k.y).toBeGreaterThanOrEqual(0);
-      expect(k.y).toBeLessThan(map.relief ? D.top + 4.5 : 5.7);
+      expect(k.y).toBeLessThan(flightCeiling(map) + 1e-6);
+      if (!helped.has(f.id)) expect(k.y).toBeLessThan(JUMPED(map));
     }
   }
+});
+
+describe('how high jumps go without a rocket or an Utha', () => {
+  const highest = (w: World, f: Fighter) => {
+    let top = 0;
+    // The second at the top of the first, where it adds most.
+    run(w, 1, f, Q);
+    for (let t = 0, twice = false; t < 120; t++) {
+      const now: boolean = !twice && f.kart.vy <= 0.2;
+      twice ||= now;
+      run(w, 1, f, now ? Q : NO_COMBAT_INPUT);
+      top = Math.max(top, f.kart.y);
+    }
+    return top;
+  };
+  it('two off the ground reach 3 m, and two off a container on Depot 07 stay under 5.7 m', () => {
+    const depot = MAPS.find((m) => m.id === 'depot-07')!, w = createWorld(depot, 1);
+    const f = addFighter(w, { name: 'a', at: depot.spawns[0] });
+    const flat = highest(w, f);
+    expect(flat).toBeGreaterThan(2.9);
+    expect(flat).toBeLessThan(3.05);
+    const low = depot.solids.find((s) => s.kind === 'container' && s.height < 3)!;
+    spawnFighter(w, f, { x: low.x, y: low.height, z: low.z, yaw: low.yaw } as never, 0);
+    run(w, 30, f, NO_COMBAT_INPUT);
+    expect(f.kart.y).toBeCloseTo(low.height, 2);
+    const roof = highest(w, f);
+    expect(roof).toBeGreaterThan(low.height + 2.9);
+    expect(roof).toBeLessThan(JUMPED(depot));
+  });
 });

@@ -157,7 +157,7 @@
 #screens .s-banner { top: 66px; background: #d9311f; }
 
 /* The game's own panels belong to practice, or to a running match. */
-.in-screens :is(#hud, #match), body:not([data-mode=practice]) :is(#hint, #practice, #practice-match, #practice-result, #practice-warning, #debug, #menu), body[data-mode=menu] #hud { display: none !important; }
+.in-screens :is(#hud, #match, #match-names), body:not([data-mode=practice]) :is(#hint, #practice, #practice-match, #practice-names, #practice-result, #practice-warning, #debug, #menu), body[data-mode=menu] #hud { display: none !important; }
 body[data-mode=online] #hud .kos { display: none; }
 .in-garage #screens { display: none; }
 
@@ -205,7 +205,7 @@ body[data-mode=online] #hud .kos { display: none; }
   .m-help .s-keys kbd { padding: 3px 6px 1px; font-size: 13px; }
   .m-help p { margin-top: 5px; }
 }
-.m-names { position: absolute; inset: 0; overflow: hidden; }
+.m-names { position: fixed; inset: 0; overflow: hidden; pointer-events: none; user-select: none; font-weight: 800; }
 .m-names b { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .m-names > span { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; font-size: 15px; padding: 1px 8px 0; }
 @keyframes m-in { from { transform: translateX(24px); opacity: 0; } }

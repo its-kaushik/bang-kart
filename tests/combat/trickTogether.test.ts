@@ -68,7 +68,7 @@ describe('the new weapons with the others', () => {
     expect([f.kos, victim.kos]).toEqual([1, 1]);
   });
 
-  it('all sixteen come out of ordinary crates, about one time in sixteen each', () => {
+  it('all nineteen come out of ordinary crates, two times in 37 each, and Mr. India once', () => {
     const w = field([], [{ x: 0, z: 0 }]), f = join(w, 0, 0), drawn = new Map<string, number>(), N = 6000;
     for (let i = 0; i < N; i++) {
       equip(f, null);
@@ -76,8 +76,11 @@ describe('the new weapons with the others', () => {
       for (let t = 0; t < 5 && !f.weapon; t++) stepWorld(w, new Map());
       drawn.set(f.weapon!, (drawn.get(f.weapon!) ?? 0) + 1);
     }
-    expect(drawn.size).toBe(16);
-    // Four standard deviations either side of 1 in 16.
-    for (const [id, n] of drawn) expect(Math.abs(n / N - 1 / 16), id).toBeLessThan(0.0133);
+    expect(drawn.size).toBe(19);
+    // Four standard deviations either side.
+    for (const [id, n] of drawn) {
+      const share = id === 'stealth' ? 1 / 37 : 2 / 37;
+      expect(Math.abs(n / N - share), id).toBeLessThan(4 * Math.sqrt((share * (1 - share)) / N));
+    }
   });
 });

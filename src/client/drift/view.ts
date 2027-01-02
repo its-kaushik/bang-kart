@@ -1,6 +1,7 @@
 import { driftProgress, driftTier, isDrifting } from '../../shared/drift';
 import type { KartState } from '../../shared/kart';
 import { DRIFT, SIM } from '../../shared/tuning';
+import { trade } from '../trade';
 
 /** 0 is no charge. 1 is blue, 2 orange and 3 purple. */
 export type Tier = 0 | 1 | 2 | 3;
@@ -48,6 +49,8 @@ export class Drifts {
     return v;
   }
   of(id: number) { return this.now.get(id) ?? null; }
+  /** These two bodies have changed drivers, and keep what is theirs. */
+  trade(a: number, b: number) { trade(this.now, a, b); }
   drop(id: number) { this.now.delete(id); }
   clear() { this.now.clear(); }
 }

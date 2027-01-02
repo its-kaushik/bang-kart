@@ -17,14 +17,14 @@ export interface Dummy {
   stuck: number;
   reverse: number;
   /** A shot being wound up. `wait` is ticks until it fires, `at` is who it is aimed at. */
-  order: { weapon: WeaponId; wait: number; at: Fighter | null } | null;
+  order: { weapon: WeaponId; wait: number; at: Fighter | null; /** Where that one was last in plain view. */ seen?: { x: number; z: number } } | null;
 }
 
 /** How long a practice shot warns before it fires, and for how long before firing the aim is locked. */
 export const TELEGRAPH = 1.2;
 const LOCK = ticks(0.25);
-/** Seconds from a dummy's hook to its throw. */
-const THROW = 2;
+/** Seconds until a dummy presses again: from its hook to its throw, from its lift to its slam, and from hiding to its dash. */
+const AGAIN: Partial<Record<WeaponId, number>> = { tow: 2, utha: 0.9, stealth: 1.5 };
 
 export interface DummyPlan { name: string; x: number; z: number; y?: number; yaw: number; speed?: number; route?: [number, number][] }
 
@@ -71,24 +71,27 @@ function followOrder(d: Dummy): CombatInput {
   const { fighter, order } = d;
   if (!order) return NO_COMBAT_INPUT;
   const { kart } = fighter;
-  if (order.at?.alive && order.wait > LOCK) {
-    kart.yaw = Math.atan2(order.at.kart.x - kart.x, order.at.kart.z - kart.z);
-  }
+  // In hiding, someone is only where they were last seen. From the start of an order that is straight ahead.
+  if (order.at?.alive && !order.at.cloak) order.seen = { x: order.at.kart.x, z: order.at.kart.z };
+  const { seen } = order;
+  if (order.at?.alive && seen && order.wait > LOCK) kart.yaw = Math.atan2(seen.x - kart.x, seen.z - kart.z);
   const fire = --order.wait <= 0;
   // Held down to aim first, then called on wherever its target is by then.
   if (order.weapon === 'airstrike') {
     if (!fire) return { ...NO_COMBAT_INPUT, fire: order.wait <= HOLD };
     d.order = null;
-    const { x, z } = (order.at ?? fighter).kart;
+    const { x, z } = seen ?? { x: kart.x + Math.sin(kart.yaw) * 15, z: kart.z + Math.cos(kart.yaw) * 15 };
     return { ...NO_COMBAT_INPUT, strike: { token: fighter.aims, x, z, yaw: fighter.aim?.yaw ?? 0 } };
   }
-  // A second press, to throw whoever it caught.
-  if (fire) d.order = order.weapon === 'tow' && fighter.ammo ? { weapon: 'tow', at: null, wait: ticks(THROW) } : null;
+  // A second press, to throw whoever it caught, to slam, or to dash.
+  const { weapon } = order;
+  const again = AGAIN[weapon];
+  if (fire) d.order = again && fighter.ammo ? { weapon, at: null, wait: ticks(again) } : null;
   return { ...NO_COMBAT_INPUT, fire };
 }
 
 export function steerDummy(d: Dummy): CombatInput {
-  if (!d.fighter.alive || (d.order?.weapon === 'tow' && d.fighter.weapon !== 'tow')) d.order = null;
+  if (!d.fighter.alive || (d.order && d.order.weapon in AGAIN && d.fighter.weapon !== d.order.weapon)) d.order = null;
   if (d.order?.at) return followOrder(d);
   const drive = followRoute(d);
   if (!d.order) return drive;
@@ -160,7 +163,7 @@ export function parkMine(world: World, owner: Fighter, x: number, z: number, y =
 
 /** Clears the floor and moves everyone into place, at full health. */
 export function startDrill(world: World, player: Fighter, dummies: Dummy[], drill: Drill) {
-  world.projectiles.length = world.mines.length = world.fires.length = world.parcels.length = world.strikes.length = world.tows.length = 0;
+  world.projectiles.length = world.mines.length = world.fires.length = world.parcels.length = world.strikes.length = world.tows.length = world.lifts.length = world.splits.length = world.fakes.length = 0;
   // Knocked out, they come straight back to the drill.
   player.home = drill.player;
   spawnFighter(world, player, drill.player);
@@ -177,7 +180,7 @@ export function startDrill(world: World, player: Fighter, dummies: Dummy[], dril
 export function endDrill(world: World, player: Fighter, dummies: Dummy[], plans = DEPOT_DUMMIES) {
   player.home = null;
   clearStrikes(world);
-  world.parcels.length = 0;
+  world.parcels.length = world.splits.length = world.fakes.length = 0;
   dummies.forEach((d, i) => {
     const { route, speed } = plans[i];
     d.fighter.home = homeOf(plans[i]);

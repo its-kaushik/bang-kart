@@ -1,6 +1,7 @@
 import { floorAt, fallTo, hug, inRamp, mineLift, slopeAt } from '../relief';
 import { SIM } from '../tuning';
 import { COMBAT, GRENADE as G, LANDMINE as L, MINE_DRAG, PARCEL, ROCKET as R, ticks } from './config';
+import { bodies } from './bodies';
 import { stepBomb } from './airstrike';
 import { stepChappal } from './chappal';
 import { stepControlShot } from './control';
@@ -8,7 +9,7 @@ import { allied, explode, fighterById } from './damage';
 import { stickParcel } from './parcels';
 import { stepHooks } from './tow';
 import { createHit, exposed, meetKarts, meetsBody, sweepCircle, sweepCover } from './sweep';
-import type { Arena, Fighter, Mine, Projectile, World } from './types';
+import type { Arena, Body, Fighter, Mine, Projectile, World } from './types';
 import { justFreed, ROCKET_LIFE, ROCKET_SAFE } from './weapons/rocket';
 import { throwGrenade } from './weapons/grenade';
 
@@ -18,10 +19,10 @@ const ARMED = ticks(L.armTime);
 const MINE_LIFE = ticks(L.life);
 
 /** Earliest kart met this tick, allowing for the kart's own movement. Returns its time or -1. */
-function sweepKarts(world: World, p: Projectile, radius: number, limit: number, found: { fighter: Fighter | null }) {
+function sweepKarts(world: World, p: Projectile, radius: number, limit: number, found: { fighter: Body | null }) {
   let best = -1;
   found.fighter = null;
-  for (const f of world.fighters) {
+  for (const f of bodies(world, p.owner)) {
     if (!f.alive || f.id === p.owner) continue;
     const t = meetsBody(p, f.kart, radius);
     if (t < 0 || t > limit || (best >= 0 && t >= best)) continue;
@@ -30,7 +31,7 @@ function sweepKarts(world: World, p: Projectile, radius: number, limit: number, 
   }
   return best;
 }
-const found: { fighter: Fighter | null } = { fighter: null };
+const found: { fighter: Body | null } = { fighter: null };
 
 /** Several can be let go at once and burst side by side, so each has to be told apart. */
 const sourceOf = (p: Projectile) => (p.freed === undefined ? {} : { source: p.id });

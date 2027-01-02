@@ -1,16 +1,18 @@
 import { COMBAT, type WeaponId } from '../combat/config';
-import type { Absorb, ChappalFlight, ControlEffect, Fighter, Fire, Fling, HeldKind, HeldShot, Mine, Parcel, Pickup, Projectile, RamPair, Ruko, ShotKind, Stack, Strike, Tow, World } from '../combat/types';
+import type { Absorb, ChappalFlight, Cloak, ControlEffect, Dash, Double, Fake, FakeKind, Fighter, Fire, Fling, HeldKind, HeldShot, Lift, Mine, Parcel, Pickup, Projectile, RamPair, Ruko, ShotKind, Slam, Split, Stack, Strike, Tow, World } from '../combat/types';
 import { ITEM_IDS } from '../combat/weapons';
 import { AT_REST, endFlight } from '../flight';
 import { createEvents, createKart } from '../kart';
+import { wrapAngle } from '../math';
 import { createStuntLog } from '../combat/stunts';
+import { packInput, unpackInput } from './rules';
 
 /**
  * Compact binary copy of everything in a world that moves. Each field is listed once, so writing and
  * reading cannot drift apart. The random seed is left out, or clients could foresee every crate.
  */
-type Kind = 'f32' | 'u8' | 'u16' | 'u32';
-const SIZE: Record<Kind, number> = { f32: 4, u8: 1, u16: 2, u32: 4 };
+type Kind = 'f32' | 'u8' | 'u16' | 'u32' | 'i16';
+const SIZE: Record<Kind, number> = { f32: 4, u8: 1, u16: 2, u32: 4, i16: 2 };
 const TOP: Partial<Record<Kind, number>> = { u8: 0xff, u16: 0xffff, u32: 0xffffffff };
 
 class Writer {
@@ -22,9 +24,10 @@ class Writer {
       bigger.set(new Uint8Array(this.view.buffer));
       this.view = new DataView(bigger.buffer);
     }
-    const n = kind === 'f32' ? v : Math.min(TOP[kind]!, Math.max(0, Math.round(v)));
+    const n = kind === 'f32' ? v : kind === 'i16' ? Math.min(0x7fff, Math.max(-0x7fff, Math.round(v))) : Math.min(TOP[kind]!, Math.max(0, Math.round(v)));
     if (kind === 'f32') this.view.setFloat32(this.at, n, true);
     else if (kind === 'u8') this.view.setUint8(this.at, n);
+    else if (kind === 'i16') this.view.setInt16(this.at, n, true);
     else if (kind === 'u16') this.view.setUint16(this.at, n, true);
     else this.view.setUint32(this.at, n, true);
     this.at += SIZE[kind];
@@ -38,6 +41,7 @@ class Reader {
     this.at += SIZE[kind];
     if (kind === 'f32') return this.view.getFloat32(at, true);
     if (kind === 'u8') return this.view.getUint8(at);
+    if (kind === 'i16') return this.view.getInt16(at, true);
     return kind === 'u16' ? this.view.getUint16(at, true) : this.view.getUint32(at, true);
   }
 }
@@ -58,14 +62,22 @@ const FLAGS = ['alive', 'away', 'flaming', 'flameOn', 'announced', 'scorched', '
 /** The last bit of the flags: a control effect follows. */
 const CONTROLLED = 1 << FLAGS.length;
 /** A second set. All but the first say that more follows. */
-const MORE = { fireLost: 1, absorb: 2, flung: 4, ruko: 8, stack: 16 };
+const MORE = { fireLost: 1, absorb: 2, flung: 4, ruko: 8, stack: 16, cloak: 32, stall: 64 };
 const RUKO: Fields<Ruko> = [['id', 'u32'], ['until', 'u32'], ['held', 'u8']];
 const HELD: Fields<HeldShot> = [['id', 'u32'], ['from', 'u32'], ['age', 'u16'], ['speed', 'f32'], ['launch', 'f32']];
 const STACK: Fields<Stack> = [['id', 'u32'], ['copies', 'u8'], ['full', 'u16'], ['held', 'u16']];
 const STAGES: readonly Stack['stage'][] = ['armed', 'offer', 'kept'];
 const ABSORB: Fields<Absorb> = [['id', 'u32'], ['until', 'u32'], ['charge', 'f32'], ['held', 'u8']];
 const FLING: Fields<Fling> = [['tow', 'u32'], ['by', 'u32'], ['until', 'u32']];
+const CLOAK: Fields<Cloak> = [['id', 'u32'], ['until', 'u32']];
+/** Whom it struck is settled within the tick. */
+const DASH: Fields<Dash> = [['at', 'u32'], ['nx', 'f32'], ['ny', 'f32'], ['nz', 'f32']];
+const SPLIT: Fields<Split> = [['id', 'u32'], ['owner', 'u32'], ['until', 'u32']];
+const FAKE: Fields<Fake> = [['id', 'u32'], ['owner', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['vx', 'f32'], ['vy', 'f32'], ['vz', 'f32'], ['age', 'u16']];
+const FAKES: readonly FakeKind[] = ['rocket', 'grenade'];
 const TOW: Fields<Tow> = [['id', 'u32'], ['owner', 'u32'], ['target', 'u32'], ['at', 'u32'], ['until', 'u32'], ['from', 'f32']];
+const LIFT: Fields<Lift> = [['id', 'u32'], ['owner', 'u32'], ['at', 'u32'], ['until', 'u32']];
+const SLAM: Fields<Slam> = [['at', 'u32'], ['go', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['struck', 'u32']];
 const CONTROL: Fields<ControlEffect> = [['id', 'u32'], ['attacker', 'u32'], ['until', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['yaw', 'f32'], ['popped', 'u8']];
 const SHOT: Fields<Projectile> = [['id', 'u32'], ['owner', 'u32'], ['x', 'f32'], ['y', 'f32'], ['z', 'f32'], ['vx', 'f32'], ['vy', 'f32'], ['vz', 'f32'], ['age', 'u16'], ['launch', 'f32']];
 /** In the order of their numbers, so only ever add at the end. */
@@ -90,6 +102,58 @@ function read<T>(r: Reader, fields: Fields<T>, into: T): T {
   return into;
 }
 
+/**
+ * There can be 24 of them, so each gets a third of what a kart takes: only what shows, and
+ * mostly rounded. Nothing real follows from one, and a swap is worked out by the server.
+ */
+const STEPS = { yaw: 10000, speed: 200, turn: 1000, steer: 100, grip: 20 };
+function writeDouble(w: Writer, use: number, d: Double) {
+  const k = d.kart;
+  w.put('u8', d.id - use);
+  w.put('u8', d.slot | d.role << 2 | (d.weapon ? FAKES.indexOf(d.weapon) + 1 : 0) << 4 | (k.air ? 64 : 0) | (d.tow ? 128 : 0));
+  w.put('u8', Number(d.lifted > 0) | k.boosting << 1 | k.airActions << 4);
+  for (const v of [k.x, k.y, k.z]) w.put('f32', v);
+  w.put('i16', wrapAngle(k.yaw) * STEPS.yaw);
+  for (const v of [k.vx, k.vy, k.vz]) w.put('i16', v * STEPS.speed);
+  w.put('i16', k.yawRate * STEPS.turn);
+  w.put('u8', (k.steer + 1) * STEPS.steer);
+  w.put('u8', k.grip * STEPS.grip);
+  w.put('u8', k.fuel);
+  w.put('u8', k.drift);
+  w.put('u8', Math.ceil(d.hp));
+  w.put('u8', packInput({ ...d.input, fire: false }));
+  if (k.air) for (const v of [k.pitch, k.roll]) w.put('i16', v * STEPS.yaw);
+  if (d.lifted) w.put('u32', d.lifted);
+  if (!d.tow) return;
+  w.put('u32', d.tow.by);
+  w.put('u32', d.tow.until);
+}
+function readDouble(r: Reader, use: number, owner: number): Double {
+  const id = use + r.get('u8');
+  const what = r.get('u8');
+  const how = r.get('u8');
+  const [x, y, z] = [r.get('f32'), r.get('f32'), r.get('f32')];
+  const k = createKart(x, z, r.get('i16') / STEPS.yaw, y);
+  [k.vx, k.vy, k.vz] = [r.get('i16') / STEPS.speed, r.get('i16') / STEPS.speed, r.get('i16') / STEPS.speed];
+  k.yawRate = r.get('i16') / STEPS.turn;
+  k.steer = r.get('u8') / STEPS.steer - 1;
+  k.grip = r.get('u8') / STEPS.grip;
+  k.fuel = r.get('u8');
+  k.drift = r.get('u8');
+  k.boosting = how >> 1 & 7;
+  k.airActions = how >> 4 & 1;
+  const hp = r.get('u8');
+  const { fire: _, ...input } = unpackInput(r.get('u8'));
+  k.jumpHeld = Number(input.jump);
+  k.air = Number((what & 64) > 0);
+  if (k.air) [k.pitch, k.roll] = [r.get('i16') / STEPS.yaw, r.get('i16') / STEPS.yaw];
+  const weapon = what >> 4 & 3;
+  return {
+    id, owner, alive: true, slot: what & 3, role: what >> 2 & 3, kart: k, hp, input, weapon: weapon ? FAKES[weapon - 1] : null,
+    lifted: how & 1 ? r.get('u32') : 0, tow: what & 128 ? { by: r.get('u32'), until: r.get('u32') } : null,
+  };
+}
+
 /** `bits` gives the controls each kart used on this tick, so others can keep driving it. */
 export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): ArrayBuffer {
   const w = new Writer();
@@ -102,7 +166,7 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
     if (f.kart.air) write(w, FLIGHT, f.kart);
     w.put('u8', FLAGS.reduce((sum, key, i) => sum | Number(f[key]) << i, f.control ? CONTROLLED : 0));
     if (f.control) write(w, CONTROL, f.control);
-    w.put('u8', (f.fireLost ? MORE.fireLost : 0) | (f.absorb ? MORE.absorb : 0) | (f.flung ? MORE.flung : 0) | (f.ruko ? MORE.ruko : 0) | (f.stack ? MORE.stack : 0));
+    w.put('u8', (f.fireLost ? MORE.fireLost : 0) | (f.absorb ? MORE.absorb : 0) | (f.flung ? MORE.flung : 0) | (f.ruko ? MORE.ruko : 0) | (f.stack ? MORE.stack : 0) | (f.cloak ? MORE.cloak : 0) | (f.stall ? MORE.stall : 0));
     if (f.absorb) write(w, ABSORB, f.absorb);
     if (f.flung) write(w, FLING, f.flung);
     if (f.ruko) {
@@ -120,6 +184,12 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
       write(w, STACK, f.stack);
       w.put('u8', STAGES.indexOf(f.stack.stage) * 2 + Number(f.stack.lock));
     }
+    if (f.cloak) {
+      write(w, CLOAK, f.cloak);
+      w.put('u8', Number(!!f.cloak.dash));
+      if (f.cloak.dash) write(w, DASH, f.cloak.dash);
+    }
+    if (f.stall) w.put('u8', f.stall);
     w.put('u8', f.weapon ? ITEM_IDS.indexOf(f.weapon) + 1 : 0);
     if (f.weapon === 'chappal') w.put('u8', f.catches);
     if (f.weapon === 'airstrike') {
@@ -162,6 +232,26 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
   for (const s of world.strikes) write(w, STRIKE, s);
   w.put('u8', world.tows.length);
   for (const t of world.tows) write(w, TOW, t);
+  w.put('u8', world.lifts.length);
+  for (const l of world.lifts) {
+    write(w, LIFT, l);
+    w.put('u8', l.members.length);
+    for (const id of l.members) w.put('u32', id);
+    w.put('u8', Number(!!l.slam));
+    if (l.slam) write(w, SLAM, l.slam);
+  }
+  w.put('u8', world.splits.length);
+  for (const s of world.splits) {
+    write(w, SPLIT, s);
+    w.put('u8', s.slot | (s.swapped ? 4 : 0));
+    w.put('u8', s.doubles.length);
+    for (const d of s.doubles) writeDouble(w, s.id, d);
+  }
+  w.put('u8', world.fakes.length);
+  for (const s of world.fakes) {
+    w.put('u8', FAKES.indexOf(s.kind));
+    write(w, FAKE, s);
+  }
   w.put('u8', world.fires.length);
   for (const f of world.fires) write(w, FIRE, f);
   for (const p of world.pickups) {
@@ -182,7 +272,7 @@ export function encodeWorld(world: World, bits: ReadonlyMap<number, number>): Ar
 
 const blankFighter = (id: number): Fighter => ({
   id, name: '', kart: createKart(0, 0, 0), contact: createEvents(), hp: 0, alive: false, away: false, respawn: 0, manualRespawn: false, protection: 0, weapon: null, ammo: 0,
-  cooldown: 0, shield: 0, flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], catches: 0, aim: null, aims: 0, control: null, absorb: null, ruko: null, stack: null, flung: null, towRest: 0, uses: 0, announced: false, burn: 0, burnFrom: 0,
+  cooldown: 0, shield: 0, flaming: false, flameOn: false, heat: 0, swing: 0, struck: [], catches: 0, aim: null, aims: 0, control: null, absorb: null, ruko: null, stack: null, flung: null, cloak: null, stall: 0, towRest: 0, uses: 0, announced: false, burn: 0, burnFrom: 0,
   trailing: 0, scorched: false, fireHeld: false, fireLost: false, rammedBy: 0, rammedAt: 0, stunts: createStuntLog(), kos: 0, deaths: 0, collects: true, home: null,
 });
 
@@ -228,6 +318,12 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
       const how = r.get('u8');
       Object.assign(f.stack, { stage: STAGES[how >> 1], lock: (how & 1) === 1 });
     }
+    f.cloak = null;
+    if (more & MORE.cloak) {
+      f.cloak = read(r, CLOAK, { dash: null } as Cloak);
+      if (r.get('u8')) f.cloak.dash = read(r, DASH, { struck: 0 } as Dash);
+    }
+    f.stall = more & MORE.stall ? r.get('u8') : 0;
     const weapon = r.get('u8');
     f.weapon = weapon ? (ITEM_IDS[weapon - 1] as WeaponId) : null;
     f.catches = f.weapon === 'chappal' ? r.get('u8') : 0;
@@ -269,6 +365,23 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
   });
   world.strikes = list(() => read(r, STRIKE, {} as Strike));
   world.tows = list(() => read(r, TOW, {} as Tow));
+  world.lifts = list(() => {
+    const l = read(r, LIFT, {} as Lift);
+    l.members = Array.from({ length: r.get('u8') }, () => r.get('u32'));
+    l.slam = r.get('u8') ? read(r, SLAM, {} as Slam) : null;
+    return l;
+  });
+  world.splits = list(() => {
+    const s = read(r, SPLIT, { waiting: [] } as unknown as Split);
+    const how = r.get('u8');
+    Object.assign(s, { slot: how & 3, swapped: (how & 4) > 0 });
+    s.doubles = Array.from({ length: r.get('u8') }, () => readDouble(r, s.id, s.owner));
+    return s;
+  });
+  world.fakes = list(() => {
+    const kind = FAKES[r.get('u8')];
+    return { ...read(r, FAKE, {} as Fake), kind };
+  });
   world.fires = list(() => read(r, FIRE, {} as Fire));
   for (const p of world.pickups as Pickup[]) {
     p.wait = r.get('u16');
@@ -281,5 +394,5 @@ export function decodeWorld(data: ArrayBuffer, world: World, bits: Map<number, n
     world.pads[id].wait = r.get('u16');
   }
   world.rams = list(() => read(r, PAIR, {} as RamPair));
-  world.pending.length = world.rewards.length = 0;
+  world.pending.length = world.rewards.length = world.wasted.length = 0;
 }

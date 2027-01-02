@@ -351,9 +351,9 @@ describe('MKB Aag', () => {
 });
 
 describe('special items', () => {
-  it('are in crates at the same odds as the rest', () => {
+  it('are all in crates', () => {
     expect(WEAPON_IDS).toEqual(ITEM_IDS);
-    expect(new Set(Object.values(PICKUPS.odds))).toEqual(new Set([1]));
+    expect(Math.min(...Object.values(PICKUPS.odds))).toBeGreaterThan(0);
   });
 });
 

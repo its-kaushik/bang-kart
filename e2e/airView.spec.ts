@@ -95,7 +95,7 @@ test('the controls fit beside everything else', async ({ page }) => {
       hint.hidden = false;
       const a = hint.getBoundingClientRect(), out: string[] = [];
       if (a.top < 0 || a.bottom > innerHeight) out.push(`hint leaves the screen ${a.top} ${a.bottom}`);
-      for (const e of document.querySelectorAll<HTMLElement>('#hud > *:not(.edge):not(.hits), #practice, #practice-cues, #hud .deed')) {
+      for (const e of document.querySelectorAll<HTMLElement>('#hud > *:not(.edge):not(.hits):not(.decoys-over), #hud .decoys-over > *, #practice, #practice-cues, #hud .deed')) {
         const b = e.getBoundingClientRect();
         if (!b.width || !b.height || getComputedStyle(e).visibility === 'hidden') continue;
         const [w, h] = [Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)];

@@ -1,4 +1,5 @@
 import { wrapAngle } from '../../math';
+import { bodies } from '../bodies';
 import { endTowOf } from '../cable';
 import { COMBAT, HORN as H } from '../config';
 import { push } from '../damage';
@@ -32,7 +33,7 @@ export const horn: Weapon = {
     announce(world, f);
     world.events.push({ type: 'fire', fighter: f.id, weapon: 'horn' });
 
-    for (const o of world.fighters) {
+    for (const o of bodies(world, f.id)) {
       if (o === f || !o.alive) continue;
       const r = reach(o.kart.x, o.kart.y + COMBAT.bodyHeight, o.kart.z, COMBAT.hitRadius);
       if (!r) continue;

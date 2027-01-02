@@ -2,20 +2,26 @@ import { cancelDrift } from '../drift';
 import { endFlight } from '../flight';
 import { endFlip } from '../jump';
 import { DRIFT } from '../tuning';
+import { isDouble } from './bodies';
 import { dropTow } from './cable';
+import { endCloak } from './cloak';
+import { dropLift } from './lift';
 import { COMBAT, MAARO, MAX_KNOCK_SPEED, ticks, type Blast, type WeaponId } from './config';
+import { dropSplit } from './split';
 import { exposed } from './sweep';
-import type { Fighter, PendingDamage, World } from './types';
+import type { Body, Fighter, PendingDamage, World } from './types';
 
 export const fighterById = (world: World, id: number) => world.fighters.find((f) => f.id === id);
 
 /** Whether this kart is on the same side as another. Nobody is their own ally, so your own blast still hurts. */
-export const allied = (world: World, f: Fighter, other: number) =>
+export const allied = (world: World, f: Body, other: number) =>
   !!f.team && f.id !== other && fighterById(world, other)?.team === f.team;
 
-/** Records damage. It takes effect when the tick settles. */
-export function hurt(world: World, target: Fighter, attacker: number, weapon: WeaponId, amount: number, x: number, z: number, burn = false) {
-  if (target.alive && amount > 0 && !allied(world, target, attacker)) world.pending.push({ target: target.id, attacker, weapon, amount, x, z, burn });
+/** Records damage. It takes effect when the tick settles. On a double it is wasted. */
+export function hurt(world: World, target: Body, attacker: number, weapon: WeaponId, amount: number, x: number, z: number, burn = false) {
+  if (isDouble(target)) {
+    if (target.alive && amount > 0) world.wasted.push({ double: target.id, attacker, weapon, amount, x, z });
+  } else if (target.alive && amount > 0 && !allied(world, target, attacker)) world.pending.push({ target: target.id, attacker, weapon, amount, x, z, burn });
 }
 
 function shove(f: Fighter, x: number, z: number, speed: number) {
@@ -36,7 +42,7 @@ function shove(f: Fighter, x: number, z: number, speed: number) {
 }
 
 /** Harmless push along a unit direction, for bats and horns. */
-export function push(f: Fighter, dx: number, dz: number, speed: number) {
+export function push(f: Body, dx: number, dz: number, speed: number) {
   const k = f.kart;
   if (speed >= DRIFT.crash) cancelDrift(k);
   k.vx += dx * speed;
@@ -56,12 +62,12 @@ export interface ExplosionOptions {
   /** What went off, when that has an id of its own. */
   source?: number;
   /** Kart struck directly, and what that costs it. */
-  direct?: { target: Fighter; damage: number };
+  direct?: { target: Body; damage: number };
   /** The owner was still too close to launch safely. */
   spareOwner?: boolean;
 }
 
-/** Damages and shoves every exposed kart once, using the highest damage that applies to it. */
+/** Damages and shoves every exposed kart once, using the highest damage that applies to it. A double only takes a direct hit. */
 export function explode(world: World, x: number, y: number, z: number, o: ExplosionOptions) {
   world.events.push({ type: 'explosion', weapon: o.weapon, x, y, z, radius: o.blast.radius, ...(o.source && { source: o.source }) });
   for (const f of world.fighters) {
@@ -73,6 +79,7 @@ export function explode(world: World, x: number, y: number, z: number, o: Explos
     hurt(world, f, o.owner, o.weapon, Math.max(direct, o.blast.damage * share), x, z);
     shove(f, x, z, o.blast.knockback * share);
   }
+  if (o.direct && isDouble(o.direct.target)) hurt(world, o.direct.target, o.owner, o.weapon, o.direct.damage, x, z);
 }
 
 /** Puts as much of a rival's hit as still fits into Maaro, and says how much that was. What came out of another Maaro never goes in. */
@@ -126,9 +133,13 @@ function knockOut(world: World, f: Fighter, attacker: number, weapon: WeaponId) 
   endFlight(f.kart);
   f.kart.airThrust = 1;
   f.kart.boostLock = 1;
+  endCloak(world, f, 'ko');
+  dropSplit(world, f, 'ko');
   clearWeapon(f);
+  f.stall = 0;
   clearBurn(f);
   dropTow(world, f);
+  dropLift(world, f, 'ko');
   f.control = null;
   // Knocking yourself out scores nothing.
   const scorer = attacker === f.id ? undefined : fighterById(world, attacker);
@@ -151,6 +162,7 @@ export function clearWeapon(f: Fighter) {
   f.absorb = null;
   f.ruko = null;
   f.stack = null;
+  f.cloak = null;
   f.announced = false;
 }
 

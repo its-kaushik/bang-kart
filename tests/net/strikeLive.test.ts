@@ -17,8 +17,8 @@ afterAll(() => server.stop());
 it('pages from before this update are told to reload', async () => {
   const p = new Player(server.port);
   const ask = (protocol: number) => p.socket.emitWithAck('create', { protocol, name: 'Old', look: DEFAULT_LOOK });
-  expect(PROTOCOL).toBe(13);
-  for (const old of [11, 12]) expect(await ask(old)).toEqual({ ok: false, error: 'outdated' });
+  expect(PROTOCOL).toBe(15);
+  for (const old of [12, 13, 14]) expect(await ask(old)).toEqual({ ok: false, error: 'outdated' });
   p.stop();
 });
 

@@ -7,7 +7,7 @@ One Node process serves the built game and runs every multiplayer room. There is
 The official address is <https://bang-kart-production-9c1ea696.up.railway.app/>. Railway watches `main` of `its-kaushik/bang-kart`, builds the `Dockerfile` and runs `node dist-server/main.js`. It sets `PORT` itself. Vercel is not used, because it cannot run the rooms.
 
 - **A merge to `main` is a deploy.** It ends every running room, so look at `rooms` on `/healthz` first and do not merge during a playtest.
-- **Client and server always go out together**, because one image holds both. A page left open from before is told to refresh when the network version (`PROTOCOL`, now 13) or the revision of its map (now 3 for both) has changed.
+- **Client and server always go out together**, because one image holds both. A page left open from before is told to refresh when the network version (`PROTOCOL`, now 15) or the revision of its map (now 3 for both) has changed.
 - **Only the files allowed by `.dockerignore` reach the build.** A test or source file that imports from a `phase-*` folder builds on a laptop and fails on Railway. That is what broke the Build 01 deploy on 24 December 2026.
 - **To see what is live**: the deployment list on GitHub names the commit and its state, `gh api repos/its-kaushik/bang-kart/deployments`. The file names in the page's `<script>` and `<link>` change with their content, so they match a local build of the same commit.
 - **To go back**: revert on `main`, or redeploy an earlier deployment in the Railway dashboard.
