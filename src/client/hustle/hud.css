@@ -1,5 +1,5 @@
 /* Sits in the stack of cards under the top edge, whose cards, clocks and bars are styled in brawl/hud.css. */
-#hud .hustle { display: grid; gap: 9px; justify-items: center; }
+#hud .hustle { display: contents; }
 #hud .hustle small { display: block; font-size: 13px; line-height: 1.1; }
 #hud .hustle strong em { font-style: normal; color: #ffe14a; }
 #hud .hustle strong i { display: inline-block; width: 13px; }
