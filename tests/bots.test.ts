@@ -30,10 +30,10 @@ describe.each(MAPS.map((m) => [m.name, m] as const))('bots on %s', (_, map) => {
     }
   });
 
-  it('fight lively matches: all collect, most score, nobody gets stuck', { timeout: 20_000 }, () => {
-    let scorers = 0;
-    // One match alone says little about who scores.
-    for (const seed of [5, 6, 7]) {
+  it('fight lively matches: all collect, most score, nobody gets stuck', { timeout: 120_000 }, () => {
+    const sum = { kos: 0, own: 0, scorers: 0 }, matches = 12;
+    // One match alone says little. The same seed also plays out another way on another machine, and a match in twenty is a quiet one.
+    for (let seed = 5; seed < 5 + matches; seed++) {
       const w = createWorld(map, seed);
       const squad = new Squad(map, random(seed));
       const levels: BotLevel[] = ['easy', 'medium', 'hard', 'easy', 'medium', 'hard', 'medium', 'hard'];
@@ -57,12 +57,15 @@ describe.each(MAPS.map((m) => [m.name, m] as const))('bots on %s', (_, map) => {
       const kos = w.fighters.map((f) => f.kos);
       const total = kos.reduce((a, b) => a + b, 0);
       expect(armed.size).toBe(8);
-      expect(total).toBeGreaterThan(12);
-      scorers += kos.filter((k) => k > 0).length;
-      expect(own / (total + own)).toBeLessThan(0.2);
+      sum.kos += total;
+      sum.own += own;
+      sum.scorers += kos.filter((k) => k > 0).length;
       expect(longest / 60).toBeLessThan(3);
     }
-    expect(scorers / 3).toBeGreaterThanOrEqual(6);
+    // Over 40 matches it is 18.5 on Depot 07 and 16.8 on Bellshot Bay, with 7% and 4% against oneself.
+    expect(sum.kos / matches).toBeGreaterThan(13.5);
+    expect(sum.own / (sum.kos + sum.own)).toBeLessThan(0.12);
+    expect(sum.scorers / matches).toBeGreaterThanOrEqual(6);
   });
 });
 
