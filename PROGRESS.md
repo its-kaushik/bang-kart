@@ -30,7 +30,7 @@ Read this with `Kart_Arena_Claude_Code.md` before continuing.
 - **Phase 3D.3, Delhi Traffic Police and Maaro Mujhe Maaro**: integrated on `feature/phase-3d-03-integration`, and accepted by the owner on 2026-12-31 as the baseline for 3D.4, with every tuning value as it is. Tested as listed in its section below. Playtest with friends pending. Deploy client and server together.
 - **Phase 3D.4, Ruko Zara Sabar Karo and 25 Din Mein Paisa Double**: integrated on `feature/phase-3d-04-integration`, and released with 3D.3 from `release/phase-3d-01-to-04`. Tested as listed in its section below. Merged to `main` in PR #21 and deployed. Owner playtest pending. Deploy client and server together.
 - **Phase 3D.5, Utha Le Re Baba**: integrated on `feature/phase-3d-05-integration`, and accepted by the owner on 2026-12-31 as the baseline for 3D.6. Tested as listed in its section below. Playtest with friends pending. Deploy client and server together.
-- **Phase 3D.6, Mr. India and Teen Guna Lagaan**: integrated on `feature/phase-3d-06-integration`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.7 is not started.
+- **Phase 3D.6, Mr. India and Teen Guna Lagaan**: integrated on `feature/phase-3d-06-integration`, and released with 3D.5 from `release/phase-3d-05-to-06`. Tested as listed in its section below. Owner playtest pending. Deploy client and server together. 3D.7 is not started.
 - The game is hosted on [Railway](https://bang-kart-production-9c1ea696.up.railway.app/), which redeploys on every merge to `main`. A deploy ends all running rooms, so do not merge during a playtest.
 
 ## Next action
@@ -122,6 +122,19 @@ Known:
 - Doubles about double the traffic and triple the draw calls while all 24 are out.
 
 Not checked: the full suites, the sounds by ear, feel and balance, people on real networks, slower laptops, other browsers.
+
+### Release check of 3D.5 and 3D.6 (2027-01-01)
+
+On `release/phase-3d-05-to-06`. `main` had nothing new since PR #21. A clean build from the files that Railway gets, all 2109 unit tests, all 235 network tests, and the full browser suite, one worker: 310 tests in 43 files, and every one of them has passed. The first run of 306 passed 287. Eleven of the other 19 were the causes below. The last eight ran into the Mac going to sleep on an empty battery, and passed afterwards.
+
+What the browser run found, both fixed here:
+
+- **Warnings were partly covered with a card open**, since 3D.5. The groups of cards for Utha, Mr. India and Teen Guna are empty most of the time, and each still left a gap of 9 px in the stack. That pushed the Ruko queue down over AIRSTRIKE!, and BANKRUPT over the wait to come back. The groups take no room of their own any more.
+- **The practice panel covered the top of the help card** in windows of 786 to 821 and 921 to 942 px, since nineteen items are ten rows. The closer rows now start at 830 px and the smaller help card at 950 px. The test covers 23 window sizes instead of 19.
+- Tests put right, without loosening one: the list of voice files has all fourteen lines, and two tests of what covers what now measure what is inside the layer of marks over doubles, which is as large as the screen, instead of the layer.
+- Not the game: on a Mac whose sound output is asleep the audio tests need `KART_NO_SPEAKERS=1`. Soon after `npm run dev` starts, Vite's page can lose its line and reload itself in the middle of a test. The built game does not do that (12 of 12).
+
+Not checked: the sounds by ear, feel and balance, people on real networks, slower laptops, other browsers.
 
 ## Phase 3D.5, Utha Le Re Baba (2026-12-31)
 
